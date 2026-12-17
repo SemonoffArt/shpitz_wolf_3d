@@ -121,13 +121,13 @@ web/
 
 ## Публикация на GitHub Pages
 
-Страница полностью статическая и готова к GitHub Pages: относительные пути работают и в корне сайта, и в подпапке (проверено запуском из `/web/`), бэкенд и сборка не нужны. В папке лежат:
+Страница полностью статическая и опубликована на GitHub Pages: **<https://semonoffart.github.io/shpitz_wolf_3d/>**. Относительные пути работают и в корне сайта, и в подпапке, бэкенд и сборка не нужны. В папке лежат:
 
 - [`DEPLOY_GITHUB_PAGES.md`](DEPLOY_GITHUB_PAGES.md) — пошаговая инструкция (3 варианта: GitHub Actions, папка `/docs`, отдельный репозиторий), лимиты Pages, оптимизация загрузки, разбор 404;
-- [`deploy-github-pages.yml`](deploy-github-pages.yml) — готовый workflow: скопируйте как `.github/workflows/pages.yml`, включите **Settings → Pages → Source: GitHub Actions** — сайт соберётся из `deliverables/web` (без превью и локальных скриптов) и будет доступен по `https://<USER>.github.io/<REPO>/`;
+- [`deploy-github-pages.yml`](deploy-github-pages.yml) — workflow для публикации. В репозитории он уже подключён как [`.github/workflows/pages.yml`](../../.github/workflows/pages.yml), а **Settings → Pages → Source** установлен в **GitHub Actions**: сайт собирается из `deliverables/web` (без превью и локальных скриптов) и публикуется по адресу `https://semonoffart.github.io/shpitz_wolf_3d/`;
 - `.nojekyll` — пустой файл для branch-режима (отключает Jekyll).
 
-Текущая рабочая папка `D:\7Art\shptz` пока не git-репозиторий, поэтому публикация требует создать репозиторий и сделать push по инструкции.
+После push в `main` workflow сам пересобирает и публикует сайт. Подробности и способ повторить настройку для копии — в [`DEPLOY_GITHUB_PAGES.md`](DEPLOY_GITHUB_PAGES.md).
 
 ## Ограничения и заметки
 

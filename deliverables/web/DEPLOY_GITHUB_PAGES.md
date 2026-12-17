@@ -2,7 +2,7 @@
 
 **Короткий ответ: да, страница полностью подходит для GitHub Pages без каких-либо переделок.** Это статический сайт: HTML + CSS + ES-модули + локальный `three.js` r160 + девять `.glb` в `assets/models/` (заводской белый + 8 раскрасок). Серверный код (`serve.py`, `start_web.bat`) нужен только для локального запуска и на Pages не используется. Все пути в `index.html`, `app.js`, `styles.css` относительные (`./vendor/…`, `./assets/…`), поэтому сайт работает и в корне домена (`https://user.github.io/repo/`), и в подпапке (`https://user.github.io/repo/deliverables/web/`). Это проверено локальным запуском из подпапки `/web/`: загрузка и переключение раскрасок работают.
 
-Важно: текущая рабочая папка `D:\7Art\shptz` **не является git-репозиторием** — чтобы страница появилась в интернете, её нужно один раз положить в репозиторий GitHub и включить Pages (ниже).
+**Статус:** проект добавлен в репозиторий [`SemonoffArt/shpitz_wolf_3d`](https://github.com/SemonoffArt/shpitz_wolf_3d), ветка `main`, а сайт опубликован через GitHub Actions: **<https://semonoffart.github.io/shpitz_wolf_3d/>**. Рабочий workflow лежит в [`.github/workflows/pages.yml`](../../.github/workflows/pages.yml), а в настройках Pages выбран источник **GitHub Actions**. Ниже — как это устроено и как повторить настройку для копии или отдельного репозитория.
 
 ---
 
