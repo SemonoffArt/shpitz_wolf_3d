@@ -1,12 +1,13 @@
-"""Generate plate_BC6584_66.png -- front albedo map of the Russian licence plate "ВС 6584 | 66 RUS"
-seen on the rear of the Shpitz WOLF camper.  2080 x 448 px (520 x 112 mm @ 4 px/mm).
+"""Generate plate_7777_66.png -- front albedo map of the Russian licence plate "7777 | 66 RUS"
+on the rear of the Shpitz WOLF camper (customer request: replace the plate number with 7777).
+The region block (66 RUS + flag) keeps the original plate layout.  2080 x 448 px (520 x 112 mm @ 4 px/mm).
 Pure Pillow + numpy, fully procedural vector-style rendering with 4x supersampling.
 """
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 import numpy as np
 import os
 
-OUT = r"D:\7Art\shptz\_work\textures\plate_BC6584_66.png"
+OUT = r"D:\7Art\shptz\_work\textures\plate_7777_66.png"
 FONTS = r"C:\Windows\Fonts"
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUBIK_VAR = os.path.join(HERE, "fonts", "Rubik-Variable.ttf")   # Rubik[wght] (OFL), variable weight axis
@@ -66,19 +67,15 @@ def build():
     DIV_X, DIV_W = 1570, 14                      # centre x, stroke width
     d.rectangle(((DIV_X - DIV_W // 2) * SS, (inner_y0 - 4) * SS, (DIV_X + DIV_W // 2 - 1) * SS, (inner_y1 + 4) * SS), fill=INK)
 
-    # ---- main inscription "ВС 6584" ----------------------------------------------------------
-    # measured from the reference: letters are ~75% of digit height, shared baseline.
+    # ---- main inscription "7777" -------------------------------------------------------------
+    # four bold digits, centred in the main field with generous even tracking (no letters).
     DIGIT_TOP, BASE = 64.0, 380.0
     DIGIT_H = BASE - DIGIT_TOP                 # 316
-    LETTER_H = 236.0
-    LETTER_TOP = BASE - LETTER_H               # 144
     glyphs = [  # ch, target width, gap after
-        ("В", 166.0, 54.0),
-        ("С", 179.0, 116.0),
-        ("6", 188.0, 42.0),
-        ("5", 188.0, 38.0),
-        ("8", 188.0, 42.0),
-        ("4", 173.0, 0.0),
+        ("7", 230.0, 52.0),
+        ("7", 230.0, 52.0),
+        ("7", 230.0, 52.0),
+        ("7", 230.0, 0.0),
     ]
     total_w = sum(g[1] for g in glyphs) + sum(g[2] for g in glyphs)
     main_cx = (inner_x0 + (DIV_X - DIV_W / 2)) / 2.0
@@ -86,9 +83,8 @@ def build():
     print(f"main text: width {total_w:.1f}, x {x:.1f}..{x + total_w:.1f}, field {inner_x0}..{DIV_X - DIV_W // 2}, centre {main_cx:.1f}")
     boxes = []
     for ch, tw, gap in glyphs:
-        is_digit = ch.isdigit()
-        th = DIGIT_H if is_digit else LETTER_H
-        top = DIGIT_TOP if is_digit else LETTER_TOP
+        th = DIGIT_H
+        top = DIGIT_TOP
         m = glyph_mask(RUBIK_VAR, ch, tw, th, wght=MAIN_WEIGHT)
         paste_ink(big, m, x * SS, top * SS)
         boxes.append((ch, x, top, x + tw, top + th))

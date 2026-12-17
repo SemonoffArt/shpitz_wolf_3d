@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#273a2d">
   <title>Shpitz WOLF / PETSUN — на лесной поляне</title>
-  <meta name="description" content="Интерактивная 3D-модель прицепа-кемпера Shpitz WOLF / PETSUN на схематической лесной поляне: вращение, переключение минималистичных раскрасок и отключение леса.">
+<meta name="description" content="Интерактивная 3D-модель прицепа-кемпера Shpitz WOLF / PETSUN на схематической лесной поляне: вращение, 9 раскрасок, кофр, лес, 10 животных и белый гусь, который гуляет по опушке и гоняется за зверями и птицами.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23273a2d'/%3E%3Ccircle cx='39' cy='24' r='11' fill='%23d79e3c'/%3E%3Cpath d='M9 41c8-9 15-3 23-5s13-7 23-3v12H9z' fill='%23f0c9a4'/%3E%3Cpath d='M9 46c10-4 18 1 28-1s11-2 18-1v8H9z' fill='%239a8d79'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./styles.css">
   <script>
@@ -79,6 +79,24 @@
         </button>
       </div>
     </div>
+
+    <!-- ── Forest fauna HUD ───────────────────────────────────────── -->
+    <div class="fauna-bar glass" id="faunaBar" role="group" aria-label="Лесные обитатели: кликните по зверю или гусю в лесу либо позовите его по имени">
+      <span class="fauna-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><ellipse cx="12" cy="15.2" rx="4.4" ry="3.6" fill="currentColor"/><ellipse cx="5.4" cy="10.2" rx="2.1" ry="2.6" fill="currentColor" transform="rotate(-24 5.4 10.2)"/><ellipse cx="9.3" cy="6.2" rx="2" ry="2.6" fill="currentColor" transform="rotate(-8 9.3 6.2)"/><ellipse cx="14.7" cy="6.2" rx="2" ry="2.6" fill="currentColor" transform="rotate(8 14.7 6.2)"/><ellipse cx="18.6" cy="10.2" rx="2.1" ry="2.6" fill="currentColor" transform="rotate(24 18.6 10.2)"/></svg>
+      </span>
+      <span class="fauna-title">Обитатели леса</span>
+      <div class="fauna-chips">
+        <button type="button" class="fauna-chip" data-kind="deer" title="Позвать оленей: они поднимут головы и подпрыгнут">Олени <b>2</b></button>
+        <button type="button" class="fauna-chip" data-kind="fox" title="Позвать лису: она навострит уши и вильнёт хвостом">Лиса <b>1</b></button>
+        <button type="button" class="fauna-chip" data-kind="hare" title="Позвать зайцев: они подпрыгнут и стрельнут в стороны">Зайцы <b>3</b></button>
+        <button type="button" class="fauna-chip" data-kind="birds" title="Вспугнуть птиц: они взлетят и закружат над поляной">Птицы <b>3</b></button>
+        <button type="button" class="fauna-chip" data-kind="goose" title="Позвать белого гуся: он гогочет, хлопает крыльями и гонится за зверем, которого увидит">Гусь <b>1</b></button>
+      </div>
+      <span class="fauna-hint">кликните по зверю</span>
+    </div>
+    <div class="fauna-toast glass" id="faunaToast" role="status" aria-live="polite"></div>
+    <div class="fauna-tip" id="faunaTip" hidden><b id="faunaTipName"></b><span>клик — отзовётся</span></div>
 
     <!-- ── Active livery info ─────────────────────────────────────── -->
     <aside id="liveryInfo" class="livery-info glass" aria-live="polite">

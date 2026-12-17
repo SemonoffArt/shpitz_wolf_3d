@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { OrbitControls } from './vendor/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from './vendor/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from './vendor/jsm/environments/RoomEnvironment.js';
+import { createFauna } from './fauna.js';
 
 /* ── Livery catalogue ─────────────────────────────────────────────────── */
 const LIVERIES = [
@@ -107,6 +108,10 @@ const forestState = $('forestState');
 const spinToggle = $('spinToggle');
 const resetView = $('resetView');
 const sceneCaptionText = $('sceneCaptionText');
+const faunaBar = $('faunaBar');
+const faunaToast = $('faunaToast');
+const faunaTip = $('faunaTip');
+const faunaTipName = $('faunaTipName');
 
 function setLoader(pct, text) {
   const p = Math.max(0, Math.min(100, Math.round(pct)));
@@ -160,10 +165,23 @@ const HOME_PITCH = Math.atan2(HOME_OFFSET.y, Math.hypot(HOME_OFFSET.x, HOME_OFFS
 
 function responsiveCam() {
   const a = window.innerWidth / Math.max(1, window.innerHeight);
-  if (a < 0.72) return { fov: 58, dist: 8.75 };
-  if (a < 1.0) return { fov: 48, dist: 8.5 };
+  // Portrait phones / tablets: frame the camper together with the right-hand
+  // meadow glade so the forest animals are visible in the very first view.
+  // Keep the portrait camera safely inside the clearing (short orbit radius)
+  // and widen the vertical FOV instead: the whole camper plus the rear-right
+  // glade fit in the first frame even while the view auto-rotates.
+  if (a < 0.72) return { fov: 86, dist: 8.8, offset: [0.60, -0.15, -0.90], maxDist: 10.2 };
+  if (a < 1.0) return { fov: 66, dist: 9.2, offset: [0.60, -0.10, -0.90], maxDist: 10.8 };
   if (a < 1.35) return { fov: 41, dist: 8.1 };
   return { fov: 36, dist: 7.78 };
+}
+
+const _homeTarget = new THREE.Vector3();
+function homeView() {
+  const cfg = responsiveCam();
+  const off = cfg.offset || [0, 0, 0];
+  _homeTarget.set(HOME_TARGET.x + off[0], HOME_TARGET.y + off[1], HOME_TARGET.z + off[2]);
+  return { ...cfg, target: _homeTarget };
 }
 
 function updateHorizonCss(fov) {
@@ -172,11 +190,12 @@ function updateHorizonCss(fov) {
 }
 
 function setHomeCamera() {
-  const { fov, dist } = responsiveCam();
+  const { fov, dist, target, maxDist } = homeView();
   camera.fov = fov;
   camera.updateProjectionMatrix();
-  camera.position.copy(HOME_TARGET).addScaledVector(HOME_DIR, dist);
-  controls.target.copy(HOME_TARGET);
+  camera.position.copy(target).addScaledVector(HOME_DIR, dist);
+  controls.target.copy(target);
+  controls.maxDistance = maxDist || 9.6;
   controls.update();
   updateHorizonCss(fov);
 }
@@ -377,6 +396,8 @@ scene.add(forestGroup);
 const meadowGroup = new THREE.Group();
 meadowGroup.name = 'MeadowDetails';
 scene.add(meadowGroup);
+// approximated trunks / bushes / rocks for fauna navigation (filled in buildForest)
+const navObstacles = [];
 
 const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({
   color, roughness: 0.94, metalness: 0.0, flatShading: true, envMapIntensity: 0.22, ...extra,
@@ -497,6 +518,7 @@ function addDeciduous(group, scale, leafSet, trunkMat = FOREST.trunkDark) {
         g = addConifer(forestGroup, scale, FOREST.pines, R() < 0.55 ? FOREST.trunk : FOREST.trunkDark);
       }
       g.position.set(x, -0.03, z);
+      navObstacles.push({ x, z, r: 0.52 * scale, kind: 'tree' });
       // slight lean, away from the clearing centre
       g.rotation.x = -Math.sin(a) * rr(0.0, 0.035);
       g.rotation.z = Math.cos(a) * rr(0.0, 0.035);
@@ -523,6 +545,7 @@ function addDeciduous(group, scale, leafSet, trunkMat = FOREST.trunkDark) {
       bg.add(m);
     }
     bg.position.set(x, 0.0, z);
+    navObstacles.push({ x, z, r: 0.42 + 0.17 * n, kind: 'bush' });
     forestGroup.add(bg);
   }
 
@@ -532,7 +555,9 @@ function addDeciduous(group, scale, leafSet, trunkMat = FOREST.trunkDark) {
     const r = i < 3 ? rr(6.2, 7.4) : rr(8.2, 10.8);
     const s = rr(0.32, 0.86);
     const rock = new THREE.Mesh(GEO.rock, pick(FOREST.rocks));
-    rock.position.set(Math.cos(a) * r, s * 0.25, Math.sin(a) * r);
+    const cx = Math.cos(a) * r, cz = Math.sin(a) * r;
+    rock.position.set(cx, s * 0.25, cz);
+    navObstacles.push({ x: cx, z: cz, r: 0.85 * s + 0.12, kind: 'rock' });
     rock.scale.set(s * rr(0.85, 1.35), s * rr(0.55, 0.82), s * rr(0.85, 1.35));
     rock.rotation.set(rr(-0.3, 0.3), rr(0, 6.28), rr(-0.3, 0.3));
     rock.castShadow = true;
@@ -992,6 +1017,7 @@ async function selectLivery(id, opts = {}) {
 let forestOn = true;
 let spinOn = true;
 let boxOn = true;
+let fauna = null;
 const boxToggle = $('boxToggle');
 
 function setForest(on) {
@@ -1000,6 +1026,7 @@ function setForest(on) {
   forestToggle.setAttribute('aria-pressed', String(on));
   forestState.textContent = on ? 'включён' : 'выключен';
   sceneCaptionText.textContent = on ? 'Camp · поляна в лесу' : 'Camp · открытая поляна';
+  if (!on && fauna) fauna.clearHover();
 }
 
 function setSpin(on) {
@@ -1026,6 +1053,114 @@ forestToggle.addEventListener('click', () => setForest(!forestOn));
 spinToggle.addEventListener('click', () => setSpin(!spinOn));
 boxToggle.addEventListener('click', () => setBox(!boxOn));
 setBox(boxOn);
+
+/* ── Interactive forest fauna ─────────────────────────────────────────── */
+let faunaToastTimer = 0;
+let photoHold = false;
+function faunaSay(text) {
+  if (!faunaToast || !text) return;
+  faunaToast.textContent = text;
+  faunaToast.classList.add('show');
+  clearTimeout(faunaToastTimer);
+  faunaToastTimer = setTimeout(() => faunaToast.classList.remove('show'), 4600);
+}
+// test/staging helper: freeze the simulation for a slow software-rendered
+// screenshot and keep the current notification visible while capturing it.
+function faunaPhotoHold(on) {
+  photoHold = !!on;
+  if (on) {
+    clearTimeout(faunaToastTimer);
+    faunaToast.classList.add('show');
+  } else {
+    lastFrameT = clock.getElapsedTime();
+    clearTimeout(faunaToastTimer);
+    faunaToastTimer = setTimeout(() => faunaToast.classList.remove('show'), 1600);
+  }
+}
+
+function triggerFauna(kind, source = null) {
+  if (!forestOn) setForest(true);
+  if (!fauna) return null;
+  const res = fauna.interact(kind, source);
+  if (res && res.message) faunaSay(res.message);
+  return res;
+}
+
+fauna = createFauna({
+  scene: forestGroup,
+  camera,
+  canvas,
+  isActive: () => forestOn,
+  onPick: (kind, source) => triggerFauna(kind, source),
+  onEvent: (text) => faunaSay(text),
+  obstacles: navObstacles,
+  tipEl: faunaTip,
+  tipNameEl: faunaTipName,
+});
+
+if (faunaBar) {
+  faunaBar.querySelectorAll('.fauna-chip').forEach((btn) => {
+    btn.addEventListener('click', () => triggerFauna(btn.dataset.kind));
+    const n = fauna.counts[btn.dataset.kind];
+    const b = btn.querySelector('b');
+    if (b && typeof n === 'number') b.textContent = String(n);
+  });
+  // tiny diagnostic hook for the automated checks (not used by the UI)
+  window.__fauna = {
+    counts: { ...fauna.counts },
+    screen: () => fauna.screenPositions(),
+    active: () => fauna.animals.filter((a) => a.reactT > 0 || a.flyT > 0 || a.fleeT > 0).map((a) => a.id),
+    birdsFlying: () => fauna.flying,
+    goose: () => fauna.gooseInfo(),
+    setAuto: (on) => fauna.setAuto(on),
+    navSafe: (x, z) => fauna.navSafe(x, z),
+    pickAt: (x, y) => fauna.pickAt(x, y),
+    events: () => fauna.events(),
+    hold: (on) => { faunaPhotoHold(on); return photoHold; },
+    view: () => ({
+      cam: camera.position.toArray().map((n) => +n.toFixed(2)),
+      target: controls.target.toArray().map((n) => +n.toFixed(2)),
+      fov: camera.fov, max: controls.maxDistance, min: controls.minDistance,
+      calls: renderer.info.render.calls, tris: renderer.info.render.triangles,
+      size: renderer.getSize(new THREE.Vector2()).toArray(),
+    }),
+    // test/staging helper: finish the damped orbit immediately (no visual change in normal use)
+    settleView: () => {
+      const damp = controls.enableDamping;
+      controls.enableDamping = false; controls.update(); controls.enableDamping = damp;
+      return camera.position.toArray().map((n) => +n.toFixed(2));
+    },
+    // staging/test helper: jump to a known orbit (azimuth, polar angle, radius) around the home pivot
+    setOrbit: (theta, phi, dist = 7.78) => {
+      const damp = controls.enableDamping;
+      controls.enableDamping = false;
+      controls.update(); // drain any residual drag inertia
+      controls.target.set(0, 1.05, 0);
+      camera.position.set(
+        controls.target.x + dist * Math.sin(phi) * Math.sin(theta),
+        controls.target.y + dist * Math.cos(phi),
+        controls.target.z + dist * Math.sin(phi) * Math.cos(theta),
+      );
+      controls.update();
+      controls.enableDamping = damp;
+      camera.updateMatrixWorld();
+      return camera.position.toArray().map((n) => +n.toFixed(2));
+    },
+    state: () => ({
+      frame: frameCount,
+      animals: fauna.animals.map((a) => ({
+        id: a.id, reactT: +(a.reactT || 0).toFixed(2), flyT: +(a.flyT || 0).toFixed(2),
+        fleeT: +(a.fleeT || 0).toFixed(2), mode: a.mode || null, target: a.target ? a.target.id : null,
+        x: +a.x.toFixed(2), y: +a.group.position.y.toFixed(2), z: +a.z.toFixed(2),
+      })),
+    }),
+    interact: (kind) => {
+      const r = triggerFauna(kind);
+      return r ? r.message : null;
+    },
+  };
+}
+
 resetView.addEventListener('click', () => {
   userInteracted = false;
   setHomeCamera();
@@ -1081,10 +1216,18 @@ window.addEventListener('resize', resize);
 const clock = new THREE.Clock();
 const fireGroup = forestGroup.children.find((c) => c.userData && c.userData.flames);
 const dummyColor = new THREE.Color();
+let lastFrameT = 0;
+let frameCount = 0;
 
 function animate() {
   requestAnimationFrame(animate);
+  if (photoHold) return;
+  frameCount += 1;
   const t = clock.getElapsedTime();
+  // keep reaction timers real-time even on slow GPUs / software renderers;
+  // the upper clamp only guards against a long tab-switch pause.
+  const dt = Math.min(0.75, Math.max(0.001, t - lastFrameT));
+  lastFrameT = t;
   const now = performance.now();
 
   controls.update();
@@ -1122,6 +1265,9 @@ function animate() {
     }
     motes.geo.attributes.position.needsUpdate = true;
   }
+
+  // forest fauna: idle grazing / trotting / hopping, reactions to clicks
+  if (fauna) fauna.update(t, dt);
 
   renderer.render(scene, camera);
 }

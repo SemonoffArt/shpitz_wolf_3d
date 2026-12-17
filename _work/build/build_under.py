@@ -766,7 +766,7 @@ def build_plate_accessory(coll_plate):
                                  rings=(0.0, 0.55, 1.0))
     objs.append(backing)
     # printed face: use the generated high-res texture
-    mat_plate = texture_material("LicensePlate_BC6584_66", "plate_BC6584_66.png", "#eeeeea", roughness=0.34, metallic=0.0)
+    mat_plate = texture_material("LicensePlate_7777_66", "plate_7777_66.png", "#eeeeea", roughness=0.34, metallic=0.0)
     quad = textured_quad("Plate_PrintedFace", mp, -w / 2 + 0.001, w / 2 - 0.001, -h / 2 + 0.001, h / 2 - 0.001,
                          0.0324, mat_plate, coll_plate)
     objs.append(quad)
