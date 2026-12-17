@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#273a2d">
+  <title>Shpitz WOLF / PETSUN — на лесной поляне</title>
+  <meta name="description" content="Интерактивная 3D-модель прицепа-кемпера Shpitz WOLF / PETSUN на схематической лесной поляне: вращение, переключение минималистичных раскрасок и отключение леса.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23273a2d'/%3E%3Ccircle cx='39' cy='24' r='11' fill='%23d79e3c'/%3E%3Cpath d='M9 41c8-9 15-3 23-5s13-7 23-3v12H9z' fill='%23f0c9a4'/%3E%3Cpath d='M9 46c10-4 18 1 28-1s11-2 18-1v8H9z' fill='%239a8d79'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./styles.css">
+  <script>
+    // Friendly hint when the page is opened directly from disk (file://):
+    // browsers block ES modules and GLB fetches from file://, so a tiny local server is needed.
+    if (location.protocol === 'file:') {
+      document.documentElement.classList.add('file-protocol');
+      window.addEventListener('DOMContentLoaded', function () {
+        var s = document.getElementById('loaderStatus');
+        var p = document.getElementById('loaderPct');
+        var bar = document.getElementById('loaderBar');
+        var hint = document.getElementById('fileHint');
+        if (s) s.textContent = 'Страница открыта как файл. Для загрузки 3D-модели нужен локальный сервер.';
+        if (p) p.textContent = '';
+        if (bar) bar.style.width = '100%';
+        if (hint) hint.hidden = false;
+      });
+    }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <canvas id="scene" aria-label="Интерактивная 3D-сцена: прицеп-кемпер Shpitz WOLF на лесной поляне"></canvas>
+    <div class="atmosphere" aria-hidden="true"></div>
+
+    <!-- ── Brand / header ─────────────────────────────────────────── -->
+    <header class="brand glass" aria-label="О проекте">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 64 64" role="img">
+          <circle cx="34" cy="26" r="13" fill="#d79e3c"/>
+          <path d="M2 43c9-10 17-4 25-6s14-7 35-3v16H2z" fill="#efc6a0"/>
+          <path d="M2 48c11-4 19 2 31-1s16-3 29-1v8H2z" fill="#9a8d79"/>
+          <path d="M2 53c13-3 21 2 32 0s17-1 28 0v9H2z" fill="#d8c59e"/>
+        </svg>
+      </div>
+      <div class="brand-copy">
+        <div class="overline">SHPITZ WOLF / PETSUN</div>
+        <h1>Лесная поляна</h1>
+        <p class="brand-sub">3D-модель кемпера · только экстерьер · Camp</p>
+        <p class="brand-hint">
+          <span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9h-9z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 3v9h9" fill="none" stroke="currentColor" stroke-width="1.6"/></svg> потяните — поворот</span>
+          <span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 6v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg> колесо — масштаб</span>
+        </p>
+      </div>
+    </header>
+
+    <!-- ── Top-right controls ─────────────────────────────────────── -->
+    <div class="top-actions">
+      <button id="forestToggle" class="forest-toggle glass" type="button" aria-pressed="true" title="Схематический лес из простых примитивов (клавиша F)">
+        <span class="tree-ico" aria-hidden="true">
+          <svg viewBox="0 0 32 32"><path d="M16 3 7.5 15h5L6 24h8v5h4v-5h8l-6.5-9h5z" fill="currentColor"/></svg>
+        </span>
+        <span class="forest-copy">
+          <span class="forest-title">Схематический лес</span>
+          <span class="forest-state" id="forestState">включён</span>
+        </span>
+        <span class="switch" aria-hidden="true"><i></i></span>
+      </button>
+      <div class="action-row">
+        <button id="spinToggle" class="chip glass" type="button" aria-pressed="true" title="Автоматическое вращение (пробел)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Вращение</span>
+        </button>
+        <button id="boxToggle" class="chip glass" type="button" aria-pressed="true" title="Кофр GKA L500 «Лось» на дышле (клавиша B)" aria-label="Кофр GKA L500 «Лось» на дышле">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.2 12 4l8 4.2v7.6L12 20l-8-4.2z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M4 8.2 12 12.4l8-4.2M12 12.4V20M8 6.1l8 4.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+          <span>Кофр</span>
+        </button>
+        <button id="resetView" class="chip glass" type="button" title="Вернуть исходный ракурс (R)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.6-5.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M4 4v5h5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Сброс вида</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- ── Active livery info ─────────────────────────────────────── -->
+    <aside id="liveryInfo" class="livery-info glass" aria-live="polite">
+      <div class="info-top">
+        <span class="info-eyebrow" id="infoIndex">00 / 08</span>
+        <span class="info-badge" id="infoBadge">База</span>
+      </div>
+      <h2 id="infoName">Заводской белый</h2>
+      <div class="info-sub" id="infoSub">White gelcoat · как в поставке</div>
+      <p class="info-desc" id="infoDesc"></p>
+      <div class="info-palette" id="infoPalette" aria-label="Палитра"></div>
+      <div class="info-note" id="infoNote"></div>
+    </aside>
+
+    <!-- ── Livery dock ────────────────────────────────────────────── -->
+    <nav class="dock glass" aria-label="Варианты раскраски">
+      <div class="dock-label">Раскраска</div>
+      <div class="dock-list" id="liveryList" role="tablist" aria-label="Выберите вариант раскраски"></div>
+    </nav>
+
+    <div class="scene-caption" id="sceneCaption" aria-hidden="true">
+      <span class="dot"></span><span id="sceneCaptionText">Camp · поляна в лесу</span>
+    </div>
+
+    <div class="hint-right" aria-hidden="true">
+      <span><kbd>F</kbd> лес</span><span><kbd>Пробел</kbd> вращение</span><span><kbd>R</kbd> ракурс</span>
+    </div>
+
+    <!-- ── Loading / error overlay ────────────────────────────────── -->
+    <div id="loader" class="loader" role="status" aria-live="polite">
+      <div class="loader-inner">
+        <div class="loader-sun" aria-hidden="true"></div>
+        <div class="loader-brand">SHPITZ WOLF / PETSUN</div>
+        <h2 class="loader-title">Лесная поляна</h2>
+        <p class="loader-sub">Собираем лес, расставляем сосны и прогреваем свет…</p>
+        <div class="loader-status-row">
+          <span id="loaderStatus">Загружаем сцену…</span>
+          <span id="loaderPct">0%</span>
+        </div>
+        <div class="loader-bar"><i id="loaderBar"></i></div>
+        <div id="fileHint" class="file-hint" hidden>
+          <strong>Как запустить:</strong> дважды щёлкните <code>start_web.bat</code> в папке <code>web</code> —
+          он поднимет локальный сервер и откроет страницу в браузере. Либо выполните в этой папке
+          <code>python serve.py</code> и откройте адрес из консоли.
+        </div>
+      </div>
+      <div class="loader-grain" aria-hidden="true"></div>
+    </div>
+
+    <noscript>
+      <div class="noscript">Для просмотра 3D-сцены включите JavaScript.</div>
+    </noscript>
+  </div>
+
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three.module.js" } }
+  </script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

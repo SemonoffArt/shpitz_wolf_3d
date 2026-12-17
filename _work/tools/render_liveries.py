@@ -1,0 +1,669 @@
+"""Render four minimalist paint/livery concepts for Shpitz WOLF / PETSUN.
+
+All four sides are painted per concept: right flank, left flank, rear wall and
+front nose (Side_Right, Side_Left, Rear_Elevation, Front_Elevation cameras).
+Inspired by the sunset-dune reference palette:
+  ivory sky, ochre sun, peach dune, taupe ridge, sand foreground.
+The main deliverable model stays white; this script only renders concepts and
+never saves the .blend.
+
+Usage:
+  blender -b deliverables/Shpitz_Wolf.blend -P _work/tools/render_liveries.py -- [keys] [--views right,left,rear,front] [--quick]
+"""
+from __future__ import annotations
+
+import math
+import sys
+import time
+from pathlib import Path
+
+import bpy
+
+ROOT = Path(r"D:\7Art\shptz")
+OUT = ROOT / "deliverables" / "liveries"
+OUT.mkdir(parents=True, exist_ok=True)
+
+
+def srgb(hex_color):
+    h = hex_color.strip("#")
+    vals = [int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
+    lin = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in vals]
+    return (lin[0], lin[1], lin[2], 1.0)
+
+
+# Paint albedos are deliberately deep: the bright studio light + AgX lifts
+# mid-tones strongly, and these values land on the lighter reference palette.
+COL = dict(
+    sky="#F5F0E4",
+    ivory="#F5F0E4",
+    ochre="#946408",
+    peach="#BC7A52",
+    taupe="#5C4E3D",
+    sand="#AC955F",
+    dark="#241F1A",
+    # deeper studio albedos for the extended palette (same AgX calibration
+    # idea: web/ACES lifts them back to the reference-like display colours)
+    sage="#66785F",
+    sage_dark="#33402F",
+    terracotta="#A45036",
+    terracotta_dark="#6E3323",
+    mist="#B7C3C3",
+    slate="#32424F",
+    slate_dark="#202C36",
+    bordeaux="#5A2433",
+    bordeaux_dark="#351520",
+)
+
+MATS = ["Body_Gelcoat", "Body_PanelWhite", "Body_DoorWhite", "Body_Seam", "Body_WolfEmboss",
+        "Body_EmbossShadow", "Awning_Fabric", "Awning_Fabric_Dark", "Awning_Webbing", "UseRoof_Ink"]
+
+scene = bpy.context.scene
+SHELL = bpy.data.objects["Body_Shell"]
+ORIG_COLORS = {}
+for name in MATS:
+    m = bpy.data.materials.get(name)
+    if not m:
+        print("WARN missing material", name)
+        continue
+    for n in m.node_tree.nodes:
+        if n.type == "BSDF_PRINCIPLED":
+            ORIG_COLORS[name] = tuple(n.inputs["Base Color"].default_value)
+
+ORIG_SHELL_SLOTS = list(SHELL.data.materials)
+ORIG_SHELL_IDX = [p.material_index for p in SHELL.data.polygons]
+HATCH_OBJS = [o for o in bpy.data.objects if o.name.startswith(("Hatch_LeftUtility_", "Hatch_RightUtility_"))]
+ORIG_HATCH_SLOTS = {o.name: [s.material for s in o.material_slots] for o in HATCH_OBJS}
+
+# body profile helpers (metres; same functions as build_body)
+import sys as _sys
+_sys.path.insert(0, str(ROOT / "_work" / "build"))
+import wolf_common as WC  # noqa: E402
+
+try:
+    from build_body import x_front_prof, x_rear_prof
+except Exception:  # pragma: no cover
+    from wolf_common import Z_FRONT, X_FRONT, Z_REAR, X_REAR
+
+    def _interp(zs, xs, z):
+        if z <= zs[0]:
+            return xs[0]
+        if z >= zs[-1]:
+            return xs[-1]
+        for a in range(len(zs) - 1):
+            if zs[a] <= z <= zs[a + 1]:
+                f = (z - zs[a]) / (zs[a + 1] - zs[a])
+                return xs[a] + (xs[a + 1] - xs[a]) * f
+        return xs[-1]
+
+    def x_front_prof(z):
+        return _interp(WC.ZF, WC.XF, z)
+
+    def x_rear_prof(z):
+        return _interp(WC.ZR, WC.XR, z)
+
+overlay_objs = []
+created_mats = []
+
+
+def bsdf(name):
+    m = bpy.data.materials.get(name)
+    if not m:
+        return None
+    for n in m.node_tree.nodes:
+        if n.type == "BSDF_PRINCIPLED":
+            return n
+    return None
+
+
+def set_color(name, hexcol):
+    b = bsdf(name)
+    if b:
+        b.inputs["Base Color"].default_value = srgb(hexcol)
+
+
+def paint_mat(name, hexcol):
+    m = bpy.data.materials["Body_Gelcoat"].copy()
+    m.name = name
+    created_mats.append(m)
+    for n in m.node_tree.nodes:
+        if n.type == "BSDF_PRINCIPLED":
+            n.inputs["Base Color"].default_value = srgb(hexcol)
+            # flat, semi-matte decal paint: keeps the illustration-like
+            # reference look and avoids blown-out clearcoat reflections
+            for key, val in (("Roughness", 0.58), ("Coat Weight", 0.04),
+                             ("Coat Roughness", 0.12), ("Specular IOR Level", 0.32)):
+                try:
+                    n.inputs[key].default_value = val
+                except Exception:
+                    pass
+    return m
+
+
+def add_mesh(name, verts, faces, mat):
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts, [], faces)
+    me.update()
+    for p in me.polygons:
+        p.use_smooth = False
+    me.materials.append(mat)
+    ob = bpy.data.objects.new(name, me)
+    scene.collection.objects.link(ob)
+    overlay_objs.append(ob)
+    return ob
+
+
+# ---------------------------------------------------------------------------
+# decal geometry: side panels (flat), rear/front walls (profile-conforming)
+# ---------------------------------------------------------------------------
+def side_band(name, y, x0, x1, top_fn, bot_fn, mat, n=48, side=-1):
+    """Flat band on a flank at y (right side y<0, left side y>0)."""
+    verts = []
+    for i in range(n + 1):
+        x = x0 + (x1 - x0) * i / n
+        verts.append((x, y, top_fn(x)))
+        verts.append((x, y, bot_fn(x)))
+    faces = []
+    for i in range(n):
+        a = i * 2
+        if side < 0:
+            faces.append((a, a + 1, a + 3, a + 2))       # normal -Y
+        else:
+            faces.append((a, a + 2, a + 3, a + 1))       # normal +Y
+    return add_mesh(name, verts, faces, mat)
+
+
+def side_stripe(name, y, x0, x1, z0, z1, mat, side=-1, n=24):
+    return side_band(name, y, x0, x1, lambda x: z1, lambda x: z0, mat, n=n, side=side)
+
+
+def side_sun(name, y, cx, cz, r, mat, side=-1, n=72):
+    verts = [(cx, y, cz)]
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        verts.append((cx + r * math.cos(a), y, cz + r * math.sin(a)))
+    if side < 0:
+        faces = [(0, i + 1, ((i + 1) % n) + 1) for i in range(n)]
+    else:
+        faces = [(0, ((i + 1) % n) + 1, i + 1) for i in range(n)]
+    return add_mesh(name, verts, faces, mat)
+
+
+def surf_grid(name, surf, outward, y0, y1, z0, z1, mat, off=0.006, ny=20, nz=6):
+    """Horizontal paint stripe conforming to the front/rear profile."""
+    verts = []
+    for iy in range(ny + 1):
+        y = y0 + (y1 - y0) * iy / ny
+        for iz in range(nz + 1):
+            z = z0 + (z1 - z0) * iz / nz
+            verts.append((surf(z) + outward * off, y, z))
+    faces = []
+    w = nz + 1
+    for iy in range(ny):
+        for iz in range(nz):
+            a = iy * w + iz
+            b = (iy + 1) * w + iz
+            c = (iy + 1) * w + iz + 1
+            d = iy * w + iz + 1
+            faces.append((a, b, c, d) if outward > 0 else (a, d, c, b))
+    return add_mesh(name, verts, faces, mat)
+
+
+def surf_band(name, surf, outward, y0, y1, top_fn, bot_fn, mat, off=0.006, ny=56, nz=12):
+    """Curved band on the front/rear wall, z bounds as functions of y.
+
+    Subdivided in z too, so the decal follows the convex nose profile instead
+    of spanning it with a chord that could sink under the shell.
+    """
+    verts = []
+    w = nz + 1
+    for iy in range(ny + 1):
+        y = y0 + (y1 - y0) * iy / ny
+        zt, zb = top_fn(y), bot_fn(y)
+        for iz in range(nz + 1):
+            z = zb + (zt - zb) * iz / nz
+            verts.append((surf(z) + outward * off, y, z))
+    faces = []
+    for iy in range(ny):
+        for iz in range(nz):
+            a = iy * w + iz
+            b = (iy + 1) * w + iz
+            c = (iy + 1) * w + iz + 1
+            d = iy * w + iz + 1
+            faces.append((a, b, c, d) if outward > 0 else (a, d, c, b))
+    return add_mesh(name, verts, faces, mat)
+
+
+def surf_sun(name, surf, outward, cy, cz, r, mat, off=0.006, n=72):
+    """Round sun decal conforming to the front/rear profile."""
+    verts = [(surf(cz) + outward * off, cy, cz)]
+    for i in range(n):
+        a = 2 * math.pi * i / n
+        yy = cy + r * math.cos(a)
+        zz = cz + r * math.sin(a)
+        verts.append((surf(zz) + outward * off, yy, zz))
+    if outward > 0:
+        faces = [(0, i + 1, ((i + 1) % n) + 1) for i in range(n)]
+    else:
+        faces = [(0, ((i + 1) % n) + 1, i + 1) for i in range(n)]
+    return add_mesh(name, verts, faces, mat)
+
+
+# ---------------------------------------------------------------------------
+# schemes
+# ---------------------------------------------------------------------------
+SCHEMES = [
+    dict(
+        key="01_dune", name="«Дюна»", sub="Dune · живописный минимализм",
+        desc="Тёплый ivory-кузов; на кормовом борту — охра-солнце и три волны дюн (песок, тауп, персик), "
+             "как в референсе. Волны продолжаются по низу носа, солнце — на носу и над кормой; маркиза — тауп. "
+             "Дверь, лючки и окна чистые.",
+        swatches=[("ivory", "#F6F1E6", "sky"), ("охра", "#DBA13E", "sun"), ("персик", "#F0C9A4", "dune"),
+                  ("тауп", "#9A8D79", "ridge"), ("песок", "#D7C49D", "sand")],
+        base="#F5F0E4", lower=None, split=0.0, seam="#B9AE9A",
+        panel="#F5F0E4", door="#F5F0E4", hatch=None,
+        emboss="#FFFDF7", shadow="#7C6E5C",
+        awn_fabric="#4F4539", awn_dark="#3A3229", awn_web="#3A3229", ink="#F4EAD8",
+    ),
+    dict(
+        key="02_ochre", name="«Охра»", sub="Ochre Line · графический минимализм",
+        desc="Ivory-кузов и одна широкая полоса охры по нижней трети борта (проходит по двери и огибает корму с носом), "
+             "над ней тонкая линия таупа; маленькие солнца над задним окном и над номером. Маркиза — тёмный тауп.",
+        swatches=[("ivory", "#F6F1E6", "sky"), ("охра", "#DBA13E", "band"), ("тауп", "#9A8D79", "pinstripe"),
+                  ("тёмный тауп", "#655C50", "awning"), ("ivory", "#F6F1E6", "logo")],
+        base="#F5F0E4", lower=None, split=0.0, seam="#B9AE9A",
+        panel="#F5F0E4", door="#F5F0E4", hatch=None,
+        emboss="#FFFDF7", shadow="#7C6E5C",
+        awn_fabric="#1C1916", awn_dark="#100F0D", awn_web="#100F0D", ink="#F4EAD8",
+    ),
+    dict(
+        key="03_clay", name="«Глина»", sub="Clay Two-Tone · цветовой блок",
+        desc="Двухцветный кузов: тёплый ivory сверху и персиково-глиняный ниже 1.38 м по всем сторонам; "
+             "по стыку — тауп-линия и охра-волосок, огибающие корму и нос; солнце — на переднем борту, над номером и сзади. "
+             "Маркиза — песок.",
+        swatches=[("ivory", "#F6F1E6", "upper"), ("глина", "#E8BC96", "lower"), ("тауп", "#9A8D79", "line"),
+                  ("охра", "#DBA13E", "sun"), ("песок", "#D2C2A4", "awning")],
+        base="#F5F0E4", lower="#BE7A55", split=1.38, seam="#B9AE9A",
+        panel="#F5F0E4", door="#F5F0E4", hatch="#E8BC96",
+        emboss="#FFFDF7", shadow="#7C6E5C",
+        awn_fabric="#7D6F57", awn_dark="#4F4539", awn_web="#4F4539", ink="#2B251F",
+    ),
+    dict(
+        key="04_quiet", name="«Тихий тауп»", sub="Quiet Taupe · земляной премиум",
+        desc="Приглушённый двухцвет: песочный верх и тауповый низ до 1.24 м по всем сторонам; тонкая ivory-линия и "
+             "охра-волосок по стыку; маленькие солнца над задним окном и над номером. Маркиза — тёмный тауп.",
+        swatches=[("песок", "#D9C7A3", "upper"), ("тауп", "#958875", "lower"), ("ivory", "#F3EDE0", "pinstripe"),
+                  ("охра", "#D79E3C", "sun"), ("тёмный тауп", "#5D554B", "awning")],
+        base="#B7A27A", lower="#5F5242", split=1.24, seam="#8E816D",
+        panel="#B7A27A", door="#B7A27A", hatch="#958875",
+        emboss="#FBF5E8", shadow="#6B5D4C",
+        awn_fabric="#1C1916", awn_dark="#100F0D", awn_web="#100F0D", ink="#F5EBD9",
+    ),
+    # ---- extended palette for the web catalogue (concepts 05..08) ----------
+    dict(
+        key="05_sage", name="«Шалфей»", sub="Sage & Oat · ботанический минимализм",
+        desc="Овсяно-ivory верх и приглушённый шалфейный низ до 1.28 м по всем сторонам; по стыку — охра-линия и тауп-волосок, "
+             "над боковыми окнами и номером — маленькие охра-солнца. Маркиза — тёмный лесной зелёный.",
+        swatches=[("овёс/ivory", "#F2ECDD", "upper"), ("шалфей", "#7E9075", "lower"),
+                  ("тёмный шалфей", "#55664F", "awning"), ("охра", "#D9A441", "sun"), ("ivory", "#F5F0E4", "line")],
+        base="#F5F0E4", lower="#687F75", split=1.28, seam="#B9AE9A",
+        panel="#F5F0E4", door="#F5F0E4", hatch="#7E9075",
+        emboss="#FFFDF7", shadow="#6B6A58",
+        awn_fabric="#33402F", awn_dark="#1F281D", awn_web="#1F281D", ink="#F4EAD8",
+    ),
+    dict(
+        key="06_terracotta", name="«Терракота»", sub="Terracotta Sun · тёплый монохром",
+        desc="Полностью терракотовый кузов; по нижней трети — ivory-линия и золотой волосок, над боковыми окнами и номером — "
+             "золотые солнца. Дверь в цвет кузова, лючки и плафон — ivory; маркиза — тёмный эспрессо.",
+        swatches=[("терракота", "#B65F43", "body"), ("тёмная терракота", "#8A3F2A", "seam"),
+                  ("ivory", "#F6F1E6", "line/hatches"), ("золото/охра", "#DBA13E", "sun"), ("эспрессо", "#3B2A22", "awning")],
+        base="#A65F4A", lower=None, split=0.0, seam="#7A4634",
+        panel="#F5F0E4", door="#A45036", hatch="#F5F0E4",
+        emboss="#FFF4E2", shadow="#5A2B1E",
+        awn_fabric="#302722", awn_dark="#1C1613", awn_web="#1C1613", ink="#F6EAD6",
+    ),
+    dict(
+        key="07_slate", name="«Сланец»", sub="Mist & Slate · северный минимализм",
+        desc="Холодный двухцвет: светло-туманный серо-голубой верх и глубокий сланец ниже 1.30 м; по стыку — ivory-линия и "
+             "латунно-охристый волосок; золотистые солнца — над боковыми окнами и номером. Маркиза — тёмный сланец.",
+        swatches=[("туман", "#C9D3D2", "upper"), ("сланец", "#3E4E5A", "lower"), ("тёмный сланец", "#2A3742", "awning"),
+                  ("латунь/охра", "#D2A24A", "sun"), ("ivory", "#F3EFE5", "line")],
+        base="#B9D0DA", lower="#384B5B", split=1.30, seam="#9BB0B8",
+        panel="#B7C3C3", door="#B7C3C3", hatch="#3E4E5A",
+        emboss="#FFFDF7", shadow="#58676C",
+        awn_fabric="#27333C", awn_dark="#161F26", awn_web="#161F26", ink="#F1EEE4",
+    ),
+    dict(
+        key="08_bordeaux", name="«Бордо»", sub="Bordeaux & Brass · винный премиум",
+        desc="Глубокий винно-бордовый кузов с ivory-дверью, лючками и плафоном; по нижней трети — латунно-охристая полоса и "
+             "ivory-волосок, над боковыми окнами и номером — золотые солнца. Маркиза — тёмный графит.",
+        swatches=[("бордо", "#5C2735", "body"), ("тёмное бордо", "#3E1822", "seam"), ("ivory", "#F3EAD8", "door/hatches"),
+                  ("золото/охра", "#DBA13E", "sun"), ("графит", "#2C2A2A", "awning")],
+        base="#5F3346", lower=None, split=0.0, seam="#3E2733",
+        panel="#F3EAD8", door="#F3EAD8", hatch="#F3EAD8",
+        emboss="#FFF6E6", shadow="#3A1822",
+        awn_fabric="#262526", awn_dark="#151516", awn_web="#151516", ink="#F7EBDD",
+    ),
+]
+
+# right-flank stripe pieces; the middle piece rides on top of the door face
+STRIPE_SEGS_R = [(0.055, 1.730, -1.006), (1.740, 2.365, -1.034), (2.372, 2.895, -1.006)]
+STRIPE_SEGS_R_SHORT = [(0.055, 1.730, -1.006), (1.740, 2.365, -1.034), (2.372, 2.875, -1.006)]
+RX = (0.055, 2.895)     # right side full extent
+LX = (0.055, 2.895)     # left side full extent
+FY = (-0.992, 0.992)    # front/rear lateral extent
+
+
+def reset():
+    global overlay_objs
+    for ob in overlay_objs:
+        me = ob.data
+        bpy.data.objects.remove(ob, do_unlink=True)
+        try:
+            bpy.data.meshes.remove(me)
+        except Exception:
+            pass
+    overlay_objs = []
+    for m in list(created_mats):
+        try:
+            bpy.data.materials.remove(m)
+        except Exception:
+            pass
+    created_mats.clear()
+    for name, col in ORIG_COLORS.items():
+        b = bsdf(name)
+        if b:
+            b.inputs["Base Color"].default_value = col
+    SHELL.data.materials.clear()
+    for m in ORIG_SHELL_SLOTS:
+        SHELL.data.materials.append(m)
+    for p, idx in zip(SHELL.data.polygons, ORIG_SHELL_IDX):
+        p.material_index = idx
+    for ob in HATCH_OBJS:
+        for i, m in enumerate(ORIG_HATCH_SLOTS[ob.name]):
+            ob.data.materials[i] = m
+
+
+def apply_scheme(s):
+    reset()
+    set_color("Body_Gelcoat", s["base"])
+    set_color("Body_PanelWhite", s["panel"])
+    set_color("Body_DoorWhite", s["door"])
+    set_color("Body_Seam", s["seam"])
+    set_color("Body_WolfEmboss", s["emboss"])
+    set_color("Body_EmbossShadow", s["shadow"])
+    set_color("Awning_Fabric", s["awn_fabric"])
+    set_color("Awning_Fabric_Dark", s["awn_dark"])
+    set_color("Awning_Webbing", s["awn_web"])
+    set_color("UseRoof_Ink", s["ink"])
+
+    if s["lower"]:
+        lower_mat = paint_mat("Livery_" + s["key"] + "_Lower", s["lower"])
+        SHELL.data.materials.append(lower_mat)
+        li = len(SHELL.data.materials) - 1
+        for p in SHELL.data.polygons:
+            if p.center.z < s["split"]:
+                p.material_index = li
+        for ob in HATCH_OBJS:
+            for i, sl in enumerate(ob.material_slots):
+                if sl.material and sl.material.name in ("Body_PanelWhite", "Body_DoorWhite"):
+                    ob.data.materials[i] = lower_mat
+
+    key = s["key"]
+    m_ochre = paint_mat("Livery_" + key + "_Ochre", COL["ochre"])
+    m_taupe = paint_mat("Livery_" + key + "_Taupe", COL["taupe"])
+    m_peach = paint_mat("Livery_" + key + "_Peach", COL["peach"])
+    m_sand = paint_mat("Livery_" + key + "_Sand", COL["sand"])
+    m_ivory = paint_mat("Livery_" + key + "_Ivory", COL["sky"])
+
+    if key == "01_dune":
+        # ---- flanks: sun low on each rear quarter + three dune waves ----
+        x0, x1 = 0.130, 1.700
+        for side, tag in ((-1, "R"), (1, "L")):
+            y = side * 1.006
+            side_sun(f"Livery_Dune_Sun_{tag}", side * 1.0045, 0.720, 1.200, 0.245, m_ochre, side=side)
+
+            def t0(x):
+                t = (x - x0) / (x1 - x0)
+                return 0.872 + 0.026 * math.sin(2 * math.pi * t * 0.95 + 0.45)
+
+            def t1(x):
+                t = (x - x0) / (x1 - x0)
+                return 0.968 + 0.034 * math.sin(2 * math.pi * t * 1.05 + 1.85)
+
+            def t2(x):
+                t = (x - x0) / (x1 - x0)
+                return 1.078 + 0.050 * math.sin(2 * math.pi * t * 1.00 + 0.15)
+
+            side_band(f"Livery_Dune_Sand_{tag}", y, x0, x1, t0, lambda x: 0.800, m_sand, side=side)
+            side_band(f"Livery_Dune_Taupe_{tag}", y, x0, x1, t1, lambda x: t0(x) - 0.011, m_taupe, side=side)
+            side_band(f"Livery_Dune_Peach_{tag}", y, x0, x1, t2, lambda x: t1(x) - 0.011, m_peach, side=side)
+
+        # ---- front nose: rising sun below the windshield + low dune waves ----
+        surf_sun("Livery_Dune_Sun_Front", x_front_prof, +1, 0.420, 1.250, 0.200, m_ochre)
+        fy0, fy1 = FY
+
+        def ft0(y):
+            t = (y - fy0) / (fy1 - fy0)
+            return 0.735 + 0.024 * math.sin(2 * math.pi * t * 0.95 + 0.50)
+
+        def ft1(y):
+            t = (y - fy0) / (fy1 - fy0)
+            return 0.820 + 0.032 * math.sin(2 * math.pi * t * 1.05 + 1.80)
+
+        def ft2(y):
+            t = (y - fy0) / (fy1 - fy0)
+            return 0.950 + 0.048 * math.sin(2 * math.pi * t * 1.00 + 0.20)
+
+        surf_band("Livery_Dune_Sand_Front", x_front_prof, +1, fy0, fy1, ft0, lambda y: 0.620, m_sand)
+        surf_band("Livery_Dune_Taupe_Front", x_front_prof, +1, fy0, fy1, ft1, lambda y: ft0(y) - 0.010, m_taupe)
+        surf_band("Livery_Dune_Peach_Front", x_front_prof, +1, fy0, fy1, ft2, lambda y: ft1(y) - 0.010, m_peach)
+
+        # ---- rear wall: sun above the window (behind the rack) + horizon waves ----
+        surf_sun("Livery_Dune_Sun_Rear", x_rear_prof, -1, 0.000, 2.070, 0.235, m_ochre)
+        ry0, ry1 = FY
+
+        def rt0(y):
+            t = (y - ry0) / (ry1 - ry0)
+            return 0.995 + 0.018 * math.sin(2 * math.pi * t * 0.90 + 0.60)
+
+        def rt1(y):
+            t = (y - ry0) / (ry1 - ry0)
+            return 1.035 + 0.025 * math.sin(2 * math.pi * t * 1.05 + 1.70)
+
+        def rt2(y):
+            t = (y - ry0) / (ry1 - ry0)
+            return 1.105 + 0.035 * math.sin(2 * math.pi * t * 1.00 + 0.20)
+
+        surf_band("Livery_Dune_Sand_Rear", x_rear_prof, -1, ry0, ry1, rt0, lambda y: 0.945, m_sand)
+        surf_band("Livery_Dune_Taupe_Rear", x_rear_prof, -1, ry0, ry1, rt1, lambda y: rt0(y) - 0.010, m_taupe)
+        surf_band("Livery_Dune_Peach_Rear", x_rear_prof, -1, ry0, ry1, rt2, lambda y: rt1(y) - 0.010, m_peach)
+
+    elif key == "02_ochre":
+        zb, zt = 1.230, 1.420
+        za, zaz = 1.435, 1.465
+        # right flank (band rides over the door face)
+        side_sun("Livery_Ochre_Sun_R", -1.0045, 0.480, 2.205, 0.115, m_ochre, side=-1)
+        for i, (a, b, y) in enumerate(STRIPE_SEGS_R):
+            side_stripe(f"Livery_Ochre_Band_R{i+1}", y, a, b, zb, zt, m_ochre, side=-1)
+            side_stripe(f"Livery_Ochre_Pin_R{i+1}", y, a, min(b, 2.865), za, zaz, m_taupe, side=-1)
+        # left flank
+        side_sun("Livery_Ochre_Sun_L", 1.0045, 0.270, 2.210, 0.100, m_ochre, side=1)
+        side_stripe("Livery_Ochre_Band_L", 1.006, 0.055, 2.895, zb, zt, m_ochre, side=1)
+        side_stripe("Livery_Ochre_Pin_L", 1.006, 0.055, 2.865, za, zaz, m_taupe, side=1)
+        # front / rear wrap
+        surf_grid("Livery_Ochre_Band_Front", x_front_prof, +1, FY[0], FY[1], zb, zt, m_ochre)
+        surf_grid("Livery_Ochre_Pin_Front", x_front_prof, +1, FY[0], FY[1], za, zaz, m_taupe)
+        surf_grid("Livery_Ochre_Band_Rear", x_rear_prof, -1, FY[0], FY[1], zb, zt, m_ochre)
+        surf_grid("Livery_Ochre_Pin_Rear", x_rear_prof, -1, FY[0], FY[1], za, zaz, m_taupe)
+        surf_sun("Livery_Ochre_Sun_Rear", x_rear_prof, -1, 0.000, 1.160, 0.075, m_ochre)
+
+    elif key == "03_clay":
+        zpin = (1.385, 1.420)
+        zhair = (1.435, 1.447)
+        side_sun("Livery_Clay_Sun_R", -1.0045, 2.470, 2.210, 0.095, m_ochre, side=-1)
+        side_sun("Livery_Clay_Sun_L", 1.0045, 0.270, 2.210, 0.100, m_ochre, side=1)
+        for i, (a, b, y) in enumerate(STRIPE_SEGS_R_SHORT):
+            side_stripe(f"Livery_Clay_Pin_R{i+1}", y, a, b, zpin[0], zpin[1], m_taupe, side=-1)
+            side_stripe(f"Livery_Clay_Hair_R{i+1}", y, a, b, zhair[0], zhair[1], m_ochre, side=-1)
+        side_stripe("Livery_Clay_Pin_L", 1.006, 0.055, 2.895, zpin[0], zpin[1], m_taupe, side=1)
+        side_stripe("Livery_Clay_Hair_L", 1.006, 0.055, 2.895, zhair[0], zhair[1], m_ochre, side=1)
+        for nm, surf, out in (("Front", x_front_prof, +1), ("Rear", x_rear_prof, -1)):
+            surf_grid(f"Livery_Clay_Pin_{nm}", surf, out, FY[0], FY[1], zpin[0], zpin[1], m_taupe)
+            surf_grid(f"Livery_Clay_Hair_{nm}", surf, out, FY[0], FY[1], zhair[0], zhair[1], m_ochre)
+        surf_sun("Livery_Clay_Sun_Rear", x_rear_prof, -1, 0.000, 1.160, 0.075, m_ochre)
+
+    elif key == "04_quiet":
+        zpin = (1.245, 1.275)
+        zhair = (1.290, 1.302)
+        side_sun("Livery_Quiet_Sun_R", -1.0045, 0.480, 2.205, 0.110, m_ochre, side=-1)
+        side_sun("Livery_Quiet_Sun_L", 1.0045, 0.270, 2.210, 0.100, m_ochre, side=1)
+        for i, (a, b, y) in enumerate(STRIPE_SEGS_R_SHORT):
+            side_stripe(f"Livery_Quiet_Pin_R{i+1}", y, a, b, zpin[0], zpin[1], m_ivory, side=-1)
+            side_stripe(f"Livery_Quiet_Hair_R{i+1}", y, a, b, zhair[0], zhair[1], m_ochre, side=-1)
+        side_stripe("Livery_Quiet_Pin_L", 1.006, 0.055, 2.895, zpin[0], zpin[1], m_ivory, side=1)
+        side_stripe("Livery_Quiet_Hair_L", 1.006, 0.055, 2.895, zhair[0], zhair[1], m_ochre, side=1)
+        for nm, surf, out in (("Front", x_front_prof, +1), ("Rear", x_rear_prof, -1)):
+            surf_grid(f"Livery_Quiet_Pin_{nm}", surf, out, FY[0], FY[1], zpin[0], zpin[1], m_ivory)
+            surf_grid(f"Livery_Quiet_Hair_{nm}", surf, out, FY[0], FY[1], zhair[0], zhair[1], m_ochre)
+        surf_sun("Livery_Quiet_Sun_Rear", x_rear_prof, -1, 0.000, 1.160, 0.075, m_ochre)
+
+    elif key == "05_sage":
+        # Sage & Oat: green lower block, ochre main line + taupe hair, gold suns
+        zpin, zhair = (1.286, 1.320), (1.328, 1.340)
+        side_sun("Livery_Sage_Sun_R", -1.0045, 0.480, 2.205, 0.115, m_ochre, side=-1)
+        side_sun("Livery_Sage_Sun_L", 1.0045, 0.270, 2.210, 0.100, m_ochre, side=1)
+        for i, (a, b, y) in enumerate(STRIPE_SEGS_R):
+            side_stripe(f"Livery_Sage_Band_R{i+1}", y, a, b, zpin[0], zpin[1], m_ochre, side=-1)
+            side_stripe(f"Livery_Sage_Hair_R{i+1}", y, a, b, zhair[0], zhair[1], m_taupe, side=-1)
+        side_stripe("Livery_Sage_Band_L", 1.006, 0.055, 2.895, zpin[0], zpin[1], m_ochre, side=1)
+        side_stripe("Livery_Sage_Hair_L", 1.006, 0.055, 2.895, zhair[0], zhair[1], m_taupe, side=1)
+        for nm, surf, out in (("Front", x_front_prof, +1), ("Rear", x_rear_prof, -1)):
+            surf_grid(f"Livery_Sage_Band_{nm}", surf, out, FY[0], FY[1], zpin[0], zpin[1], m_ochre)
+            surf_grid(f"Livery_Sage_Hair_{nm}", surf, out, FY[0], FY[1], zhair[0], zhair[1], m_taupe)
+        surf_sun("Livery_Sage_Sun_Rear", x_rear_prof, -1, 0.000, 1.160, 0.075, m_ochre)
+
+    elif key == "06_terracotta":
+        # Terracotta Sun: full terracotta shell, ivory line + gold hair, gold suns
+        zpin, zhair = (1.286, 1.312), (1.320, 1.330)
+        side_sun("Livery_Terracotta_Sun_R", -1.0045, 0.480, 2.205, 0.115, m_ochre, side=-1)
+        side_sun("Livery_Terracotta_Sun_L", 1.0045, 0.270, 2.210, 0.100, m_ochre, side=1)
+        for i, (a, b, y) in enumerate(STRIPE_SEGS_R):
+            side_stripe(f"Livery_Terracotta_Band_R{i+1}", y, a, b, zpin[0], zpin[1], m_ivory, side=-1)
+            side_stripe(f"Livery_Terracotta_Hair_R{i+1}", y, a, b, zhair[0], zhair[1], m_ochre, side=-1)
+        side_stripe("Livery_Terracotta_Band_L", 1.006, 0.055, 2.895, zpin[0], zpin[1], m_ivory, side=1)
+        side_stripe("Livery_Terracotta_Hair_L", 1.006, 0.055, 2.895, zhair[0], zhair[1], m_ochre, side=1)
+        for nm, surf, out in (("Front", x_front_prof, +1), ("Rear", x_rear_prof, -1)):
+            surf_grid(f"Livery_Terracotta_Band_{nm}", surf, out, FY[0], FY[1], zpin[0], zpin[1], m_ivory)
+            surf_grid(f"Livery_Terracotta_Hair_{nm}", surf, out, FY[0], FY[1], zhair[0], zhair[1], m_ochre)
+        surf_sun("Livery_Terracotta_Sun_Rear", x_rear_prof, -1, 0.000, 1.160, 0.075, m_ochre)
+
+    elif key == "07_slate":
+        # Mist & Slate: cool two-tone, ivory line + brass/ochre hair, brass suns
+        zpin, zhair = (1.306, 1.330), (1.338, 1.350)
+        side_sun("Livery_Slate_Sun_R", -1.0045, 0.480, 2.205, 0.115, m_ochre, side=-1)
+        side_sun("Livery_Slate_Sun_L", 1.0045, 0.270, 2.210, 0.100, m_ochre, side=1)
+        for i, (a, b, y) in enumerate(STRIPE_SEGS_R):
+            side_stripe(f"Livery_Slate_Band_R{i+1}", y, a, b, zpin[0], zpin[1], m_ivory, side=-1)
+            side_stripe(f"Livery_Slate_Hair_R{i+1}", y, a, b, zhair[0], zhair[1], m_ochre, side=-1)
+        side_stripe("Livery_Slate_Band_L", 1.006, 0.055, 2.895, zpin[0], zpin[1], m_ivory, side=1)
+        side_stripe("Livery_Slate_Hair_L", 1.006, 0.055, 2.895, zhair[0], zhair[1], m_ochre, side=1)
+        for nm, surf, out in (("Front", x_front_prof, +1), ("Rear", x_rear_prof, -1)):
+            surf_grid(f"Livery_Slate_Band_{nm}", surf, out, FY[0], FY[1], zpin[0], zpin[1], m_ivory)
+            surf_grid(f"Livery_Slate_Hair_{nm}", surf, out, FY[0], FY[1], zhair[0], zhair[1], m_ochre)
+        surf_sun("Livery_Slate_Sun_Rear", x_rear_prof, -1, 0.000, 1.160, 0.075, m_ochre)
+
+    elif key == "08_bordeaux":
+        # Bordeaux & Brass: full wine shell, ivory door/hatches, gold band + ivory hair
+        zpin, zhair = (1.286, 1.312), (1.320, 1.332)
+        side_sun("Livery_Bordeaux_Sun_R", -1.0045, 0.480, 2.205, 0.115, m_ochre, side=-1)
+        side_sun("Livery_Bordeaux_Sun_L", 1.0045, 0.270, 2.210, 0.100, m_ochre, side=1)
+        for i, (a, b, y) in enumerate(STRIPE_SEGS_R):
+            side_stripe(f"Livery_Bordeaux_Band_R{i+1}", y, a, b, zpin[0], zpin[1], m_ochre, side=-1)
+            side_stripe(f"Livery_Bordeaux_Hair_R{i+1}", y, a, b, zhair[0], zhair[1], m_ivory, side=-1)
+        side_stripe("Livery_Bordeaux_Band_L", 1.006, 0.055, 2.895, zpin[0], zpin[1], m_ochre, side=1)
+        side_stripe("Livery_Bordeaux_Hair_L", 1.006, 0.055, 2.895, zhair[0], zhair[1], m_ivory, side=1)
+        for nm, surf, out in (("Front", x_front_prof, +1), ("Rear", x_rear_prof, -1)):
+            surf_grid(f"Livery_Bordeaux_Band_{nm}", surf, out, FY[0], FY[1], zpin[0], zpin[1], m_ochre)
+            surf_grid(f"Livery_Bordeaux_Hair_{nm}", surf, out, FY[0], FY[1], zhair[0], zhair[1], m_ivory)
+        surf_sun("Livery_Bordeaux_Sun_Rear", x_rear_prof, -1, 0.000, 1.160, 0.075, m_ochre)
+
+
+# ---------------------------------------------------------------------------
+# rendering
+# ---------------------------------------------------------------------------
+VIEWS = {
+    "right": dict(cam="CAM_Side_Right", res=(1600, 1067), suffix=""),
+    "left": dict(cam="CAM_Side_Left", res=(1600, 1067), suffix="_left"),
+    "rear": dict(cam="CAM_Rear_Elevation", res=(1300, 1300), suffix="_rear"),
+    "front": dict(cam="CAM_Front_Elevation", res=(1300, 1300), suffix="_front"),
+}
+
+QUICK = False
+BASE_OUT = OUT
+VIEW_ORDER = ["right", "left", "rear", "front"]
+
+
+def setup_render(view):
+    cfg = VIEWS[view]
+    for m in list(scene.timeline_markers):
+        scene.timeline_markers.remove(m)
+    scene.camera = bpy.data.objects[cfg["cam"]]
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = 28
+    scene.cycles.use_denoising = True
+    scene.render.threads_mode = "FIXED"
+    scene.render.threads = 8
+    rx, ry = cfg["res"]
+    if QUICK:
+        rx, ry = (800, 533) if rx > ry else (700, 700)
+    scene.render.resolution_x = rx
+    scene.render.resolution_y = ry
+    scene.render.resolution_percentage = 100
+    scene.render.image_settings.file_format = "PNG"
+    scene.render.image_settings.color_mode = "RGB"
+    if QUICK:
+        scene.cycles.samples = 6
+        scene.render.threads = 4
+    try:
+        scene.view_settings.exposure = 0.2
+    except Exception:
+        pass
+
+
+def main():
+    global QUICK, BASE_OUT, VIEW_ORDER
+    only = None
+    views_arg = None
+    if "--" in sys.argv:
+        args = sys.argv[sys.argv.index("--") + 1:]
+        for i, a in enumerate(args):
+            if i == 0 and not a.startswith("--"):
+                only = a
+            if a == "--views" and i + 1 < len(args):
+                views_arg = args[i + 1]
+            if a == "--quick":
+                QUICK = True
+                BASE_OUT = ROOT / "_work" / "test_shape"
+    if views_arg:
+        VIEW_ORDER = [v.strip() for v in views_arg.split(",") if v.strip() in VIEWS]
+    for s in SCHEMES:
+        if only and s["key"] not in only:
+            continue
+        apply_scheme(s)
+        for view in VIEW_ORDER:
+            t0 = time.time()
+            setup_render(view)
+            suffix = VIEWS[view]["suffix"]
+            if QUICK:
+                out = BASE_OUT / f"cal_{s['key']}_{view}.png"
+            else:
+                out = BASE_OUT / f"livery_{s['key']}{suffix}.png"
+            scene.render.filepath = str(out)
+            bpy.ops.render.render(write_still=True)
+            print(f"LIVERY_RENDERED {out.name} in {time.time()-t0:.1f}s", flush=True)
+    reset()
+
+
+if __name__ == "__main__":
+    main()

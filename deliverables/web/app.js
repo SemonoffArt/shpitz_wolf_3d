@@ -1,0 +1,1185 @@
+/* ==========================================================================
+   Shpitz WOLF / PETSUN — лесная поляна
+   Three.js viewer: GLB model, livery switching, schematic primitive forest.
+   ========================================================================== */
+import * as THREE from 'three';
+import { OrbitControls } from './vendor/jsm/controls/OrbitControls.js';
+import { GLTFLoader } from './vendor/jsm/loaders/GLTFLoader.js';
+import { RoomEnvironment } from './vendor/jsm/environments/RoomEnvironment.js';
+
+/* ── Livery catalogue ─────────────────────────────────────────────────── */
+const LIVERIES = [
+  {
+    id: 'white', file: 'livery_white.glb',
+    dock: 'Белый', dockSub: 'заводской',
+    name: 'Заводской белый', sub: 'White gelcoat · база поставки', badge: 'База', index: 'База · 00 / 08',
+    desc: 'Белоснежный глянцевый стеклопластик без цветных полос и наклеек — исходное исполнение модели. Чёрный контур борта, тёмные рамы и стекло остаются графикой.',
+    palette: [['белоснежный', '#F6F1E6'], ['графит', '#30343A'], ['стекло', '#1F2D35']],
+    note: 'Маркиза, велобагажник, номер и ступень — как в Camp-версии.',
+    dots: ['#F6F1E6', '#30343A', '#4C6A58'],
+  },
+  {
+    id: '01_dune', file: 'livery_01_dune.glb',
+    dock: 'Дюна', dockSub: 'Dune',
+    name: '«Дюна»', sub: 'Dune · живописный минимализм', badge: 'Концепт 01', index: '01 / 08',
+    desc: 'Тёплый ivory-кузов; на обоих бортах у кормы — охра-солнце и три волны дюн. Волны огибают низ носа, на корме солнце встаёт за велобагажником, а под окном идёт горизонт.',
+    palette: [['ivory', '#F6F1E6'], ['охра', '#DBA13E'], ['персик', '#F0C9A4'], ['тауп', '#9A8D79'], ['песок', '#D7C49D']],
+    note: 'Солнце Ø 49 см на бортах, Ø 47 см на корме, Ø 40 см на носу. Маркиза — тауп.',
+    dots: ['#F6F1E6', '#DBA13E', '#F0C9A4', '#9A8D79', '#D7C49D'],
+  },
+  {
+    id: '02_ochre', file: 'livery_02_ochre.glb',
+    dock: 'Охра', dockSub: 'Ochre Line',
+    name: '«Охра»', sub: 'Ochre Line · графический минимализм', badge: 'Концепт 02', index: '02 / 08',
+    desc: 'Ivory-кузов и одна широкая охра-полоса по нижней трети, которая обходит все четыре стороны: борта, корму и нос. Над ней — тонкая тауп-линия; маленькие солнца над боковыми окнами и над номером.',
+    palette: [['ivory', '#F6F1E6'], ['охра', '#DBA13E'], ['тауп', '#9A8D79'], ['тёмный тауп', '#655C50'], ['ivory', '#F6F1E6']],
+    note: 'Полоса 19 см + линия 3 см по кругу. Маркиза — тёмный тауп.',
+    dots: ['#F6F1E6', '#DBA13E', '#9A8D79', '#655C50'],
+  },
+  {
+    id: '03_clay', file: 'livery_03_clay.glb',
+    dock: 'Глина', dockSub: 'Clay',
+    name: '«Глина»', sub: 'Clay Two-Tone · цветовой блок', badge: 'Концепт 03', index: '03 / 08',
+    desc: 'Двухцветный кузов по всем сторонам: тёплый ivory сверху и персиково-глиняный ниже 1.38 м. По стыку — тауп-линия и охра-волосок, огибающие корму и нос; солнца на бортах и над номером.',
+    palette: [['ivory', '#F6F1E6'], ['глина', '#E8BC96'], ['тауп', '#9A8D79'], ['охра', '#DBA13E'], ['песок', '#D2C2A4']],
+    note: 'Стык цветов 1.38 м по кругу; лючки в цвет низа. Маркиза — песок.',
+    dots: ['#F6F1E6', '#E8BC96', '#9A8D79', '#DBA13E', '#D2C2A4'],
+  },
+  {
+    id: '04_quiet', file: 'livery_04_quiet.glb',
+    dock: 'Тихий тауп', dockSub: 'Quiet Taupe',
+    name: '«Тихий тауп»', sub: 'Quiet Taupe · земляной премиум', badge: 'Концепт 04', index: '04 / 08',
+    desc: 'Приглушённый двухцвет: песочный верх и тауповый низ до 1.24 м. Тонкая ivory-линия и охра-волосок огибают корму и нос; маленькие солнца — над боковыми окнами и над номером.',
+    palette: [['песок', '#D9C7A3'], ['тауп', '#958875'], ['ivory', '#F3EDE0'], ['охра', '#D79E3C'], ['тёмный тауп', '#5D554B']],
+    note: 'Стык цветов 1.24 м по кругу; лючки в цвет низа. Маркиза — тёмный тауп.',
+    dots: ['#D9C7A3', '#958875', '#F3EDE0', '#D79E3C', '#5D554B'],
+  },
+  {
+    id: '05_sage', file: 'livery_05_sage.glb',
+    dock: 'Шалфей', dockSub: 'Sage',
+    name: '«Шалфей»', sub: 'Sage & Oat · ботанический минимализм', badge: 'Концепт 05', index: '05 / 08',
+    desc: 'Овсяно-ivory верх и приглушённый шалфейный низ до 1.28 м по всем сторонам. По стыку — охра-линия и тауп-волосок; маленькие охра-солнца — над боковыми окнами и над номером.',
+    palette: [['овёс/ivory', '#F2ECDD'], ['шалфей', '#7E9075'], ['тёмный шалфей', '#55664F'], ['охра', '#D9A441'], ['ivory', '#F5F0E4']],
+    note: 'Стык цветов 1.28 м по кругу; лючки в цвет низа. Маркиза — тёмный лесной зелёный.',
+    dots: ['#F2ECDD', '#7E9075', '#55664F', '#D9A441', '#F5F0E4'],
+  },
+  {
+    id: '06_terracotta', file: 'livery_06_terracotta.glb',
+    dock: 'Терракота', dockSub: 'Terracotta',
+    name: '«Терракота»', sub: 'Terracotta Sun · тёплый монохром', badge: 'Концепт 06', index: '06 / 08',
+    desc: 'Полностью терракотовый кузов; по нижней трети — ivory-линия и золотой волосок, над боковыми окнами и номером — золотые солнца. Дверь в цвет кузова, лючки и плафон — ivory.',
+    palette: [['терракота', '#B65F43'], ['тёмная терракота', '#8A3F2A'], ['ivory', '#F6F1E6'], ['золото/охра', '#DBA13E'], ['эспрессо', '#3B2A22']],
+    note: 'Монохром: терракота + ivory-линия и золотой волосок по кругу. Лючки ivory. Маркиза — эспрессо.',
+    dots: ['#B65F43', '#8A3F2A', '#F6F1E6', '#DBA13E', '#3B2A22'],
+  },
+  {
+    id: '07_slate', file: 'livery_07_slate.glb',
+    dock: 'Сланец', dockSub: 'Slate',
+    name: '«Сланец»', sub: 'Mist & Slate · северный минимализм', badge: 'Концепт 07', index: '07 / 08',
+    desc: 'Холодный двухцвет: светло-туманный серо-голубой верх и глубокий сланец ниже 1.30 м. По стыку — ivory-линия и латунно-охристый волосок; золотистые солнца — над боковыми окнами и номером.',
+    palette: [['туман', '#C9D3D2'], ['сланец', '#3E4E5A'], ['тёмный сланец', '#2A3742'], ['латунь/охра', '#D2A24A'], ['ivory', '#F3EFE5']],
+    note: 'Стык цветов 1.30 м по кругу; лючки в цвет низа. Маркиза — тёмный сланец.',
+    dots: ['#C9D3D2', '#3E4E5A', '#2A3742', '#D2A24A', '#F3EFE5'],
+  },
+  {
+    id: '08_bordeaux', file: 'livery_08_bordeaux.glb',
+    dock: 'Бордо', dockSub: 'Bordeaux',
+    name: '«Бордо»', sub: 'Bordeaux & Brass · винный премиум', badge: 'Концепт 08', index: '08 / 08',
+    desc: 'Глубокий винно-бордовый кузов с ivory-дверью, лючками и плафоном. По нижней трети — латунно-охристая полоса и ivory-волосок; над боковыми окнами и номером — золотые солнца.',
+    palette: [['бордо', '#5C2735'], ['тёмное бордо', '#3E1822'], ['ivory', '#F3EAD8'], ['золото/охра', '#DBA13E'], ['графит', '#2C2A2A']],
+    note: 'Полный цвет кузова; дверь и лючки ivory, полоса и волосок идут по кругу. Маркиза — графит.',
+    dots: ['#5C2735', '#3E1822', '#F3EAD8', '#DBA13E', '#2C2A2A'],
+  },
+];
+
+/* ── DOM helpers ──────────────────────────────────────────────────────── */
+const $ = (id) => document.getElementById(id);
+const appEl = $('app');
+const canvas = $('scene');
+const loaderEl = $('loader');
+const loaderBar = $('loaderBar');
+const loaderPct = $('loaderPct');
+const loaderStatus = $('loaderStatus');
+const liveryList = $('liveryList');
+const liveryInfo = $('liveryInfo');
+const forestToggle = $('forestToggle');
+const forestState = $('forestState');
+const spinToggle = $('spinToggle');
+const resetView = $('resetView');
+const sceneCaptionText = $('sceneCaptionText');
+
+function setLoader(pct, text) {
+  const p = Math.max(0, Math.min(100, Math.round(pct)));
+  if (loaderBar) loaderBar.style.width = p + '%';
+  if (loaderPct) loaderPct.textContent = p + '%';
+  if (text && loaderStatus) loaderStatus.textContent = text;
+}
+function showFatal(message) {
+  loaderEl.classList.remove('hidden');
+  loaderEl.classList.add('error');
+  loaderEl.style.opacity = '1';
+  loaderEl.style.visibility = 'visible';
+  loaderEl.style.pointerEvents = 'auto';
+  if (loaderStatus) loaderStatus.textContent = message;
+  if (loaderPct) loaderPct.textContent = '';
+  const hint = $('fileHint');
+  if (hint) {
+    hint.hidden = false;
+    hint.innerHTML = '<strong>Не удалось запустить 3D-сцену.</strong> Откройте страницу через локальный сервер: ' +
+      'дважды щёлкните <code>start_web.bat</code> в папке <code>web</code> или выполните <code>python serve.py</code> ' +
+      'и перейдите по адресу из консоли. Для WebGL нужен современный браузер с включённым аппаратным ускорением.';
+  }
+}
+
+/* ── Renderer / scene / camera ────────────────────────────────────────── */
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+} catch (err) {
+  showFatal('WebGL недоступен в этом браузере.');
+  throw err;
+}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight, false);
+renderer.setClearColor(0x000000, 0);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.02;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xefe5ce, 22, 105);
+
+const camera = new THREE.PerspectiveCamera(36, window.innerWidth / window.innerHeight, 0.1, 240);
+// camera sits above the target; the offset direction is reused for all aspect ratios
+const HOME_TARGET = new THREE.Vector3(0.0, 1.05, 0.0);
+const HOME_OFFSET = new THREE.Vector3(4.95, 1.44, 5.35);
+const HOME_DIR = HOME_OFFSET.clone().normalize();
+const HOME_PITCH = Math.atan2(HOME_OFFSET.y, Math.hypot(HOME_OFFSET.x, HOME_OFFSET.z));
+
+function responsiveCam() {
+  const a = window.innerWidth / Math.max(1, window.innerHeight);
+  if (a < 0.72) return { fov: 58, dist: 8.75 };
+  if (a < 1.0) return { fov: 48, dist: 8.5 };
+  if (a < 1.35) return { fov: 41, dist: 8.1 };
+  return { fov: 36, dist: 7.78 };
+}
+
+function updateHorizonCss(fov) {
+  const horizon = 0.5 - (Math.tan(HOME_PITCH) / Math.tan(THREE.MathUtils.degToRad(fov) / 2)) * 0.5;
+  document.documentElement.style.setProperty('--horizon', (Math.max(0.06, Math.min(0.46, horizon)) * 100).toFixed(1) + '%');
+}
+
+function setHomeCamera() {
+  const { fov, dist } = responsiveCam();
+  camera.fov = fov;
+  camera.updateProjectionMatrix();
+  camera.position.copy(HOME_TARGET).addScaledVector(HOME_DIR, dist);
+  controls.target.copy(HOME_TARGET);
+  controls.update();
+  updateHorizonCss(fov);
+}
+camera.position.copy(HOME_TARGET).addScaledVector(HOME_DIR, 7.78);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.copy(HOME_TARGET);
+controls.enableDamping = true;
+controls.dampingFactor = 0.065;
+controls.rotateSpeed = 0.72;
+controls.zoomSpeed = 0.8;
+controls.enablePan = false;
+controls.minDistance = 4.2;
+controls.maxDistance = 9.6;
+controls.minPolarAngle = 0.22;
+controls.maxPolarAngle = 1.49;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.62;
+controls.update();
+setHomeCamera();
+
+/* soft environment for metals / clearcoat reflections */
+try {
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envScene = new RoomEnvironment();
+  const envRT = pmrem.fromScene(envScene, 0.04);
+  scene.environment = envRT.texture;
+  pmrem.dispose();
+} catch (err) {
+  console.warn('Environment map unavailable:', err);
+}
+
+/* ── Lights ───────────────────────────────────────────────────────────── */
+const hemi = new THREE.HemisphereLight(0xe0ecf0, 0x62684e, 1.08);
+scene.add(hemi);
+
+const sun = new THREE.DirectionalLight(0xffd7a4, 2.35);
+sun.position.set(6.8, 9.4, 6.4);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -11.5;
+sun.shadow.camera.right = 11.5;
+sun.shadow.camera.top = 11.5;
+sun.shadow.camera.bottom = -11.5;
+sun.shadow.camera.near = 1.0;
+sun.shadow.camera.far = 34;
+sun.shadow.bias = -0.00035;
+sun.shadow.normalBias = 0.035;
+sun.shadow.radius = 3.2;
+scene.add(sun);
+scene.add(sun.target);
+sun.target.position.set(0, 0.6, 0);
+
+const fill = new THREE.DirectionalLight(0xc9dfea, 1.12);
+fill.position.set(-6.0, 5.0, -5.5);
+scene.add(fill);
+
+const warmBounce = new THREE.DirectionalLight(0xffe1bb, 0.36);
+warmBounce.position.set(2.0, 1.8, 7.5);
+scene.add(warmBounce);
+
+/* ── Deterministic helpers ────────────────────────────────────────────── */
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const R = mulberry32(20261217);
+const rr = (a, b) => a + (b - a) * R();
+const pick = (arr) => arr[Math.floor(R() * arr.length) % arr.length];
+
+/* ── Terrain: clearing + forest floor + far hills ─────────────────────── */
+function makeGroundTexture() {
+  const S = 1024;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  const cx = S / 2, cy = S / 2, rad = S / 2;
+  g.fillStyle = '#4d5f42';
+  g.fillRect(0, 0, S, S);
+
+  // clearing: warm dry meadow -> sage grass -> olive forest floor
+  const grd = g.createRadialGradient(cx, cy, 0, cx, cy, rad);
+  grd.addColorStop(0.000, '#d9cb9b');
+  grd.addColorStop(0.055, '#d5c693');
+  grd.addColorStop(0.100, '#c5b986');
+  grd.addColorStop(0.128, '#b1ad7a');
+  grd.addColorStop(0.160, '#929c68');
+  grd.addColorStop(0.205, '#788959');
+  grd.addColorStop(0.300, '#657750');
+  grd.addColorStop(0.520, '#596b49');
+  grd.addColorStop(0.780, '#4f6042');
+  grd.addColorStop(1.000, '#48583d');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, S, S);
+
+  const r2 = mulberry32(77123);
+  // painterly soft patches: straw & grass at the clearing edge, moss in forest
+  for (let i = 0; i < 340; i++) {
+    const a = r2() * Math.PI * 2;
+    const radius = Math.sqrt(r2()) * rad * 0.99;
+    const x = cx + Math.cos(a) * radius;
+    const y = cy + Math.sin(a) * radius;
+    const e = radius / rad;
+    let col;
+    if (e < 0.125) {
+      const warm = r2() < 0.55;
+      col = warm
+        ? `rgba(${210 + Math.floor(r2() * 24)},${190 + Math.floor(r2() * 22)},${138 + Math.floor(r2() * 26)},${0.07 + r2() * 0.10})`
+        : `rgba(${128 + Math.floor(r2() * 28)},${140 + Math.floor(r2() * 24)},${86 + Math.floor(r2() * 22)},${0.07 + r2() * 0.09})`;
+    } else if (e < 0.26) {
+      col = `rgba(${96 + Math.floor(r2() * 30)},${118 + Math.floor(r2() * 28)},${72 + Math.floor(r2() * 22)},${0.08 + r2() * 0.09})`;
+    } else {
+      col = `rgba(${46 + Math.floor(r2() * 26)},${68 + Math.floor(r2() * 26)},${40 + Math.floor(r2() * 20)},${0.08 + r2() * 0.10})`;
+    }
+    g.fillStyle = col;
+    g.beginPath();
+    g.ellipse(x, y, 14 + r2() * 88, 10 + r2() * 54, r2() * Math.PI, 0, Math.PI * 2);
+    g.fill();
+  }
+  // small speckles (grass clumps, dry stems, moss)
+  for (let i = 0; i < 2600; i++) {
+    const a = r2() * Math.PI * 2;
+    const radius = Math.sqrt(r2()) * rad * 0.98;
+    const x = cx + Math.cos(a) * radius;
+    const y = cy + Math.sin(a) * radius;
+    const e = radius / rad;
+    const s = 0.7 + r2() * 2.4;
+    if (e < 0.135) {
+      g.fillStyle = r2() < 0.5 ? `rgba(116,104,65,${0.05 + r2() * 0.09})` : `rgba(242,226,180,${0.05 + r2() * 0.09})`;
+    } else {
+      g.fillStyle = r2() < 0.55 ? `rgba(42,60,36,${0.06 + r2() * 0.10})` : `rgba(174,176,116,${0.04 + r2() * 0.08})`;
+    }
+    g.beginPath();
+    g.arc(x, y, s, 0, Math.PI * 2);
+    g.fill();
+  }
+  // faint warm path sweeping past the caravan
+  g.save();
+  g.translate(cx, cy);
+  g.rotate(-0.24);
+  const p = g.createLinearGradient(-rad * 0.12, 0, rad * 0.14, 0);
+  p.addColorStop(0, 'rgba(232,216,176,0)');
+  p.addColorStop(0.5, 'rgba(235,220,180,0.15)');
+  p.addColorStop(1, 'rgba(232,216,176,0)');
+  g.fillStyle = p;
+  g.beginPath();
+  g.ellipse(8, 18, rad * 0.115, rad * 0.62, 0, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  return tex;
+}
+
+const groundMat = new THREE.MeshStandardMaterial({
+  map: makeGroundTexture(), roughness: 1.0, metalness: 0.0, envMapIntensity: 0.25,
+});
+const ground = new THREE.Mesh(new THREE.CircleGeometry(86, 96), groundMat);
+ground.rotation.x = -Math.PI / 2;
+ground.position.y = 0;
+ground.receiveShadow = true;
+scene.add(ground);
+
+// Low-poly distant hills (always visible; give a horizon when the forest is off)
+(function addHills() {
+  const hillMats = [
+    new THREE.MeshStandardMaterial({ color: 0x78938c, roughness: 1, flatShading: true, envMapIntensity: 0.2 }),
+    new THREE.MeshStandardMaterial({ color: 0x6b8782, roughness: 1, flatShading: true, envMapIntensity: 0.2 }),
+    new THREE.MeshStandardMaterial({ color: 0x88a29b, roughness: 1, flatShading: true, envMapIntensity: 0.2 }),
+  ];
+  const hillGeo = new THREE.SphereGeometry(1, 8, 5);
+  const defs = [
+    [-46, -1.8, -38, 34, 6.4, 22, 0], [38, -2.0, -46, 38, 6.9, 24, 1],
+    [-56, -1.6, 14, 32, 5.8, 20, 2], [50, -1.9, 26, 34, 6.3, 22, 0],
+    [8, -2.0, -60, 36, 6.6, 23, 1], [-16, -1.8, 56, 32, 5.8, 21, 2],
+  ];
+  for (const [x, y, z, sx, sy, sz, mi] of defs) {
+    const m = new THREE.Mesh(hillGeo, hillMats[mi]);
+    m.position.set(x, y, z);
+    m.scale.set(sx, sy, sz);
+    m.rotation.y = rr(0, 6.28);
+    scene.add(m);
+  }
+})();
+
+/* ── Schematic forest: simple primitives ──────────────────────────────── */
+const forestGroup = new THREE.Group();
+forestGroup.name = 'SchematicForest';
+scene.add(forestGroup);
+// meadow details (grass, wildflowers, stones) stay when the forest is switched off
+const meadowGroup = new THREE.Group();
+meadowGroup.name = 'MeadowDetails';
+scene.add(meadowGroup);
+
+const flat = (color, extra = {}) => new THREE.MeshStandardMaterial({
+  color, roughness: 0.94, metalness: 0.0, flatShading: true, envMapIntensity: 0.22, ...extra,
+});
+
+const FOREST = {
+  trunk: flat(0x6d543b),
+  trunkDark: flat(0x5b4733),
+  bark: flat(0x755a40),
+  woodCut: flat(0xc9aa7a),
+  pines: [flat(0x3d5944), flat(0x47664b), flat(0x506f50), flat(0x38513f), flat(0x5a7754)],
+  leaves: [flat(0x7e915b), flat(0x8f9f64), flat(0x9caa6d), flat(0x6f8754), flat(0x87975f)],
+  autumn: [flat(0xd19a4a), flat(0xc98a41), flat(0xd9ac5c)],
+  bushes: [flat(0x758b56), flat(0x8b9b61), flat(0x9a9e6a), flat(0xb0894e)],
+  rocks: [flat(0x999384), flat(0xaba593), flat(0x838175), flat(0xb7b09d)],
+  stumpTop: flat(0xd2b687),
+  mushroomStem: flat(0xefe2c4),
+  mushroomCap: flat(0xc76b45),
+  embers: flat(0x5e4030),
+};
+
+const GEO = {
+  trunk: new THREE.CylinderGeometry(0.10, 0.17, 1.95, 6, 1),
+  pineCones: [
+    new THREE.ConeGeometry(1.36, 1.68, 7, 1),
+    new THREE.ConeGeometry(1.08, 1.48, 7, 1),
+    new THREE.ConeGeometry(0.80, 1.32, 7, 1),
+    new THREE.ConeGeometry(0.50, 1.08, 7, 1),
+  ],
+  pineY: [1.92, 2.80, 3.60, 4.34],
+  ico: new THREE.IcosahedronGeometry(1.22, 0),
+  icoSmall: new THREE.DodecahedronGeometry(0.55, 0),
+  rock: new THREE.DodecahedronGeometry(0.62, 0),
+  grass: new THREE.ConeGeometry(0.055, 0.50, 4, 1),
+  flower: new THREE.IcosahedronGeometry(0.055, 0),
+};
+
+function addConifer(group, scale, pineSet, trunkMat = FOREST.trunk) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(GEO.trunk, trunkMat);
+  trunk.position.y = 0.975;
+  trunk.castShadow = true;
+  trunk.receiveShadow = true;
+  g.add(trunk);
+  GEO.pineCones.forEach((geo, i) => {
+    const mats = pineSet;
+    const m = new THREE.Mesh(geo, mats[(i + Math.floor(scale * 10)) % mats.length]);
+    m.position.y = GEO.pineY[i];
+    m.rotation.y = rr(0, Math.PI * 2);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    g.add(m);
+  });
+  g.scale.set(scale * rr(0.9, 1.08), scale * rr(0.94, 1.12), scale * rr(0.9, 1.08));
+  g.rotation.y = rr(0, Math.PI * 2);
+  group.add(g);
+  return g;
+}
+
+function addDeciduous(group, scale, leafSet, trunkMat = FOREST.trunkDark) {
+  const g = new THREE.Group();
+  const trunk = new THREE.Mesh(GEO.trunk, trunkMat);
+  trunk.position.y = 0.975;
+  trunk.scale.set(1.25, 1.12, 1.25);
+  trunk.castShadow = true;
+  trunk.receiveShadow = true;
+  g.add(trunk);
+
+  const c1 = new THREE.Mesh(GEO.ico, leafSet[0]);
+  c1.position.set(0, 3.02, 0);
+  c1.scale.set(rr(1.22, 1.62), rr(1.02, 1.32), rr(1.18, 1.52));
+  c1.rotation.set(rr(-0.2, 0.2), rr(0, 6.28), rr(-0.18, 0.18));
+  c1.castShadow = true; c1.receiveShadow = true;
+  g.add(c1);
+
+  const c2 = new THREE.Mesh(GEO.ico, leafSet[1 % leafSet.length]);
+  c2.position.set(rr(-0.75, 0.75), rr(3.78, 4.25), rr(-0.7, 0.7));
+  c2.scale.set(rr(0.76, 1.06), rr(0.7, 0.96), rr(0.76, 1.04));
+  c2.rotation.set(rr(0, 3), rr(0, 6.28), rr(0, 3));
+  c2.castShadow = true; c2.receiveShadow = true;
+  g.add(c2);
+
+  const c3 = new THREE.Mesh(GEO.ico, leafSet[(2) % leafSet.length]);
+  c3.position.set(rr(-0.65, 0.65), rr(2.62, 2.95), rr(-0.7, 0.7));
+  c3.scale.set(rr(0.56, 0.84), rr(0.55, 0.78), rr(0.58, 0.86));
+  c3.rotation.set(rr(0, 3), rr(0, 6.28), rr(0, 3));
+  c3.castShadow = true; c3.receiveShadow = true;
+  g.add(c3);
+
+  g.scale.set(scale, scale * rr(0.94, 1.08), scale);
+  g.rotation.y = rr(0, Math.PI * 2);
+  group.add(g);
+  return g;
+}
+
+(function buildForest() {
+  // three rings of trees; near ring frames the clearing, far rings add depth
+  const rings = [
+    { n: 24, r0: 10.4, r1: 12.3, s0: 0.76, s1: 1.16, offset: 0.15 },
+    { n: 22, r0: 13.2, r1: 17.0, s0: 0.92, s1: 1.34, offset: 0.36 },
+    { n: 18, r0: 18.0, r1: 24.5, s0: 1.02, s1: 1.52, offset: 0.60 },
+  ];
+  let idx = 0;
+  rings.forEach((ring, ri) => {
+    for (let i = 0; i < ring.n; i++) {
+      const a = (i / ring.n) * Math.PI * 2 + ring.offset + rr(-0.11, 0.11);
+      const r = rr(ring.r0, ring.r1);
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      const scale = rr(ring.s0, ring.s1);
+      const kind = (i + ri) % 3 === 1 ? 'leaf' : 'pine';
+      let g;
+      if (kind === 'leaf') {
+        const autumn = (i === 4 || i === 11 || i === 16) && ri < 2;
+        g = addDeciduous(forestGroup, scale * rr(0.9, 1.06), autumn ? FOREST.autumn : FOREST.leaves,
+          R() < 0.5 ? FOREST.trunk : FOREST.trunkDark);
+      } else {
+        g = addConifer(forestGroup, scale, FOREST.pines, R() < 0.55 ? FOREST.trunk : FOREST.trunkDark);
+      }
+      g.position.set(x, -0.03, z);
+      // slight lean, away from the clearing centre
+      g.rotation.x = -Math.sin(a) * rr(0.0, 0.035);
+      g.rotation.z = Math.cos(a) * rr(0.0, 0.035);
+      idx++;
+    }
+  });
+
+  // bushes around the clearing edge
+  const bushMats = FOREST.bushes;
+  for (let i = 0; i < 26; i++) {
+    const a = rr(0, Math.PI * 2);
+    const near = i < 7;
+    const r = near ? rr(6.9, 7.8) : rr(8.3, 10.6);
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    const bg = new THREE.Group();
+    const n = 1 + Math.floor(rr(0, 2.8));
+    for (let k = 0; k < n; k++) {
+      const m = new THREE.Mesh(GEO.icoSmall, R() < 0.16 ? FOREST.autumn[0] : pick(bushMats.slice(0, 3)));
+      const s = rr(0.62, 1.2) * (near ? 0.8 : 1.0);
+      m.position.set(rr(-0.36, 0.36), s * 0.34, rr(-0.32, 0.32));
+      m.scale.set(s * rr(0.95, 1.35), s * rr(0.7, 0.95), s * rr(0.95, 1.35));
+      m.rotation.set(rr(0, 3), rr(0, 6.28), rr(0, 3));
+      m.castShadow = true; m.receiveShadow = true;
+      bg.add(m);
+    }
+    bg.position.set(x, 0.0, z);
+    forestGroup.add(bg);
+  }
+
+  // rocks
+  for (let i = 0; i < 13; i++) {
+    const a = rr(0, Math.PI * 2);
+    const r = i < 3 ? rr(6.2, 7.4) : rr(8.2, 10.8);
+    const s = rr(0.32, 0.86);
+    const rock = new THREE.Mesh(GEO.rock, pick(FOREST.rocks));
+    rock.position.set(Math.cos(a) * r, s * 0.25, Math.sin(a) * r);
+    rock.scale.set(s * rr(0.85, 1.35), s * rr(0.55, 0.82), s * rr(0.85, 1.35));
+    rock.rotation.set(rr(-0.3, 0.3), rr(0, 6.28), rr(-0.3, 0.3));
+    rock.castShadow = true;
+    rock.receiveShadow = true;
+    meadowGroup.add(rock);
+  }
+
+  // grass tufts (instanced simple cones)
+  const blades = 760;
+  const grassMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96, metalness: 0, envMapIntensity: 0.18 });
+  const grass = new THREE.InstancedMesh(GEO.grass, grassMat, blades);
+  grass.castShadow = false;
+  grass.receiveShadow = false;
+  grass.frustumCulled = false;
+  const dummy = new THREE.Object3D();
+  const gCols = ['#9ca568', '#b4ad74', '#83925a', '#c4b47e', '#8f9c66', '#a7a271'];
+  let gi = 0;
+  for (let c = 0; c < 190 && gi < blades; c++) {
+    const a = rr(0, Math.PI * 2);
+    const r = c < 34 ? rr(3.4, 6.4) : rr(6.4, 10.6);
+    const cx = Math.cos(a) * r, cz = Math.sin(a) * r;
+    // keep the area directly under the caravan tidy
+    if (Math.abs(cx) < 2.45 && Math.abs(cz) < 1.55) continue;
+    const n = 3 + Math.floor(rr(0, 3.6));
+    for (let k = 0; k < n && gi < blades; k++) {
+      const s = rr(0.55, 1.35);
+      dummy.position.set(cx + rr(-0.18, 0.18), 0.25 * 0.5 * s, cz + rr(-0.18, 0.18));
+      dummy.rotation.set(rr(-0.16, 0.16), rr(0, 6.28), rr(-0.16, 0.16));
+      dummy.scale.set(rr(0.75, 1.3), s, rr(0.75, 1.3));
+      dummy.updateMatrix();
+      grass.setMatrixAt(gi, dummy.matrix);
+      grass.setColorAt(gi, new THREE.Color(pick(gCols)).multiplyScalar(rr(0.86, 1.06)));
+      gi++;
+    }
+  }
+  grass.count = gi;
+  grass.instanceMatrix.needsUpdate = true;
+  if (grass.instanceColor) grass.instanceColor.needsUpdate = true;
+  meadowGroup.add(grass);
+
+  // tiny wildflowers dotted in the grass
+  const flowers = new THREE.InstancedMesh(GEO.flower,
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, envMapIntensity: 0.2, flatShading: true }), 42);
+  flowers.frustumCulled = false;
+  const fCols = ['#f8ecc8', '#f3dca0', '#eec36f', '#fff6e0'];
+  let fi = 0;
+  for (let i = 0; i < 170 && fi < 42; i++) {
+    const a = rr(0, Math.PI * 2);
+    const r = rr(4.2, 10.0);
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    if (Math.abs(x) < 2.5 && Math.abs(z) < 1.6) continue;
+    dummy.position.set(x, rr(0.24, 0.46), z);
+    const s = rr(0.7, 1.35);
+    dummy.scale.setScalar(s);
+    dummy.rotation.set(rr(0, 3), rr(0, 6), rr(0, 3));
+    dummy.updateMatrix();
+    flowers.setMatrixAt(fi, dummy.matrix);
+    flowers.setColorAt(fi, new THREE.Color(pick(fCols)));
+    fi++;
+  }
+  flowers.count = fi;
+  flowers.instanceMatrix.needsUpdate = true;
+  if (flowers.instanceColor) flowers.instanceColor.needsUpdate = true;
+  meadowGroup.add(flowers);
+
+  // fallen log on the far side
+  (function addFallenLog() {
+    const a = 2.42, r = 9.15;
+    const log = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.21, 2.5, 7, 1), FOREST.bark);
+    body.rotation.z = Math.PI / 2;
+    body.position.y = 0.2;
+    body.castShadow = true; body.receiveShadow = true;
+    log.add(body);
+    const cut = new THREE.Mesh(new THREE.CylinderGeometry(0.168, 0.168, 0.025, 7, 1), FOREST.woodCut);
+    cut.rotation.z = Math.PI / 2;
+    cut.position.set(1.255, 0.2, 0);
+    log.add(cut);
+    const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.075, 0.72, 5, 1), FOREST.bark);
+    branch.position.set(-0.35, 0.52, 0.12);
+    branch.rotation.z = 0.52; branch.rotation.x = -0.4;
+    branch.castShadow = true;
+    log.add(branch);
+    const moss = new THREE.Mesh(GEO.icoSmall, FOREST.bushes[0]);
+    moss.position.set(0.35, 0.37, -0.05);
+    moss.scale.set(0.8, 0.35, 0.55);
+    moss.castShadow = true;
+    log.add(moss);
+    log.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+    log.rotation.y = -a + 0.22;
+    forestGroup.add(log);
+  })();
+
+  // ── small campfire + stump + mushrooms (primitive props in the clearing) ──
+  const fireGroup = new THREE.Group();
+  fireGroup.position.set(3.15, 0, 2.60);
+  forestGroup.add(fireGroup);
+  (function addCampfire() {
+    // stone ring
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + 0.2;
+      const s = rr(0.22, 0.34);
+      const st = new THREE.Mesh(GEO.rock, pick(FOREST.rocks));
+      st.position.set(Math.cos(a) * 0.52, s * 0.24, Math.sin(a) * 0.52);
+      st.scale.set(s * 0.9, s * 0.62, s * 0.9);
+      st.rotation.set(rr(0, 3), rr(0, 6.28), rr(0, 3));
+      st.castShadow = true; st.receiveShadow = true;
+      fireGroup.add(st);
+    }
+    // logs
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI + 0.35;
+      const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.065, 0.68, 6, 1), FOREST.trunkDark);
+      lg.position.set(Math.cos(a) * 0.11, 0.11, Math.sin(a) * 0.11);
+      lg.rotation.z = Math.PI / 2 - 0.35;
+      lg.rotation.y = a;
+      lg.castShadow = true; lg.receiveShadow = true;
+      fireGroup.add(lg);
+    }
+    // ember bed
+    const embers = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.38, 0.06, 8, 1), FOREST.embers);
+    embers.position.y = 0.045;
+    fireGroup.add(embers);
+    // flames: simple emissive cones
+    const flameMat = new THREE.MeshStandardMaterial({
+      color: 0xffb85a, emissive: 0xff8a2a, emissiveIntensity: 1.25, roughness: 0.6, flatShading: true,
+    });
+    const flameMat2 = new THREE.MeshStandardMaterial({
+      color: 0xffd58a, emissive: 0xffb04a, emissiveIntensity: 1.65, roughness: 0.5, flatShading: true,
+    });
+    const flames = [];
+    const f1 = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.56, 6, 1), flameMat);
+    f1.position.y = 0.36; flames.push(f1);
+    const f2 = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.42, 5, 1), flameMat2);
+    f2.position.set(0.1, 0.31, 0.05); flames.push(f2);
+    const f3 = new THREE.Mesh(new THREE.ConeGeometry(0.10, 0.34, 5, 1), flameMat);
+    f3.position.set(-0.12, 0.28, -0.06); flames.push(f3);
+    flames.forEach((f) => { f.castShadow = false; fireGroup.add(f); });
+    fireGroup.userData.flames = flames;
+
+    const fireLight = new THREE.PointLight(0xff9b4a, 4.6, 5.0, 2.0);
+    fireLight.position.set(0, 0.55, 0);
+    fireGroup.add(fireLight);
+    fireGroup.userData.light = fireLight;
+
+    // glow sprite (soft radial canvas)
+    const gc = document.createElement('canvas'); gc.width = gc.height = 128;
+    const gg = gc.getContext('2d');
+    const gr = gg.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, 'rgba(255,180,90,0.55)');
+    gr.addColorStop(0.45, 'rgba(255,150,60,0.22)');
+    gr.addColorStop(1, 'rgba(255,140,50,0)');
+    gg.fillStyle = gr; gg.fillRect(0, 0, 128, 128);
+    const glowTex = new THREE.CanvasTexture(gc); glowTex.colorSpace = THREE.SRGBColorSpace;
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending }));
+    glow.scale.set(2.2, 1.9, 1);
+    glow.position.set(0, 0.55, 0);
+    fireGroup.add(glow);
+  })();
+
+  // stump + mushrooms beside the fire
+  (function addStumpAndShrooms() {
+    const sx = 3.85, sz = 3.30;
+    const st = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, 0.42, 7, 1), FOREST.bark);
+    body.position.y = 0.21; body.castShadow = true; body.receiveShadow = true;
+    st.add(body);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.315, 0.315, 0.045, 7, 1), FOREST.stumpTop);
+    top.position.y = 0.435; top.castShadow = true; top.receiveShadow = true;
+    st.add(top);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.016, 4, 14), FOREST.bark);
+    ring.rotation.x = Math.PI / 2; ring.position.y = 0.462;
+    st.add(ring);
+    st.position.set(sx, 0, sz);
+    forestGroup.add(st);
+
+    const caps = [0.12, 0.085, 0.1];
+    [[4.22, 3.02, 0.16], [4.06, 2.88, 0.11], [4.40, 3.22, 0.13]].forEach(([mx, mz, sc], i) => {
+      const sh = new THREE.Group();
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.038, 0.13, 5, 1), FOREST.mushroomStem);
+      stem.position.y = 0.065; sh.add(stem);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.1, 7, 4, 0, Math.PI * 2, 0, Math.PI / 2), FOREST.mushroomCap);
+      cap.position.y = 0.125; cap.scale.set(1.0, 0.72, 1.0); cap.castShadow = true;
+      sh.add(cap);
+      const dot = new THREE.Mesh(GEO.flower, FOREST.mushroomStem);
+      dot.position.set(0.035, 0.18, 0.02); dot.scale.set(0.36, 0.22, 0.36);
+      sh.add(dot);
+      sh.scale.setScalar(sc / 0.12);
+      sh.position.set(mx, 0, mz);
+      sh.rotation.y = rr(0, 6.28);
+      forestGroup.add(sh);
+    });
+  })();
+})();
+
+/* floating warm dust motes (always present, very subtle) */
+const motes = (function () {
+  const N = 90;
+  const pos = new Float32Array(N * 3);
+  const phase = new Float32Array(N);
+  const r3 = mulberry32(991);
+  for (let i = 0; i < N; i++) {
+    const a = r3() * Math.PI * 2, r = 1.5 + Math.sqrt(r3()) * 8.5;
+    pos[i * 3] = Math.cos(a) * r;
+    pos[i * 3 + 1] = 0.5 + r3() * 4.2;
+    pos[i * 3 + 2] = Math.sin(a) * r;
+    phase[i] = r3() * 6.28;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const c = document.createElement('canvas'); c.width = c.height = 32;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(255,236,190,0.95)'); gr.addColorStop(0.4, 'rgba(255,220,150,0.5)'); gr.addColorStop(1, 'rgba(255,210,130,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+  const tex = new THREE.CanvasTexture(c);
+  const mat = new THREE.PointsMaterial({
+    map: tex, size: 0.075, transparent: true, opacity: 0.55, depthWrite: false,
+    blending: THREE.AdditiveBlending, sizeAttenuation: true, color: 0xfff0cf,
+  });
+  const pts = new THREE.Points(geo, mat);
+  pts.frustumCulled = false;
+  scene.add(pts);
+  return { pts, geo, base: pos.slice(), phase };
+})();
+
+/* ── Vehicle ──────────────────────────────────────────────────────────── */
+const vehicleGroup = new THREE.Group();
+vehicleGroup.name = 'VehicleSlot';
+scene.add(vehicleGroup);
+
+// soft contact shadow under the caravan (strengthens the sun shadow)
+(function addContactShadow() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(256, 128, 8, 256, 128, 250);
+  gr.addColorStop(0, 'rgba(24, 28, 18, 0.58)');
+  gr.addColorStop(0.55, 'rgba(24, 28, 18, 0.34)');
+  gr.addColorStop(1, 'rgba(24, 28, 18, 0)');
+  g.fillStyle = gr;
+  g.save(); g.translate(256, 128); g.scale(1, 0.56); g.translate(-256, -128);
+  g.fillRect(0, 0, 512, 256); g.restore();
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 4.6),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }));
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(-0.05, 0.012, 0.05);
+  m.renderOrder = 2;
+  scene.add(m);
+})();
+
+const vehicles = new Map();
+const loadingPromises = new Map();
+const loader = new GLTFLoader();
+let currentId = null;
+let currentWrapper = null;
+let pendingLivery = null;
+let switchAnimStart = 0;
+
+function loadGLB(url, onProgress) {
+  return new Promise((resolve, reject) => {
+    loader.load(url, resolve, (ev) => {
+      if (ev && ev.total && onProgress) onProgress(ev.loaded / ev.total);
+    }, reject);
+  });
+}
+
+function prepareVehicle(livery, gltf) {
+  const wrapper = new THREE.Group();
+  wrapper.name = 'Vehicle_' + livery.id;
+  const model = gltf.scene;
+  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  // The livery GLBs carry paint albedos tuned for Blender's AgX studio;
+  // lift/saturate them slightly so ACES + the forest sun keep the reference palette.
+  const tune = (m) => {
+    const n = m.name || '';
+    const mul = (r, g, b) => {
+      m.color.r = Math.min(1, m.color.r * r);
+      m.color.g = Math.min(1, m.color.g * g);
+      m.color.b = Math.min(1, m.color.b * b);
+    };
+    if (n.includes('_Ochre')) mul(1.42, 1.86, 5.0);
+    else if (n.includes('_Peach')) mul(1.22, 1.38, 1.45);
+    else if (n.includes('_Taupe')) mul(1.55, 1.62, 1.70);
+    else if (n.includes('_Sand')) mul(1.28, 1.36, 1.60);
+    else if (n.includes('_Lower')) {
+      if (livery.id === '03_clay') mul(1.0, 1.24, 1.50);
+      if (livery.id === '04_quiet') mul(1.32, 1.38, 1.50);
+      if (livery.id === '05_sage') mul(1.08, 1.14, 1.30);
+      if (livery.id === '07_slate') mul(1.40, 1.42, 1.52);
+    } else if (livery.id === '04_quiet' && n === 'Body_Gelcoat') mul(1.12, 1.15, 1.22);
+    else if (livery.id === '06_terracotta' && (n === 'Body_Gelcoat' || n === 'Body_DoorWhite')) mul(1.0, 1.03, 1.08);
+    else if (livery.id === '07_slate' && (n === 'Body_Gelcoat' || n === 'Body_DoorWhite' || n === 'Body_PanelWhite')) mul(1.02, 1.08, 1.15);
+    else if (livery.id === '08_bordeaux' && n === 'Body_Gelcoat') mul(0.98, 1.06, 1.02);
+    // The new full-colour concepts call for genuinely dark cassette fabric
+    // (forest / espresso / slate / graphite).  The exported cloth carries a
+    // bright white sheen for the AgX studio; tame it here so the awning keeps
+    // its intended deep tone under the forest sun.
+    if ((livery.id === '05_sage' || livery.id === '06_terracotta' || livery.id === '07_slate' || livery.id === '08_bordeaux')
+        && (n === 'Awning_Fabric' || n === 'Awning_Fabric_Dark') && 'sheen' in m) {
+      m.sheen = 0.10;
+      m.sheenRoughness = 0.85;
+    }
+  };
+  const tuned = new Set();
+  const boxParts = [];
+  model.traverse((o) => {
+    if (o.name && o.name.startsWith('GKA_Box')) boxParts.push(o);
+    if (!o.isMesh) return;
+    o.castShadow = true;
+    o.receiveShadow = true;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    mats.forEach((m) => {
+      if (!m) return;
+      m.envMapIntensity = 0.62;
+      if (!tuned.has(m)) { tuned.add(m); tune(m); }
+      if (m.map) m.map.anisotropy = maxAniso;
+      if (m.roughnessMap) m.roughnessMap.anisotropy = maxAniso;
+      m.needsUpdate = true;
+    });
+  });
+  wrapper.add(model);
+  model.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(model);
+  const c = box.getCenter(new THREE.Vector3());
+  model.position.x -= c.x;
+  model.position.z -= c.z;
+  model.position.y -= box.min.y;
+  wrapper.userData.livery = livery;
+  // GKA L500 drawbar box + its cradle: one visibility group, toggled from the UI.
+  wrapper.userData.boxParts = boxParts;
+  boxParts.forEach((o) => { o.visible = boxOn; });
+  return wrapper;
+}
+
+/* ── Livery UI ────────────────────────────────────────────────────────── */
+function buildDock() {
+  LIVERIES.forEach((l) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'livery-btn';
+    b.dataset.id = l.id;
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', 'false');
+    b.title = l.name + ' — ' + l.sub;
+    b.disabled = true;
+    b.innerHTML =
+      '<span class="livery-swatches" aria-hidden="true">' + l.dots.map((h) => `<i style="background:${h}"></i>`).join('') + '</span>' +
+      `<span class="livery-name">${l.dock}<small>${l.dockSub}</small></span>` +
+      '<span class="spinner" aria-hidden="true"></span>';
+    b.addEventListener('click', () => selectLivery(l.id));
+    liveryList.appendChild(b);
+  });
+}
+
+function setBtnLoading(id, on) {
+  const b = liveryList.querySelector(`[data-id="${id}"]`);
+  if (!b) return;
+  b.classList.toggle('loading', on);
+  b.setAttribute('aria-busy', String(on));
+}
+
+// Loads one livery GLB on demand, deduplicating concurrent requests (click +
+// background prefetch).  Once prepared it stays cached in `vehicles`.
+function ensureLivery(livery) {
+  if (vehicles.has(livery.id)) return Promise.resolve(vehicles.get(livery.id));
+  if (loadingPromises.has(livery.id)) return loadingPromises.get(livery.id);
+  setBtnLoading(livery.id, true);
+  const p = loadGLB('./assets/models/' + livery.file, null)
+    .then((gltf) => {
+      const wrapper = prepareVehicle(livery, gltf);
+      vehicles.set(livery.id, wrapper);
+      const b = liveryList.querySelector(`[data-id="${livery.id}"]`);
+      if (b) b.dataset.loaded = 'true';
+      return wrapper;
+    })
+    .finally(() => {
+      loadingPromises.delete(livery.id);
+      setBtnLoading(livery.id, false);
+    });
+  loadingPromises.set(livery.id, p);
+  return p;
+}
+
+function updateDock(id) {
+  liveryList.querySelectorAll('.livery-btn').forEach((b) => {
+    const on = b.dataset.id === id;
+    b.setAttribute('aria-selected', String(on));
+    b.tabIndex = on ? 0 : -1;
+  });
+  // On narrow screens the dock is a horizontal scroller: keep the active
+  // variant centred.
+  const active = liveryList.querySelector(`[data-id="${id}"]`);
+  if (active && liveryList.scrollWidth > liveryList.clientWidth + 4) {
+    const lr = liveryList.getBoundingClientRect();
+    const br = active.getBoundingClientRect();
+    const max = liveryList.scrollWidth - liveryList.clientWidth;
+    const target = Math.max(0, Math.min(max, liveryList.scrollLeft + (br.left - lr.left) - (lr.width - br.width) / 2));
+    liveryList.scrollTo({ left: target, behavior: 'smooth' });
+  }
+}
+
+function updateInfo(livery, animate = true) {
+  const apply = () => {
+    $('infoIndex').textContent = livery.index;
+    const badge = $('infoBadge');
+    badge.textContent = livery.badge;
+    badge.className = 'info-badge' + (livery.id === 'white' ? '' : ' accent');
+    $('infoName').textContent = livery.name;
+    $('infoSub').textContent = livery.sub;
+    $('infoDesc').textContent = livery.desc;
+    $('infoNote').textContent = livery.note;
+    const pal = $('infoPalette');
+    pal.innerHTML = livery.palette.map(([lab, hex]) =>
+      `<span class="pal"><i style="background:${hex}"></i><b>${lab}</b><span>${hex}</span></span>`).join('');
+  };
+  if (!animate) { apply(); return; }
+  liveryInfo.classList.add('switching');
+  clearTimeout(updateInfo._t);
+  updateInfo._t = setTimeout(() => { apply(); liveryInfo.classList.remove('switching'); }, 160);
+}
+
+async function selectLivery(id, opts = {}) {
+  const livery = LIVERIES.find((l) => l.id === id);
+  if (!livery) return;
+  if (!vehicles.has(id)) {
+    // A click on an unloaded variant starts (or joins) its download.  Only the
+    // most recent click wins if the visitor changes their mind mid-download.
+    if (pendingLivery === id && loadingPromises.has(id)) return;
+    pendingLivery = id;
+    try {
+      await ensureLivery(livery);
+    } catch (err) {
+      console.warn('Livery load failed:', id, err);
+      if (pendingLivery === id) pendingLivery = null;
+      return;
+    }
+    if (pendingLivery !== id) return;
+    pendingLivery = null;
+  } else {
+    // Choosing an already available variant cancels a pending download.
+    pendingLivery = null;
+    if (id === currentId) return;
+  }
+  if (id === currentId) return;
+  if (currentWrapper) vehicleGroup.remove(currentWrapper);
+  currentWrapper = vehicles.get(id);
+  vehicleGroup.add(currentWrapper);
+  currentId = id;
+  switchAnimStart = performance.now();
+  currentWrapper.scale.setScalar(0.965);
+  updateDock(id);
+  updateInfo(livery, !opts.initial);
+}
+
+/* ── Toggles & controls ───────────────────────────────────────────────── */
+let forestOn = true;
+let spinOn = true;
+let boxOn = true;
+const boxToggle = $('boxToggle');
+
+function setForest(on) {
+  forestOn = on;
+  forestGroup.visible = on;
+  forestToggle.setAttribute('aria-pressed', String(on));
+  forestState.textContent = on ? 'включён' : 'выключен';
+  sceneCaptionText.textContent = on ? 'Camp · поляна в лесу' : 'Camp · открытая поляна';
+}
+
+function setSpin(on) {
+  spinOn = on;
+  controls.autoRotate = on;
+  spinToggle.setAttribute('aria-pressed', String(on));
+}
+
+function setBox(on) {
+  boxOn = on;
+  boxToggle.setAttribute('aria-pressed', String(on));
+  document.documentElement.dataset.box = on ? 'on' : 'off';
+  let total = 0, shown = 0;
+  for (const wrapper of vehicles.values()) {
+    const parts = wrapper.userData.boxParts || [];
+    parts.forEach((o) => { o.visible = on; total += 1; if (o.visible) shown += 1; });
+  }
+  // tiny diagnostic hook for the automated checks (not used by the UI)
+  document.documentElement.dataset.boxParts = String(total);
+  document.documentElement.dataset.boxShown = String(shown);
+}
+
+forestToggle.addEventListener('click', () => setForest(!forestOn));
+spinToggle.addEventListener('click', () => setSpin(!spinOn));
+boxToggle.addEventListener('click', () => setBox(!boxOn));
+setBox(boxOn);
+resetView.addEventListener('click', () => {
+  userInteracted = false;
+  setHomeCamera();
+});
+
+// user takes over: pause auto-rotation when dragging or zooming the scene
+let userInteracted = false;
+const takeOver = () => {
+  if (!userInteracted) {
+    userInteracted = true;
+    if (spinOn) setSpin(false);
+  }
+};
+canvas.addEventListener('pointerdown', takeOver, { passive: true });
+canvas.addEventListener('wheel', takeOver, { passive: true });
+canvas.addEventListener('touchstart', takeOver, { passive: true });
+
+window.addEventListener('keydown', (e) => {
+  const tag = (e.target && e.target.tagName) || '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+  const k = (e.key || '').toLowerCase();
+  if (k === 'f' || k === 'ф') { e.preventDefault(); setForest(!forestOn); }
+  if (k === 'b' || k === 'и') { e.preventDefault(); setBox(!boxOn); }
+  if (k === 'r' || k === 'к') { e.preventDefault(); userInteracted = false; setHomeCamera(); }
+  if (e.code === 'Space' && tag !== 'BUTTON') { e.preventDefault(); setSpin(!spinOn); }
+});
+
+// keyboard left/right in the tablist
+liveryList.addEventListener('keydown', (e) => {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  const btns = Array.from(liveryList.querySelectorAll('.livery-btn:not(:disabled)'));
+  const i = btns.findIndex((b) => b.dataset.id === currentId);
+  if (i < 0) return;
+  e.preventDefault();
+  const n = btns[(i + (e.key === 'ArrowRight' ? 1 : btns.length - 1)) % btns.length];
+  n.focus();
+  selectLivery(n.dataset.id);
+});
+
+/* ── Resize ───────────────────────────────────────────────────────────── */
+function resize() {
+  const w = window.innerWidth, h = window.innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(w, h, false);
+  if (!userInteracted) setHomeCamera();
+  else updateHorizonCss(camera.fov);
+}
+window.addEventListener('resize', resize);
+
+/* ── Animation loop ───────────────────────────────────────────────────── */
+const clock = new THREE.Clock();
+const fireGroup = forestGroup.children.find((c) => c.userData && c.userData.flames);
+const dummyColor = new THREE.Color();
+
+function animate() {
+  requestAnimationFrame(animate);
+  const t = clock.getElapsedTime();
+  const now = performance.now();
+
+  controls.update();
+
+  // livery switch pop
+  if (currentWrapper && switchAnimStart) {
+    const k = Math.min(1, (now - switchAnimStart) / 340);
+    const ease = 1 - Math.pow(1 - k, 3);
+    const s = 0.965 + 0.035 * ease;
+    currentWrapper.scale.setScalar(s);
+    if (k >= 1) switchAnimStart = 0;
+  }
+
+  // campfire flicker
+  if (fireGroup && fireGroup.userData.flames) {
+    const fl = fireGroup.userData.flames;
+    fl.forEach((f, i) => {
+      const sp = 5.2 + i * 1.4;
+      f.scale.y = 0.86 + 0.18 * Math.sin(t * sp + i * 1.8) + 0.07 * Math.sin(t * sp * 2.3 + i);
+      f.scale.x = f.scale.z = 0.92 + 0.08 * Math.sin(t * sp * 0.8 + i * 2.1);
+      f.rotation.y = t * 0.5 + i;
+    });
+    const L = fireGroup.userData.light;
+    if (L) L.intensity = 4.6 + 0.75 * Math.sin(t * 7.3) + 0.35 * Math.sin(t * 13.1 + 1.2);
+  }
+
+  // slow drifting dust motes
+  if (motes) {
+    const p = motes.geo.attributes.position.array;
+    for (let i = 0; i < p.length / 3; i++) {
+      const ph = motes.phase[i];
+      p[i * 3] = motes.base[i * 3] + Math.sin(t * 0.17 + ph) * 0.42;
+      p[i * 3 + 1] = motes.base[i * 3 + 1] + Math.sin(t * 0.31 + ph * 1.7) * 0.22;
+      p[i * 3 + 2] = motes.base[i * 3 + 2] + Math.cos(t * 0.14 + ph) * 0.36;
+    }
+    motes.geo.attributes.position.needsUpdate = true;
+  }
+
+  renderer.render(scene, camera);
+}
+
+/* ── Boot ─────────────────────────────────────────────────────────────── */
+// Progressive loading: the white factory model is all that is needed for the
+// first frame.  The other liveries are fetched one by one after the curtain is
+// lifted (and immediately on demand when clicked); each GLB is cached.
+async function prefetchLiveries() {
+  for (const l of LIVERIES.slice(1)) {
+    if (vehicles.has(l.id)) continue;
+    try {
+      await ensureLivery(l);
+    } catch (err) {
+      console.warn('Livery prefetch failed:', l.id, err);
+    }
+    await new Promise((r) => setTimeout(r, 90));
+  }
+}
+
+async function boot() {
+  buildDock();
+  animate();
+
+  if (!window.WebGLRenderingContext) { showFatal('WebGL недоступен в этом браузере.'); return; }
+
+  try {
+    setLoader(4, 'Собираем лес и поляну…');
+    await new Promise((r) => setTimeout(r, 40));
+
+    // the factory-white model is first; it becomes interactive as soon as it is parsed
+    const white = LIVERIES[0];
+    const gltfWhite = await loadGLB('./assets/models/' + white.file, (p) => setLoader(6 + p * 82, 'Загружаем заводской белый…'));
+    vehicles.set(white.id, prepareVehicle(white, gltfWhite));
+    const whiteBtn = liveryList.querySelector(`[data-id="${white.id}"]`);
+    if (whiteBtn) whiteBtn.dataset.loaded = 'true';
+    await selectLivery(white.id, { initial: true });
+    // all variants are now selectable; missing ones load on demand (or prefetch)
+    liveryList.querySelectorAll('.livery-btn').forEach((b) => { b.disabled = false; });
+    setLoader(100, 'Готово — заходите на поляну');
+
+    // warm up one frame, then lift the curtain
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    await new Promise((r) => setTimeout(r, 260));
+    loaderEl.classList.add('hidden');
+    loaderEl.setAttribute('aria-hidden', 'true');
+    setTimeout(() => { loaderEl.style.display = 'none'; }, 800);
+    // warm the remaining variants in the background, starting shortly after
+    // the model is on screen; a click on any variant jumps the queue anyway
+    setTimeout(() => { prefetchLiveries(); }, 650);
+
+    // keyboard users: focus the active livery tab once the scene is live
+    const active = liveryList.querySelector('[aria-selected="true"]');
+    if (active) active.tabIndex = 0;
+  } catch (err) {
+    console.error('Boot failed:', err);
+    showFatal('Не удалось загрузить 3D-модель.');
+  }
+}
+
+boot();

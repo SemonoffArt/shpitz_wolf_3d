@@ -1,0 +1,30 @@
+# Working data: only curated source scripts and inputs are tracked.
+_work/*
+!_work/build/
+!_work/tools/
+!_work/refs/
+!_work/textures/
+
+_work/build/*
+!_work/build/*.py
+
+_work/tools/*
+!_work/tools/*.py
+!_work/tools/fonts/
+
+_work/tools/fonts/*
+!_work/tools/fonts/*.ttf
+
+# Python, Node and Blender intermediates
+__pycache__/
+*.py[cod]
+*.log
+node_modules/
+*.blend1
+*.blend2
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
