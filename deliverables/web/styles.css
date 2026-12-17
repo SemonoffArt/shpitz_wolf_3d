@@ -228,6 +228,8 @@ button:focus-visible { outline: 2px solid var(--ochre-deep); outline-offset: 3px
 .chip:hover { background: var(--glass-strong); transform: translateY(-1px); }
 .chip[aria-pressed="true"] { background: rgba(39, 58, 45, 0.92); color: #f6f0df; border-color: rgba(39, 58, 45, 0.6); }
 .chip[aria-pressed="true"] svg { color: #f0c98f; }
+.chip#musicToggle.is-off { color: var(--muted); }
+.chip#musicToggle.is-off svg { color: var(--muted); opacity: 0.72; }
 
 /* ── Livery info card ────────────────────────────────────────────── */
 .livery-info {
@@ -238,10 +240,31 @@ button:focus-visible { outline: 2px solid var(--ochre-deep); outline-offset: 3px
   width: min(342px, calc(100vw - 56px));
   border-radius: 24px;
   padding: 17px 20px 16px;
+  cursor: pointer;
   transition: opacity 0.25s ease, transform 0.25s ease;
 }
+.livery-info[hidden] { display: none; }
+.livery-info:focus-visible { outline: 2px solid var(--ochre); outline-offset: 3px; }
 .livery-info.switching { opacity: 0.25; transform: translateY(6px); }
 .info-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.info-top-right { display: inline-flex; align-items: center; gap: 7px; }
+.info-close {
+  width: 23px;
+  height: 23px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid rgba(90, 78, 58, 0.14);
+  background: rgba(255, 255, 255, 0.5);
+  color: var(--ink-soft);
+  font: 500 16px/1 var(--text);
+  transition: background 0.2s ease, color 0.2s ease;
+}
+.livery-info:hover .info-close, .livery-info:focus-visible .info-close {
+  background: rgba(39, 58, 45, 0.9);
+  color: #f6f0df;
+}
 .info-eyebrow {
   font-family: var(--display);
   font-size: 11px;
@@ -438,76 +461,7 @@ button:focus-visible { outline: 2px solid var(--ochre-deep); outline-offset: 3px
   background: rgba(26, 36, 27, 0.32);
 }
 
-/* ── Forest fauna HUD & interaction hints ────────────────────────── */
-.fauna-bar {
-  position: absolute;
-  top: 170px;
-  left: 28px;
-  z-index: 5;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 9px 6px 8px;
-  border-radius: 15px;
-  pointer-events: auto;
-}
-.fauna-mark {
-  width: 24px;
-  height: 24px;
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  border-radius: 8px;
-  background: rgba(207, 149, 54, 0.17);
-  color: #926a2c;
-}
-.fauna-mark svg { width: 16px; height: 16px; display: block; }
-.fauna-title {
-  font-family: var(--display);
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.11em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
-  white-space: nowrap;
-}
-.fauna-chips { display: flex; align-items: center; gap: 4px; }
-.fauna-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 8px 4px 7px;
-  border-radius: 20px;
-  border: 1px solid rgba(66, 75, 58, 0.12);
-  background: rgba(255, 255, 255, 0.52);
-  color: var(--ink);
-  font: 600 11.5px/1 var(--display);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
-}
-.fauna-chip::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex: 0 0 auto;
-  background: #b87945;
-  box-shadow: 0 0 0 1px rgba(40, 32, 22, 0.10);
-}
-.fauna-chip[data-kind="fox"]::before { background: #d16d33; }
-.fauna-chip[data-kind="hare"]::before { background: #b6a486; }
-.fauna-chip[data-kind="birds"]::before { background: #7d94a3; }
-.fauna-chip[data-kind="goose"]::before { background: #f6f2e8; box-shadow: inset 0 0 0 1px rgba(48, 42, 32, 0.38); }
-.fauna-chip b { font-weight: 600; font-size: 9.5px; color: var(--ochre-deep); margin-left: 1px; }
-.fauna-chip:hover { background: var(--glass-strong); border-color: rgba(207, 149, 54, 0.42); transform: translateY(-1px); }
-.fauna-chip:active { transform: translateY(0) scale(0.96); }
-.fauna-hint {
-  margin-left: 2px;
-  font-size: 10.5px;
-  color: var(--muted);
-  white-space: nowrap;
-}
+/* ── Forest fauna notifications (no HUD strip: animals are clicked directly) ── */
 .fauna-toast {
   position: absolute;
   top: 26px;
@@ -755,25 +709,15 @@ button:focus-visible { outline: 2px solid var(--ochre-deep); outline-offset: 3px
   .dock { bottom: 16px; }
   .scene-caption { bottom: 146px; }
 }
-@media (max-width: 1280px) {
-  .fauna-hint { display: none; }
+@media (max-width: 1180px) and (min-width: 981px) {
+  .fauna-toast { top: 190px; }
 }
 @media (max-width: 980px) {
-  .fauna-bar { top: 118px; left: 16px; padding: 6px 8px 6px 7px; gap: 6px; border-radius: 14px; }
-  .fauna-title { font-size: 10px; letter-spacing: 0.08em; }
-  .fauna-toast { left: 16px; top: 168px; transform: translateY(-8px); text-align: left; }
+  .fauna-toast { left: 16px; top: 128px; transform: translateY(-8px); text-align: left; }
   .fauna-toast.show { transform: none; }
 }
 @media (max-width: 700px) {
-  .fauna-bar { top: 146px; left: 12px; padding: 5px 7px; gap: 5px; border-radius: 13px; max-width: calc(100vw - 24px); }
-  .fauna-title { display: none; }
-  .fauna-chips { gap: 4px; }
-  .fauna-chip { padding: 4px 7px 4px 6px; font-size: 11px; gap: 3px; }
-  .fauna-chip b { font-size: 9px; }
-  .fauna-toast { left: 12px; right: 12px; top: 190px; max-width: none; padding: 8px 12px; font-size: 11.5px; text-align: center; }
-}
-@media (max-height: 760px) and (min-width: 981px) {
-  .fauna-bar { top: 154px; }
+  .fauna-toast { left: 12px; right: 12px; top: 144px; max-width: none; padding: 8px 12px; font-size: 11.5px; text-align: center; }
 }
 @media (prefers-reduced-motion: reduce) {
   .loader-sun { animation: none; }

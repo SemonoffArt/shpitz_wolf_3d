@@ -7,6 +7,7 @@ import { OrbitControls } from './vendor/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from './vendor/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from './vendor/jsm/environments/RoomEnvironment.js';
 import { createFauna } from './fauna.js';
+import { createAmbientMusic } from './music.js';
 
 /* ── Livery catalogue ─────────────────────────────────────────────────── */
 const LIVERIES = [
@@ -108,7 +109,7 @@ const forestState = $('forestState');
 const spinToggle = $('spinToggle');
 const resetView = $('resetView');
 const sceneCaptionText = $('sceneCaptionText');
-const faunaBar = $('faunaBar');
+const musicToggle = $('musicToggle');
 const faunaToast = $('faunaToast');
 const faunaTip = $('faunaTip');
 const faunaTipName = $('faunaTipName');
@@ -961,6 +962,10 @@ function updateDock(id) {
 }
 
 function updateInfo(livery, animate = true) {
+  // A new livery always brings the description card back (it can be hidden
+  // by clicking it; it stays hidden until another livery is chosen).
+  if (liveryInfo.hidden) liveryInfo.hidden = false;
+  document.documentElement.dataset.info = 'shown';
   const apply = () => {
     $('infoIndex').textContent = livery.index;
     const badge = $('infoBadge');
@@ -979,6 +984,21 @@ function updateInfo(livery, animate = true) {
   clearTimeout(updateInfo._t);
   updateInfo._t = setTimeout(() => { apply(); liveryInfo.classList.remove('switching'); }, 160);
 }
+
+function dismissLiveryInfo() {
+  if (!liveryInfo || liveryInfo.hidden) return;
+  liveryInfo.classList.remove('switching');
+  liveryInfo.hidden = true;
+  document.documentElement.dataset.info = 'hidden';
+  if (document.activeElement === liveryInfo) liveryInfo.blur();
+}
+liveryInfo.addEventListener('click', dismissLiveryInfo);
+liveryInfo.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  e.preventDefault();
+  e.stopPropagation();
+  dismissLiveryInfo();
+});
 
 async function selectLivery(id, opts = {}) {
   const livery = LIVERIES.find((l) => l.id === id);
@@ -1057,6 +1077,7 @@ setBox(boxOn);
 /* ── Interactive forest fauna ─────────────────────────────────────────── */
 let faunaToastTimer = 0;
 let photoHold = false;
+let photoHeldToast = false;
 function faunaSay(text) {
   if (!faunaToast || !text) return;
   faunaToast.textContent = text;
@@ -1070,11 +1091,13 @@ function faunaPhotoHold(on) {
   photoHold = !!on;
   if (on) {
     clearTimeout(faunaToastTimer);
-    faunaToast.classList.add('show');
+    // keep only a notification that is actually visible at the freeze moment
+    photoHeldToast = faunaToast.classList.contains('show');
   } else {
     lastFrameT = clock.getElapsedTime();
     clearTimeout(faunaToastTimer);
-    faunaToastTimer = setTimeout(() => faunaToast.classList.remove('show'), 1600);
+    if (photoHeldToast) faunaToastTimer = setTimeout(() => faunaToast.classList.remove('show'), 1600);
+    photoHeldToast = false;
   }
 }
 
@@ -1098,68 +1121,94 @@ fauna = createFauna({
   tipNameEl: faunaTipName,
 });
 
-if (faunaBar) {
-  faunaBar.querySelectorAll('.fauna-chip').forEach((btn) => {
-    btn.addEventListener('click', () => triggerFauna(btn.dataset.kind));
-    const n = fauna.counts[btn.dataset.kind];
-    const b = btn.querySelector('b');
-    if (b && typeof n === 'number') b.textContent = String(n);
-  });
-  // tiny diagnostic hook for the automated checks (not used by the UI)
-  window.__fauna = {
-    counts: { ...fauna.counts },
-    screen: () => fauna.screenPositions(),
-    active: () => fauna.animals.filter((a) => a.reactT > 0 || a.flyT > 0 || a.fleeT > 0).map((a) => a.id),
-    birdsFlying: () => fauna.flying,
-    goose: () => fauna.gooseInfo(),
-    setAuto: (on) => fauna.setAuto(on),
-    navSafe: (x, z) => fauna.navSafe(x, z),
-    pickAt: (x, y) => fauna.pickAt(x, y),
-    events: () => fauna.events(),
-    hold: (on) => { faunaPhotoHold(on); return photoHold; },
-    view: () => ({
-      cam: camera.position.toArray().map((n) => +n.toFixed(2)),
-      target: controls.target.toArray().map((n) => +n.toFixed(2)),
-      fov: camera.fov, max: controls.maxDistance, min: controls.minDistance,
-      calls: renderer.info.render.calls, tris: renderer.info.render.triangles,
-      size: renderer.getSize(new THREE.Vector2()).toArray(),
-    }),
-    // test/staging helper: finish the damped orbit immediately (no visual change in normal use)
-    settleView: () => {
-      const damp = controls.enableDamping;
-      controls.enableDamping = false; controls.update(); controls.enableDamping = damp;
-      return camera.position.toArray().map((n) => +n.toFixed(2));
-    },
-    // staging/test helper: jump to a known orbit (azimuth, polar angle, radius) around the home pivot
-    setOrbit: (theta, phi, dist = 7.78) => {
-      const damp = controls.enableDamping;
-      controls.enableDamping = false;
-      controls.update(); // drain any residual drag inertia
-      controls.target.set(0, 1.05, 0);
-      camera.position.set(
-        controls.target.x + dist * Math.sin(phi) * Math.sin(theta),
-        controls.target.y + dist * Math.cos(phi),
-        controls.target.z + dist * Math.sin(phi) * Math.cos(theta),
-      );
-      controls.update();
-      controls.enableDamping = damp;
-      camera.updateMatrixWorld();
-      return camera.position.toArray().map((n) => +n.toFixed(2));
-    },
-    state: () => ({
-      frame: frameCount,
-      animals: fauna.animals.map((a) => ({
-        id: a.id, reactT: +(a.reactT || 0).toFixed(2), flyT: +(a.flyT || 0).toFixed(2),
-        fleeT: +(a.fleeT || 0).toFixed(2), mode: a.mode || null, target: a.target ? a.target.id : null,
-        x: +a.x.toFixed(2), y: +a.group.position.y.toFixed(2), z: +a.z.toFixed(2),
-      })),
-    }),
-    interact: (kind) => {
-      const r = triggerFauna(kind);
-      return r ? r.message : null;
-    },
-  };
+// ── Calm ambient music (Web Audio, no files) ───────────────────────────────
+// The music is enabled by default and starts on the first pointer/key gesture
+// (autoplay policy).  The top-bar «Музыка» button or M / Ь turns it off/on.
+let musicOn = true;
+let music = null;
+function setMusic(on, opts = {}) {
+  musicOn = !!on;
+  if (music) music.setEnabled(musicOn, !!opts.initial);
+  if (musicToggle) {
+    musicToggle.setAttribute('aria-pressed', String(musicOn));
+    musicToggle.classList.toggle('is-off', !musicOn);
+    musicToggle.title = musicOn
+      ? 'Спокойная фоновая музыка включена — нажмите, чтобы выключить (M)'
+      : 'Спокойная фоновая музыка выключена — нажмите, чтобы включить (M)';
+  }
+  document.documentElement.dataset.music = musicOn ? 'on' : 'off';
 }
+music = createAmbientMusic({
+  onState: (state) => { document.documentElement.dataset.musicState = state; },
+});
+window.__music = music;
+document.documentElement.dataset.music = 'on';
+if (musicToggle) {
+  musicToggle.addEventListener('click', () => setMusic(!musicOn));
+  setMusic(true, { initial: true });
+}
+
+// tiny diagnostic hooks for automated checks (not used by the UI)
+window.__fauna = {
+  counts: { ...fauna.counts },
+  screen: () => fauna.screenPositions(),
+  active: () => fauna.animals.filter((a) => a.reactT > 0 || a.flyT > 0 || a.fleeT > 0 || a.pairT > 0).map((a) => a.id),
+  birdsFlying: () => fauna.flying,
+  goose: () => fauna.gooseInfo(),
+  pairs: () => fauna.pairs(),
+  setAuto: (on) => fauna.setAuto(on),
+  navSafe: (x, z) => fauna.navSafe(x, z),
+  routeTo: (sx, sz, tx, tz, pad) => fauna.routeTo(sx, sz, tx, tz, pad),
+  gooseLoop: () => fauna.gooseLoop(),
+  pickAt: (x, y) => fauna.pickAt(x, y),
+  events: () => fauna.events(),
+  hold: (on) => { faunaPhotoHold(on); return photoHold; },
+  view: () => ({
+    cam: camera.position.toArray().map((n) => +n.toFixed(2)),
+    target: controls.target.toArray().map((n) => +n.toFixed(2)),
+    fov: camera.fov, max: controls.maxDistance, min: controls.minDistance,
+    calls: renderer.info.render.calls, tris: renderer.info.render.triangles,
+    size: renderer.getSize(new THREE.Vector2()).toArray(),
+  }),
+  obstacles: () => navObstacles.map((o) => ({ x: +o.x.toFixed(2), z: +o.z.toFixed(2), r: +o.r.toFixed(2), kind: o.kind })),
+  music: () => (window.__music ? window.__music.debug() : null),
+  // test/staging helper: finish the damped orbit immediately (no visual change in normal use)
+  settleView: () => {
+    const damp = controls.enableDamping;
+    controls.enableDamping = false; controls.update(); controls.enableDamping = damp;
+    return camera.position.toArray().map((n) => +n.toFixed(2));
+  },
+  // staging/test helper: jump to a known orbit (azimuth, polar angle, radius) around the home pivot
+  setOrbit: (theta, phi, dist = 7.78, tx = 0, ty = 1.05, tz = 0) => {
+    const damp = controls.enableDamping;
+    controls.enableDamping = false;
+    controls.update(); // drain any residual drag inertia
+    controls.target.set(tx, ty, tz);
+    camera.position.set(
+      controls.target.x + dist * Math.sin(phi) * Math.sin(theta),
+      controls.target.y + dist * Math.cos(phi),
+      controls.target.z + dist * Math.sin(phi) * Math.cos(theta),
+    );
+    controls.update();
+    controls.enableDamping = damp;
+    camera.updateMatrixWorld();
+    return camera.position.toArray().map((n) => +n.toFixed(2));
+  },
+  state: () => ({
+    frame: frameCount,
+    animals: fauna.animals.map((a) => ({
+      id: a.id, kind: a.kind, reactT: +(a.reactT || 0).toFixed(2), flyT: +(a.flyT || 0).toFixed(2),
+      fleeT: +(a.fleeT || 0).toFixed(2), pairT: +(a.pairT || 0).toFixed(2), pairRole: a.pairRole || null,
+      mode: a.mode || null, target: a.target ? a.target.id : null,
+      x: +a.x.toFixed(2), y: +a.group.position.y.toFixed(2), z: +a.z.toFixed(2),
+      speed: +(a.roamSpeed || 0).toFixed(2), roam: !!a.roamTarget,
+    })),
+  }),
+  interact: (kind) => {
+    const r = triggerFauna(kind);
+    return r ? r.message : null;
+  },
+};
 
 resetView.addEventListener('click', () => {
   userInteracted = false;
@@ -1184,6 +1233,7 @@ window.addEventListener('keydown', (e) => {
   const k = (e.key || '').toLowerCase();
   if (k === 'f' || k === 'ф') { e.preventDefault(); setForest(!forestOn); }
   if (k === 'b' || k === 'и') { e.preventDefault(); setBox(!boxOn); }
+  if (k === 'm' || k === 'ь') { e.preventDefault(); setMusic(!musicOn); }
   if (k === 'r' || k === 'к') { e.preventDefault(); userInteracted = false; setHomeCamera(); }
   if (e.code === 'Space' && tag !== 'BUTTON') { e.preventDefault(); setSpin(!spinOn); }
 });

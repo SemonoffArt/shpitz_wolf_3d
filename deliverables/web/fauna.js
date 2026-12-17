@@ -1,17 +1,21 @@
 /* ==========================================================================
    Shpitz WOLF / PETSUN — лесные обитатели
-   Low-poly interactive fauna for the schematic meadow: 2 deer (hind + fawn),
-   1 fox, 3 hares and a small flock of 3 birds.  Everything is procedural
-   (three.js primitives, flat-shaded like the forest) and reacts to clicks /
-   taps on the animal, or to the "Обитатели леса" chips in the HUD.
+   Low-poly interactive fauna for the schematic meadow: 3 hares, a small
+   flock of 3 birds, a pair of penguins and a white goose that patrols the
+   forest edge and chases the hares / birds it notices (it ignores the
+   penguins).  Everything is procedural (three.js
+   primitives, flat-shaded like the forest) and reacts to direct clicks /
+   taps on the animal in the scene (no HUD strip).  Hares roam the clearing
+   around the camper; when two free hares meet they briefly mate and then
+   keep roaming.
 
-   API: createFauna({ scene, camera, canvas, isActive, onPick, tipEl, tipNameEl })
+   API: createFauna({ scene, camera, canvas, isActive, onPick, onEvent,
+                     obstacles, tipEl, tipNameEl })
         → { group, animals, counts, interact(kind, source), update(t, dt),
-            screenPositions(), clearHover() }
+            screenPositions(), clearHover(), ... }
    ========================================================================== */
 import * as THREE from 'three';
 
-const UP = new THREE.Vector3(0, 1, 0);
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const smooth = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
 const sstep = (x, a, b) => smooth((x - a) / (b - a));
@@ -41,13 +45,6 @@ const std = (color, extra = {}) => new THREE.MeshStandardMaterial({
 const M = {
   eye: std(0x17130f, { roughness: 0.26 }),
   glint: std(0xfff7e4, { roughness: 0.2 }),
-  // deer
-  deerBody: std(0xa96c3f), deerDark: std(0x875632), deerLight: std(0xefdfc4),
-  deerMuzzle: std(0xc9a27a), deerEar: std(0xe9c9a6), antler: std(0xdcc69e), hoof: std(0x2d2520),
-  fawnBody: std(0xc28c5a), fawnDark: std(0xa77345), fawnLight: std(0xf4e8d0),
-  // fox
-  fox: std(0xd16d33), foxDeep: std(0xb85525), foxCream: std(0xf3e7d3), foxDark: std(0x3b2a20),
-  foxNose: std(0x1e1714, { roughness: 0.32 }),
   // hare
   hare: std(0xb6a486), hareDark: std(0x8f7d63), hareCream: std(0xf2e8d2), hareEar: std(0xe4b9a5),
   hareNose: std(0x7a5850),
@@ -58,6 +55,10 @@ const M = {
   // white goose
   gooseWhite: std(0xf6f2e7), gooseCream: std(0xece6d8), gooseWing: std(0xe6e0d2),
   gooseBill: std(0xe58d33), gooseBillDark: std(0xc57322), gooseFoot: std(0xe08a36),
+  // penguins (two birds standing side by side on the meadow)
+  penguinDark: std(0x1c252d), penguinBlue: std(0x2a3742), penguinWhite: std(0xf4eee0),
+  penguinCream: std(0xe6ddc9), penguinGold: std(0xf2c14e), penguinOrange: std(0xf29a34),
+  penguinOrangeDark: std(0xc97824),
 };
 
 const GEO = {
@@ -81,374 +82,6 @@ function part(parent, geo, mat, x, y, z, sx, sy = sx, sz = sx, rx = 0, ry = 0, r
   return m;
 }
 
-function rod(parent, a, b, r0, r1, mat) {
-  const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b);
-  const dir = new THREE.Vector3().subVectors(vb, va);
-  const len = dir.length();
-  const geo = new THREE.CylinderGeometry(r1, r0, len, 5, 1);
-  const m = new THREE.Mesh(geo, mat);
-  m.position.copy(va).addScaledVector(dir, 0.5);
-  m.quaternion.setFromUnitVectors(UP, dir.normalize());
-  m.castShadow = false;
-  m.receiveShadow = false;
-  parent.add(m);
-  return m;
-}
-
-/* ── Deer (hind + fawn) ───────────────────────────────────────────────── */
-function buildDeer(fawn) {
-  const root = new THREE.Group();
-  const bob = new THREE.Group();
-  root.add(bob);
-  const body = fawn ? M.fawnBody : M.deerBody;
-  const dark = fawn ? M.fawnDark : M.deerDark;
-
-  // torso, chest, rump, belly
-  part(bob, GEO.ico1, body, 0, 0.92, 0, 0.58, 0.34, 0.31);
-  part(bob, GEO.ico, body, 0.35, 0.93, 0, 0.35, 0.35, 0.30);
-  part(bob, GEO.ico, body, -0.36, 0.92, 0, 0.35, 0.33, 0.30);
-  part(bob, GEO.ico, dark, 0.03, 1.155, 0, 0.42, 0.075, 0.15, 0, 0, 0, false);
-  part(bob, GEO.ico, M.deerLight, 0.05, 0.735, 0, 0.38, 0.15, 0.24, 0, 0, 0, false);
-  part(bob, GEO.ico, M.deerLight, -0.585, 0.925, 0, 0.14, 0.21, 0.20, 0, 0, 0, false);
-
-  // tail tuft
-  const tail = new THREE.Group();
-  tail.position.set(-0.62, 0.99, 0);
-  bob.add(tail);
-  part(tail, GEO.ico, M.deerLight, -0.055, -0.055, 0, 0.085, 0.15, 0.085, 0, 0, 0.32);
-
-  // neck + head
-  const neck = new THREE.Group();
-  neck.position.set(0.40, 1.00, 0);
-  bob.add(neck);
-  part(neck, GEO.ico1, body, 0.0, 0.25, 0, 0.205, 0.33, 0.19, 0, 0, -0.08);
-  part(neck, GEO.ico, M.deerLight, 0.105, 0.27, 0, 0.10, 0.21, 0.145, 0, 0, 0.08, false);
-
-  const head = new THREE.Group();
-  head.position.set(0, 0.52, 0);
-  neck.add(head);
-  part(head, GEO.ico1, body, 0.04, 0.02, 0, 0.215, 0.185, 0.172);
-  part(head, GEO.ico, dark, -0.015, 0.11, 0, 0.16, 0.095, 0.15, 0, 0, 0.1, false);
-  part(head, GEO.ico, M.deerMuzzle, 0.245, -0.03, 0, 0.175, 0.118, 0.11);
-  part(head, GEO.ico, M.deerLight, 0.235, -0.105, 0, 0.105, 0.05, 0.085, 0, 0, 0, false);
-  part(head, GEO.sph, M.hoof, 0.405, -0.035, 0, 0.058, 0.047, 0.058, 0, 0, 0, false);
-  for (const s of [-1, 1]) {
-    part(head, GEO.sph, M.eye, 0.155, 0.075, s * 0.145, 0.035, 0.041, 0.024, 0, 0, 0, false);
-    part(head, GEO.sph, M.glint, 0.132, 0.088, s * 0.165, 0.010, 0.012, 0.008, 0, 0, 0, false);
-  }
-
-  const ears = [];
-  for (const s of [-1, 1]) {
-    const ear = new THREE.Group();
-    ear.position.set(0.0, 0.15, s * 0.12);
-    head.add(ear);
-    part(ear, GEO.ico, body, -0.01, 0.13, 0, 0.062, 0.18, 0.038, 0, 0, -0.12);
-    part(ear, GEO.ico, M.deerEar, 0.028, 0.125, s * 0.012, 0.038, 0.125, 0.022, 0, 0, -0.12, false);
-    ear.rotation.x = s * 0.5;
-    ear.rotation.z = -0.2;
-    ears.push({ g: ear, s });
-  }
-
-  if (!fawn) {
-    // branching antlers (5-sided rods), mirrored in Z
-    for (const s of [-1, 1]) {
-      rod(head, [-0.015, 0.16, s * 0.075], [-0.035, 0.33, s * 0.155], 0.027, 0.021, M.antler);
-      rod(head, [-0.035, 0.33, s * 0.155], [-0.12, 0.50, s * 0.235], 0.021, 0.012, M.antler);
-      rod(head, [-0.03, 0.275, s * 0.13], [0.085, 0.40, s * 0.215], 0.019, 0.010, M.antler);
-      rod(head, [-0.08, 0.41, s * 0.195], [0.01, 0.535, s * 0.27], 0.016, 0.009, M.antler);
-      rod(head, [-0.105, 0.46, s * 0.22], [-0.19, 0.55, s * 0.285], 0.016, 0.009, M.antler);
-    }
-  } else {
-    // cream dapples on back and flanks
-    const spots = [
-      [-0.30, 1.175, -0.07], [-0.14, 1.225, 0.06], [0.05, 1.215, -0.06], [0.23, 1.16, 0.08],
-      [-0.22, 1.04, 0.275], [0.03, 1.02, 0.295], [0.14, 1.035, 0.285],
-      [-0.22, 1.03, -0.275], [0.04, 1.025, -0.29], [0.18, 1.04, -0.27],
-    ];
-    for (const [x, y, z] of spots) {
-      part(bob, GEO.sph, M.fawnLight, x, y, z, 0.052, 0.026, 0.045, 0, 0, 0, false);
-    }
-  }
-
-  // legs: pivot at y=0.68, hoof bottoms reach the ground
-  const legs = [];
-  for (const front of [true, false]) {
-    for (const s of [-1, 1]) {
-      const leg = new THREE.Group();
-      leg.position.set(front ? 0.36 : -0.40, 0.68, s * (front ? 0.185 : 0.205));
-      bob.add(leg);
-      part(leg, GEO.taper, front ? body : dark, 0, -0.13, 0, 0.075, 0.29, 0.075);
-      part(leg, GEO.taper, M.deerDark, 0, -0.44, 0, 0.05, 0.32, 0.052, 0, 0, 0, true);
-      part(leg, GEO.cyl, M.hoof, 0, -0.628, 0, 0.053, 0.10, 0.061);
-      legs.push({ g: leg, front, s });
-    }
-  }
-  for (const s of [-1, 1]) {
-    part(bob, GEO.ico, body, -0.39, 0.74, s * 0.18, 0.19, 0.25, 0.14);
-    part(bob, GEO.ico, body, 0.34, 0.84, s * 0.17, 0.16, 0.21, 0.13, 0, 0, 0, false);
-  }
-  return { root, bob, neck, head, ears, tail, legs, fawn };
-}
-
-function makeDeer(opts) {
-  const rig = buildDeer(!!opts.fawn);
-  const scale = opts.scale || (opts.fawn ? 0.64 : 1.0);
-  rig.root.scale.setScalar(scale);
-  rig.root.position.set(opts.x, 0, opts.z);
-  rig.root.rotation.y = opts.yaw;
-  const a = {
-    id: opts.id, kind: 'deer', tipName: opts.fawn ? 'Оленёнок' : 'Олень',
-    acc: opts.fawn ? 'оленёнка' : 'оленя', vp: opts.fawn ? 'оленёнком' : 'оленем',
-    group: rig.root, rig, fawn: !!opts.fawn, x: opts.x, z: opts.z,
-    homeX: opts.x, homeZ: opts.z, fleeT: 0, fleeSource: null, fleePhase: opts.seed || 0,
-    fleeSpeed: opts.fawn ? 1.28 : 1.52,
-    yawBase: opts.yaw, yaw: opts.yaw, seed: opts.seed, graze: 0,
-    reactT: 0, reactDur: opts.reactDur || (opts.fawn ? 1.8 : 2.1),
-    hop: opts.hop || (opts.fawn ? 0.42 : 0.34),
-    hitLift: (opts.fawn ? 0.60 : 0.92), hitRadius: (opts.fawn ? 0.56 : 0.76),
-    ringRadius: (opts.fawn ? 0.44 : 0.72),
-  };
-  rig.bob.rotation.z = 0;
-  return a;
-}
-
-function updateDeer(a, t, dt, camera, nav) {
-  const r = a.rig;
-  const fleeing = a.fleeT > 0 && a.fleeSource && a.fleeSource.target === a && a.fleeSource.mode === 'chase';
-  if (fleeing) {
-    if (a.reactT > 0) a.reactT = 0;
-    const step = nav.away(a.x, a.z, a.fleeSource.x, a.fleeSource.z, a.fleeSpeed, dt, a.fawn ? 0.32 : 0.36, a.seed);
-    a.x = step.x; a.z = step.z; a.homeX = a.x; a.homeZ = a.z;
-    a.fleePhase += dt * (a.fawn ? 11.5 : 9.4);
-    const air = Math.abs(Math.sin(a.fleePhase));
-    a.graze += (0 - a.graze) * damp(9, dt);
-    a.group.position.set(a.x, (a.fawn ? 0.11 : 0.15) * air, a.z);
-    const face = step.moved ? Math.atan2(-step.dz, step.dx) : angleTo(a.x, a.z, a.fleeSource.x, a.fleeSource.z);
-    a.yaw = lerpAngle(a.yaw, face, damp(10, dt));
-    a.group.rotation.y = a.yaw;
-    r.neck.rotation.z = -0.20 + Math.sin(t * 5.5 + a.seed) * 0.05;
-    r.head.rotation.z = 0.30;
-    r.head.rotation.y = Math.sin(t * 2.1 + a.seed) * 0.10;
-    r.bob.position.y = 0.02 * air;
-    r.bob.rotation.z = 0.13 * air;
-    for (const leg of r.legs) leg.g.rotation.z = leg.front ? air * 0.55 : -air * 0.50;
-    r.tail.rotation.z = 0.50 + Math.sin(t * 11 + a.seed) * 0.22;
-    r.tail.rotation.y = 0;
-    for (const ear of r.ears) {
-      ear.g.rotation.x = ear.s * 0.30;
-      ear.g.rotation.z = -0.04 + 0.04 * Math.sin(t * 7 + ear.s);
-    }
-    return;
-  }
-  const reacting = a.reactT > 0;
-  const k = reacting ? 1 - a.reactT / a.reactDur : 0;
-  const wave = Math.sin(t * 0.24 + a.seed * 7.3);
-  const gTarget = reacting ? 0 : sstep(wave, 0.02, 0.58) * (a.fawn ? 0.82 : 1);
-  a.graze += (gTarget - a.graze) * damp(2.2, dt);
-  const alert = reacting ? sstep(k, 0, 0.22) * (1 - sstep(k, 0.78, 1)) : 0;
-
-  const neckBase = -0.50 - 1.45 * a.graze;
-  r.neck.rotation.z = neckBase + alert * (-0.15 - neckBase) + Math.sin(t * 0.9 + a.seed) * 0.015;
-  const headBase = 0.48 + 0.48 * a.graze;
-  r.head.rotation.z = headBase + alert * (0.36 - headBase)
-    + Math.sin(t * 1.2 + a.seed) * 0.02 + alert * Math.sin(k * Math.PI * 6) * 0.045;
-  r.head.rotation.y = reacting ? alert * Math.sin(t * 0.9 + a.seed) * 0.10 : Math.sin(t * 0.33 + a.seed * 3) * 0.12;
-
-  r.bob.position.y = -0.04 * a.graze + 0.012 * Math.sin(t * 1.5 + a.seed);
-  const hopPulse = Math.abs(Math.sin(k * Math.PI * (a.fawn ? 2.5 : 2)));
-  const hop = reacting ? a.hop * hopPulse * (1 - sstep(k, 0.9, 1)) : 0;
-  a.group.position.set(a.x, hop, a.z);
-  const air = reacting ? Math.abs(Math.sin(k * Math.PI * 2)) : 0;
-  r.bob.rotation.z = air * 0.10;
-
-  let targetYaw = a.yawBase + Math.sin(t * 0.21 + a.seed * 2) * 0.07;
-  if (reacting) targetYaw = angleTo(a.x, a.z, camera.position.x, camera.position.z) - (a.fawn ? 0.3 : 0.18);
-  a.yaw = lerpAngle(a.yaw, targetYaw, damp(reacting ? 8 : 1.4, dt));
-  a.group.rotation.y = a.yaw;
-
-  for (const leg of r.legs) {
-    if (leg.front) leg.g.rotation.z = air * 0.48 + a.graze * 0.035;
-    else leg.g.rotation.z = -air * 0.42 + (leg.s > 0 ? 0.04 : -0.02) * Math.sin(t * 1.1 + a.seed);
-  }
-  r.tail.rotation.z = 0.35 + Math.sin(t * 2.1 + a.seed) * 0.14 + (reacting ? Math.sin(t * 16) * 0.38 : 0);
-  r.tail.rotation.y = Math.sin(t * 1.7 + a.seed) * 0.25;
-  for (const ear of r.ears) {
-    const s = ear.s;
-    ear.g.rotation.x = s * (0.5 - alert * 0.20 + 0.07 * Math.sin(t * 1.8 + a.seed + s));
-    ear.g.rotation.z = -0.2 + alert * 0.16 + 0.06 * Math.max(0, Math.sin(t * 0.8 + a.seed * 3)) * Math.sin(t * 5 + s);
-  }
-}
-
-/* ── Fox ──────────────────────────────────────────────────────────────── */
-function buildFox() {
-  const root = new THREE.Group();
-  const bob = new THREE.Group();
-  root.add(bob);
-
-  part(bob, GEO.ico1, M.fox, 0, 0.36, 0, 0.41, 0.23, 0.21);
-  part(bob, GEO.ico, M.fox, 0.25, 0.37, 0, 0.20, 0.21, 0.19);
-  part(bob, GEO.ico, M.foxDeep, -0.03, 0.525, -0.03, 0.30, 0.06, 0.14, 0, 0, 0, false);
-  part(bob, GEO.ico, M.foxCream, 0.03, 0.265, 0, 0.28, 0.12, 0.17, 0, 0, 0, false);
-  part(bob, GEO.ico, M.foxCream, 0.255, 0.33, 0, 0.16, 0.175, 0.17, 0, 0, 0, false);
-  for (const s of [-1, 1]) part(bob, GEO.ico, M.fox, -0.25, 0.34, s * 0.13, 0.16, 0.17, 0.12);
-
-  const head = new THREE.Group();
-  head.position.set(0.39, 0.44, 0);
-  bob.add(head);
-  part(head, GEO.ico1, M.fox, 0, 0.03, 0, 0.17, 0.15, 0.145);
-  for (const s of [-1, 1]) part(head, GEO.ico, M.foxCream, 0.045, -0.045, s * 0.10, 0.09, 0.085, 0.072, 0, 0, 0, false);
-  part(head, GEO.ico, M.foxCream, 0.205, -0.015, 0, 0.145, 0.085, 0.085);
-  part(head, GEO.sph, M.foxNose, 0.34, 0.005, 0, 0.040, 0.032, 0.038, 0, 0, 0, false);
-  for (const s of [-1, 1]) {
-    part(head, GEO.sph, M.eye, 0.10, 0.065, s * 0.112, 0.028, 0.034, 0.022, 0, 0, 0, false);
-    part(head, GEO.sph, M.glint, 0.086, 0.078, s * 0.128, 0.008, 0.010, 0.007, 0, 0, 0, false);
-  }
-  const ears = [];
-  for (const s of [-1, 1]) {
-    const ear = new THREE.Group();
-    ear.position.set(-0.01, 0.14, s * 0.085);
-    head.add(ear);
-    part(ear, GEO.cone4, M.foxDeep, 0, 0.07, 0, 0.075, 0.17, 0.055);
-    part(ear, GEO.cone4, M.foxDark, 0.012, 0.05, s * 0.012, 0.043, 0.105, 0.030, 0, 0, 0, false);
-    ear.rotation.x = s * 0.28;
-    ear.rotation.z = -0.08;
-    ears.push({ g: ear, s });
-  }
-
-  const legs = [];
-  for (const front of [true, false]) {
-    for (const s of [-1, 1]) {
-      const leg = new THREE.Group();
-      leg.position.set(front ? 0.25 : -0.27, 0.27, s * (front ? 0.10 : 0.115));
-      bob.add(leg);
-      part(leg, GEO.taper, M.fox, 0, -0.06, 0, 0.05, 0.14, 0.05);
-      part(leg, GEO.taper, M.foxDark, 0, -0.185, 0, 0.032, 0.13, 0.032);
-      part(leg, GEO.ico, M.foxDark, 0, -0.242, 0, 0.042, 0.03, 0.048);
-      legs.push({ g: leg, front, s });
-    }
-  }
-
-  const tail = new THREE.Group();
-  tail.position.set(-0.36, 0.40, 0);
-  bob.add(tail);
-  part(tail, GEO.ico, M.fox, -0.09, 0.04, 0, 0.20, 0.11, 0.11, 0, 0, 0.10);
-  part(tail, GEO.ico, M.fox, -0.25, 0.11, 0, 0.19, 0.125, 0.115, 0, 0, 0.28);
-  part(tail, GEO.ico, M.fox, -0.38, 0.20, 0, 0.145, 0.12, 0.105, 0, 0, 0.60);
-  part(tail, GEO.ico, M.foxCream, -0.46, 0.275, 0, 0.095, 0.085, 0.085, 0, 0, 0.70, false);
-  return { root, bob, head, ears, tail, legs };
-}
-
-function makeFox(opts) {
-  const rig = buildFox();
-  rig.root.scale.setScalar(opts.scale || 1.05);
-  const a = {
-    id: 'fox-1', kind: 'fox', tipName: 'Лиса', group: rig.root, rig,
-    acc: 'лису', vp: 'лисой',
-    path: { cx: opts.cx, cz: opts.cz, rx: opts.rx, rz: opts.rz, w: opts.w, phase: opts.phase },
-    ang: opts.phase, x: 0, z: 0, yaw: 0, seed: opts.seed,
-    homeX: 0, homeZ: 0, fleeT: 0, fleeSource: null, fleePhase: 0.4, wasFleeing: false,
-    reactT: 0, reactDur: 1.9, hop: 0.17,
-    hitLift: 0.42, hitRadius: 0.56, ringRadius: 0.58,
-  };
-  a.x = opts.cx + opts.rx * Math.cos(a.ang);
-  a.z = opts.cz + opts.rz * Math.sin(a.ang);
-  a.yaw = Math.atan2(-opts.rz * Math.cos(a.ang), -opts.rx * Math.sin(a.ang));
-  rig.root.position.set(a.x, 0, a.z);
-  rig.root.rotation.y = a.yaw;
-  return a;
-}
-
-function updateFox(a, t, dt, camera, nav) {
-  const r = a.rig, p = a.path;
-  const fleeing = a.fleeT > 0 && a.fleeSource && a.fleeSource.target === a && a.fleeSource.mode === 'chase';
-  if (fleeing) {
-    if (a.reactT > 0) a.reactT = 0;
-    a.wasFleeing = true;
-    const step = nav.away(a.x, a.z, a.fleeSource.x, a.fleeSource.z, 1.86, dt, 0.26, a.seed);
-    a.x = step.x; a.z = step.z;
-    a.homeX = a.x; a.homeZ = a.z;
-    a.fleePhase += dt * 15;
-    const bound = Math.abs(Math.sin(a.fleePhase));
-    a.group.position.set(a.x, 0.06 * bound, a.z);
-    const face = step.moved ? Math.atan2(-step.dz, step.dx) : angleTo(a.x, a.z, a.fleeSource.x, a.fleeSource.z);
-    a.yaw = lerpAngle(a.yaw, face, damp(11, dt));
-    a.group.rotation.y = a.yaw;
-    r.bob.position.y = 0.02 * bound;
-    r.bob.rotation.z = 0.055 * Math.sin(a.fleePhase * 2);
-    r.bob.rotation.x = 0.03 * Math.sin(a.fleePhase);
-    r.tail.rotation.y = Math.sin(t * 13 + a.seed) * 0.25;
-    r.tail.rotation.z = 0.03;
-    r.head.rotation.z = -0.10;
-    r.head.rotation.y = Math.sin(t * 2.5 + a.seed) * 0.06;
-    for (const leg of r.legs) {
-      const phase = (leg.s > 0 ? 0 : Math.PI) + (leg.front ? 0 : Math.PI);
-      leg.g.rotation.z = Math.sin(a.fleePhase + phase) * 0.62;
-    }
-    for (const ear of r.ears) {
-      ear.g.rotation.x = ear.s * 0.10;
-      ear.g.rotation.z = -0.32;
-    }
-    return;
-  }
-  if (a.wasFleeing) {
-    a.wasFleeing = false;
-    p.cx = a.x; p.cz = a.z; a.ang = 0;
-  }
-  const reacting = a.reactT > 0;
-  const k = reacting ? 1 - a.reactT / a.reactDur : 0;
-  let trot = 0;
-  if (!reacting) {
-    a.ang += p.w * dt;
-    const tx = p.cx + p.rx * Math.cos(a.ang);
-    const tz = p.cz + p.rz * Math.sin(a.ang);
-    const step = nav.toward(a.x, a.z, tx, tz, 0.95, dt, 0.24);
-    a.x = step.x; a.z = step.z;
-    a.homeX = a.x; a.homeZ = a.z;
-    trot = step.moved ? 1 : 0.25;
-  }
-  const vx = -p.rx * Math.sin(a.ang), vz = p.rz * Math.cos(a.ang);
-  let targetYaw = Math.atan2(-vz, vx);
-  if (!reacting && trot === 1) {
-    const tx = p.cx + p.rx * Math.cos(a.ang), tz = p.cz + p.rz * Math.sin(a.ang);
-    targetYaw = angleTo(a.x, a.z, tx, tz);
-  }
-  if (reacting) targetYaw = angleTo(a.x, a.z, camera.position.x, camera.position.z) + 0.16;
-  a.yaw = lerpAngle(a.yaw, targetYaw, damp(reacting ? 8 : 6, dt));
-  a.group.rotation.y = a.yaw;
-  a.group.position.x = a.x;
-  a.group.position.z = a.z;
-
-  const alert = reacting ? sstep(k, 0, 0.2) * (1 - sstep(k, 0.8, 1)) : 0;
-  const air = reacting ? Math.abs(Math.sin(k * Math.PI * 2)) : 0;
-  a.group.position.y = reacting ? a.hop * air * (1 - sstep(k, 0.9, 1)) : 0;
-
-  r.bob.position.y = reacting
-    ? 0.015 * Math.sin(t * 2.2 + a.seed)
-    : 0.035 * Math.abs(Math.sin(a.ang * 4 + a.seed)) * trot + 0.012 * Math.sin(t * 1.7 + a.seed);
-  r.bob.rotation.z = reacting ? 0.06 * Math.sin(k * Math.PI * 4) : 0.025 * Math.sin(a.ang * 8 + a.seed) * trot;
-  r.bob.rotation.x = reacting ? 0 : 0.045 * Math.sin(a.ang * 4 + a.seed) * trot;
-
-  r.tail.rotation.y = reacting
-    ? Math.sin(t * 15) * 0.62 * alert + Math.sin(t * 3.2 + a.seed) * 0.2
-    : Math.sin(t * 3.4 + a.seed * 2) * 0.28 + Math.sin(a.ang * 4 + a.seed) * 0.16;
-  r.tail.rotation.z = reacting ? 0.14 + alert * 0.26 : 0.10 + 0.07 * Math.sin(t * 2.1 + a.seed);
-  r.head.rotation.z = reacting ? -0.16 * alert + 0.05 * Math.sin(t * 9) * alert
-    : -0.03 + 0.06 * Math.sin(t * 2.3 + a.seed) + 0.03 * Math.sin(a.ang * 8);
-  r.head.rotation.y = reacting ? Math.sin(t * 0.8 + a.seed) * 0.10 * alert : Math.sin(t * 0.9 + a.seed) * 0.08;
-
-  for (const leg of r.legs) {
-    if (reacting) {
-      leg.g.rotation.z = leg.front ? air * 0.42 : -air * 0.36;
-    } else {
-      const phase = (leg.s > 0 ? 0 : Math.PI) + (leg.front ? 0 : Math.PI);
-      leg.g.rotation.z = Math.sin(a.ang * 4 + phase) * 0.42 * trot;
-    }
-  }
-  for (const ear of r.ears) {
-    ear.g.rotation.x = ear.s * (0.28 + 0.05 * Math.sin(t * 2.1 + a.seed + ear.s) + alert * 0.05);
-    ear.g.rotation.z = -0.08 + 0.05 * Math.sin(t * 1.3 + a.seed);
-  }
-}
 
 /* ── Hares ────────────────────────────────────────────────────────────── */
 function buildHare() {
@@ -511,31 +144,65 @@ function makeHare(opts) {
     jumpFrom: { x: opts.x, z: opts.z }, jumpTo: { x: opts.x, z: opts.z },
     fleeT: 0, fleeSource: null, fleePhase: 0, fleeSpeed: 1.28, wasFleeing: false,
     reactT: 0, reactDur: 1.5, hop: 0.56,
+    // roaming around the clearing + pair-mating state
+    roamTarget: null, roamPause: 0.35 + rng() * 0.7, roamSpeed: 0.64 + rng() * 0.24,
+    roamStuck: 0, hopPhase: rng() * Math.PI * 2,
+    route: null, routeGoal: null, routeIdx: 1, replanT: 0,
+    pairT: 0, pairDur: 1.9, pairWith: null, pairRole: null, pairCool: 2.2 + rng() * 3.0,
+    pairStartX: opts.x, pairStartZ: opts.z, pairStartYaw: 0,
+    pairMountX: opts.x, pairMountZ: opts.z, pairExitX: opts.x, pairExitZ: opts.z,
+    pairYaw: 0, pairFaceYaw: 0, pairExitYaw: 0,
     hitLift: 0.30, hitRadius: 0.38, ringRadius: 0.40,
   };
-  a.yaw = angleTo(a.x, a.z, 6, 6) + 0.2;
+  a.yaw = angleTo(a.x, a.z, 0, 0) + (rng() - 0.5) * 0.5;
   rig.root.position.set(a.x, 0, a.z);
   rig.root.rotation.y = a.yaw;
   return a;
 }
 
+// A short quick hop after a click: a safe point 0.8..1.6 m from the hare.
 function pickHareTarget(a, nav) {
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 24; i++) {
     const ang = a.rng() * Math.PI * 2;
-    const rad = 0.68 + a.rng() * 0.66;
-    const x = a.homeX + Math.cos(ang) * rad;
-    const z = a.homeZ + Math.sin(ang) * rad;
-    if (!nav || nav.safe(x, z, 0.26)) return { x, z };
+    const rad = 0.85 + a.rng() * 0.75;
+    const x = a.x + Math.cos(ang) * rad;
+    const z = a.z + Math.sin(ang) * rad;
+    if (nav && nav.safe(x, z, 0.28) && nav.lineClear(a.x, a.z, x, z, 0.26)) return { x, z };
   }
-  return { x: a.homeX, z: a.homeZ };
+  return { x: a.x, z: a.z };
 }
 
-function updateHare(a, t, dt, camera, nav) {
+// Next roaming goal: mostly on the meadow ring around the camper (r≈3.2..8.1),
+// with a social bias toward another roaming hare so pairs actually meet.
+function pickRoamTarget(a, nav, hares) {
+  const others = (hares || []).filter((b) => b !== a && b.kind === 'hare' && b.fleeT <= 0 && b.pairT <= 0);
+  if (others.length && a.rng() < 0.6) {
+    const o = others[Math.floor(a.rng() * others.length)];
+    for (let i = 0; i < 20; i++) {
+      const ang = a.rng() * Math.PI * 2;
+      const rad = 0.62 + a.rng() * 0.78;
+      const x = o.x + Math.cos(ang) * rad, z = o.z + Math.sin(ang) * rad;
+      if (nav.safe(x, z, 0.32) && Math.hypot(x - a.x, z - a.z) > 0.9) return { x, z };
+    }
+  }
+  for (let i = 0; i < 40; i++) {
+    const ang = a.rng() * Math.PI * 2;
+    const rad = 3.2 + a.rng() * 4.95;
+    const x = Math.cos(ang) * rad, z = Math.sin(ang) * rad;
+    if (nav.safe(x, z, 0.32) && Math.hypot(x - a.x, z - a.z) > 1.2) return { x, z };
+  }
+  return pickHareTarget(a, nav);
+}
+
+function updateHare(a, t, dt, camera, nav, hares) {
   const r = a.rig;
+  if (a.pairCool > 0) a.pairCool = Math.max(0, a.pairCool - dt);
+  if (a.pairT > 0) a.pairT = Math.max(0, a.pairT - dt);
   const fleeing = a.fleeT > 0 && a.fleeSource && a.fleeSource.target === a && a.fleeSource.mode === 'chase';
   if (fleeing) {
     if (a.reactT > 0) a.reactT = 0;
     a.wasFleeing = true;
+    a.roamTarget = null; a.route = null; a.routeGoal = null;
     const step = nav.away(a.x, a.z, a.fleeSource.x, a.fleeSource.z, a.fleeSpeed, dt, 0.24, a.seed);
     a.x = step.x; a.z = step.z;
     a.homeX = a.x; a.homeZ = a.z;
@@ -557,10 +224,63 @@ function updateHare(a, t, dt, camera, nav) {
   if (a.wasFleeing) {
     a.wasFleeing = false;
     a.homeX = a.x; a.homeZ = a.z;
+    a.roamTarget = null; a.roamPause = 0.15; a.route = null; a.routeGoal = null;
+  }
+  // ── Brief mating: one hare mounts the other from behind, quick bucking,
+  //    little hearts above the pair; both are stationary for ~1.9 s. ──────
+  if (a.pairT > 0 && a.pairWith) {
+    const pd = a.pairDur || 1.9;
+    const k = clamp01(1 - a.pairT / pd);
+    const buck = Math.abs(Math.sin((k - 0.18) * Math.PI * 2 * 4.5));
+    if (a.pairRole === 'mountee') {
+      a.group.position.set(a.x, 0.008 * Math.sin(t * 14 + a.seed), a.z);
+      a.yaw = lerpAngle(a.yaw, a.pairFaceYaw, damp(6, dt));
+      a.group.rotation.y = a.yaw;
+      r.bob.position.y = -0.028 + 0.014 * Math.sin(t * 17 + a.seed);
+      r.bob.rotation.z = -0.05 + 0.03 * Math.sin(t * 15);
+      r.bob.rotation.x = 0.03 * Math.sin(t * 12);
+      r.head.rotation.z = -0.12 + 0.05 * Math.sin(t * 13);
+      for (const ear of r.ears) {
+        ear.g.rotation.x = ear.s * 0.10;
+        ear.g.rotation.z = -0.45 + 0.04 * Math.sin(t * 11 + ear.s);
+      }
+    } else {
+      let x, y, z, yaw;
+      if (k < 0.18) {
+        const u = sstep(k, 0, 0.18);
+        x = lerp(a.pairStartX, a.pairMountX, u);
+        z = lerp(a.pairStartZ, a.pairMountZ, u);
+        y = 0.14 * Math.sin(u * Math.PI);
+        yaw = lerpAngle(a.pairStartYaw, a.pairYaw, u);
+      } else if (k < 0.86) {
+        x = a.pairMountX; z = a.pairMountZ;
+        y = 0.205 + 0.028 * buck;
+        yaw = a.pairYaw;
+      } else {
+        const u = sstep(k, 0.86, 1);
+        x = lerp(a.pairMountX, a.pairExitX, u);
+        z = lerp(a.pairMountZ, a.pairExitZ, u);
+        y = 0.205 * (1 - u) + 0.11 * Math.sin(u * Math.PI);
+        yaw = lerpAngle(a.pairYaw, a.pairExitYaw, u);
+      }
+      a.x = x; a.z = z; a.yaw = yaw;
+      a.group.position.set(x, y, z);
+      a.group.rotation.y = yaw;
+      const onTop = k >= 0.18 && k < 0.86;
+      r.bob.position.y = 0.012 * buck;
+      r.bob.rotation.z = onTop ? -0.26 + 0.10 * Math.sin((k - 0.18) * Math.PI * 2 * 4.5) : (k < 0.18 ? -0.05 : 0.06);
+      r.bob.rotation.x = onTop ? 0.03 * Math.sin(t * 22) : 0;
+      r.head.rotation.z = onTop ? 0.24 + 0.05 * Math.sin(t * 20) : 0.05;
+      for (const ear of r.ears) {
+        ear.g.rotation.x = ear.s * (onTop ? 0.06 : 0.15);
+        ear.g.rotation.z = onTop ? -0.50 : -0.30;
+      }
+    }
+    return;
   }
   const reacting = a.reactT > 0;
   const k = reacting ? 1 - a.reactT / a.reactDur : 0;
-  let targetYaw;
+  let targetYaw = a.yaw;
   if (reacting) {
     const mv = sstep(k, 0.0, 0.86);
     a.x = lerp(a.jumpFrom.x, a.jumpTo.x, mv);
@@ -575,26 +295,172 @@ function updateHare(a, t, dt, camera, nav) {
       ear.g.rotation.x = ear.s * 0.10;
       ear.g.rotation.z = -0.50 + 0.12 * air;
     }
+  } else if (a.roamTarget) {
+    // hopping walk to the next roaming point (route avoids camper, rocks, bushes)
+    const step = nav.follow(a, a.roamTarget.x, a.roamTarget.z, a.roamSpeed, dt, 0.12, 0.28, 0.05, 999);
+    if (step.moved) {
+      a.roamStuck = 0;
+      a.hopPhase += dt * (7.0 + a.roamSpeed * 4.2);
+      const air = Math.abs(Math.sin(a.hopPhase));
+      a.group.position.set(a.x, 0.185 * air + 0.01, a.z);
+      targetYaw = Math.atan2(-step.dz, step.dx);
+      r.bob.position.y = 0.016 * air + 0.008 * Math.sin(t * 2.0 + a.seed);
+      r.bob.rotation.z = -0.12 * air;
+      r.bob.rotation.x = 0.025 * Math.sin(a.hopPhase);
+      r.head.rotation.z = 0.10 * air;
+      for (const ear of r.ears) {
+        ear.g.rotation.x = ear.s * (0.12 + 0.05 * air);
+        ear.g.rotation.z = -0.28 + 0.10 * air + 0.05 * Math.sin(a.hopPhase + a.seed);
+      }
+    } else {
+      a.roamStuck = (a.roamStuck || 0) + dt;
+      const arrived = step.arrived || Math.hypot(a.roamTarget.x - a.x, a.roamTarget.z - a.z) < 0.22;
+      a.group.position.set(a.x, 0, a.z);
+      if (arrived || a.roamStuck > 1.1) {
+        a.roamTarget = null; a.route = null; a.routeGoal = null; a.roamStuck = 0;
+        a.roamPause = 0.35 + a.rng() * 0.85;
+      }
+    }
   } else {
-    const idx = a.homeX + Math.cos(t * 0.32 + a.seed * 2.1) * 0.24;
-    const idz = a.homeZ + Math.sin(t * 0.32 + a.seed * 2.1) * 0.20;
-    a.x += (idx - a.x) * damp(3.2, dt);
-    a.z += (idz - a.z) * damp(3.2, dt);
-    const littleHop = 0.055 * Math.pow(Math.abs(Math.sin(t * 2.0 + a.seed * 1.7)), 8);
-    a.group.position.set(a.x, littleHop, a.z);
-    targetYaw = angleTo(a.x, a.z, camera.position.x, camera.position.z) + Math.sin(t * 0.6 + a.seed) * 0.38;
-    const peck = Math.pow(Math.max(0, Math.sin(t * 1.6 + a.seed * 2.6)), 4);
-    r.bob.position.y = -0.022 * peck + 0.012 * Math.sin(t * 1.9 + a.seed);
-    r.bob.rotation.z = 0.05 * Math.sin(t * 1.1 + a.seed) - 0.09 * peck;
-    r.head.rotation.z = -0.14 * peck + 0.08 * Math.sin(t * 0.9 + a.seed);
-    for (const ear of r.ears) {
-      const twitch = Math.pow(Math.max(0, Math.sin(t * 2.3 + a.seed * 4 + ear.s)), 5);
-      ear.g.rotation.x = ear.s * (0.16 + 0.04 * Math.sin(t * 1.4 + a.seed + ear.s));
-      ear.g.rotation.z = -0.20 + 0.05 * twitch + 0.03 * Math.sin(t * 0.8 + a.seed);
+    // pause between trips: nibble, look around, tiny idle hop
+    if (a.roamPause > 0) a.roamPause -= dt;
+    if (a.roamPause > 0) {
+      const littleHop = 0.055 * Math.pow(Math.abs(Math.sin(t * 2.0 + a.seed * 1.7)), 8);
+      a.group.position.set(a.x, littleHop, a.z);
+      targetYaw = angleTo(a.x, a.z, camera.position.x, camera.position.z) + Math.sin(t * 0.6 + a.seed) * 0.38;
+      const peck = Math.pow(Math.max(0, Math.sin(t * 1.6 + a.seed * 2.6)), 4);
+      r.bob.position.y = -0.022 * peck + 0.012 * Math.sin(t * 1.9 + a.seed);
+      r.bob.rotation.z = 0.05 * Math.sin(t * 1.1 + a.seed) - 0.09 * peck;
+      r.bob.rotation.x = 0;
+      r.head.rotation.z = -0.14 * peck + 0.08 * Math.sin(t * 0.9 + a.seed);
+      for (const ear of r.ears) {
+        const twitch = Math.pow(Math.max(0, Math.sin(t * 2.3 + a.seed * 4 + ear.s)), 5);
+        ear.g.rotation.x = ear.s * (0.16 + 0.04 * Math.sin(t * 1.4 + a.seed + ear.s));
+        ear.g.rotation.z = -0.20 + 0.05 * twitch + 0.03 * Math.sin(t * 0.8 + a.seed);
+      }
+    } else {
+      a.roamTarget = pickRoamTarget(a, nav, hares);
+      a.route = null; a.routeGoal = null; a.roamStuck = 0;
     }
   }
-  a.yaw = lerpAngle(a.yaw, targetYaw, damp(reacting ? 8 : 2.8, dt));
+  a.yaw = lerpAngle(a.yaw, targetYaw, damp(reacting ? 8 : (a.roamTarget ? 7.5 : 2.8), dt));
   a.group.rotation.y = a.yaw;
+  a.group.position.x = a.x;
+  a.group.position.z = a.z;
+}
+
+/* ── Penguins: a pair standing side by side on the rear-right meadow ───── */
+// Stylised low-poly penguins (dark back, cream belly, golden neck patches,
+// orange bill and webbed feet).  They stay planted next to each other, sway
+// and look around; a click makes the greeted one bow and clap its flippers.
+// The goose deliberately ignores them (they are not its prey).
+function buildPenguin() {
+  const root = new THREE.Group();
+  const bob = new THREE.Group();
+  root.add(bob);
+
+  // webbed feet + short legs
+  for (const s of [-1, 1]) {
+    part(bob, GEO.ico, M.penguinOrange, 0.09, 0.034, s * 0.115, 0.12, 0.032, 0.077);
+    part(bob, GEO.ico, M.penguinOrangeDark, -0.02, 0.11, s * 0.105, 0.048, 0.09, 0.052, 0, 0, s * 0.1, false);
+  }
+
+  // upright body: dark back / sides, white belly and breast
+  part(bob, GEO.ico1, M.penguinDark, -0.04, 0.66, 0, 0.285, 0.43, 0.235);
+  part(bob, GEO.ico, M.penguinBlue, -0.12, 0.70, 0, 0.245, 0.36, 0.20, 0, 0, 0, false);
+  part(bob, GEO.ico1, M.penguinWhite, 0.125, 0.58, 0, 0.205, 0.345, 0.185);
+  part(bob, GEO.ico, M.penguinWhite, 0.10, 0.88, 0, 0.155, 0.17, 0.16, 0, 0, 0, false);
+  // golden shoulder patches (emperor-like)
+  for (const s of [-1, 1]) {
+    part(bob, GEO.ico, M.penguinGold, 0.05, 0.86, s * 0.176, 0.075, 0.145, 0.05, 0, 0, s * 0.30, false);
+  }
+  // short wedge tail pointing back
+  part(bob, GEO.cone4, M.penguinDark, -0.31, 0.28, 0, 0.075, 0.22, 0.055, 0, 0, Math.PI / 2 + 0.25);
+
+  // head with white cheeks, golden neck, eyes and a two-part orange bill
+  const head = new THREE.Group();
+  head.position.set(0.055, 1.055, 0);
+  bob.add(head);
+  part(head, GEO.ico1, M.penguinDark, 0, 0, 0, 0.19, 0.175, 0.18);
+  part(head, GEO.ico, M.penguinBlue, 0.02, 0.06, 0, 0.17, 0.11, 0.155, 0, 0, 0, false);
+  for (const s of [-1, 1]) {
+    part(head, GEO.ico, M.penguinGold, 0.025, -0.075, s * 0.135, 0.085, 0.075, 0.042, 0, 0, s * 0.25, false);
+    part(head, GEO.ico, M.penguinWhite, 0.105, -0.015, s * 0.078, 0.08, 0.086, 0.058);
+    part(head, GEO.ico, M.penguinDark, 0.156, 0.025, s * 0.097, 0.03, 0.034, 0.033, 0, 0, 0, false);
+    part(head, GEO.ico, M.penguinWhite, 0.168, 0.036, s * 0.105, 0.009, 0.010, 0.010, 0, 0, 0, false);
+  }
+  part(head, GEO.cone4, M.penguinOrange, 0.225, 0.012, 0, 0.046, 0.15, 0.052, 0, 0, -Math.PI / 2);
+  part(head, GEO.cone4, M.penguinOrangeDark, 0.208, -0.036, 0, 0.036, 0.115, 0.038, 0, 0, -Math.PI / 2 - 0.10, false);
+
+  // flippers hang along the flanks; on greeting they swing outward and clap
+  const flippers = [];
+  for (const s of [-1, 1]) {
+    const g = new THREE.Group();
+    g.position.set(-0.01, 0.79, s * 0.225);
+    bob.add(g);
+    part(g, GEO.ico, M.penguinDark, -0.02, -0.22, s * 0.045, 0.075, 0.29, 0.045, 0, 0, -s * 0.15);
+    part(g, GEO.ico, M.penguinBlue, -0.03, -0.27, s * 0.055, 0.045, 0.21, 0.03, 0, 0, -s * 0.15, false);
+    flippers.push({ g, s });
+  }
+  return { root, bob, head, flippers };
+}
+
+function makePenguin(o) {
+  const rig = buildPenguin();
+  rig.root.scale.setScalar(o.scale || 0.86);
+  const a = {
+    id: o.id, kind: 'penguin', tipName: 'Пингвин', group: rig.root, rig,
+    seed: o.seed || 0, x: o.x, z: o.z, baseYaw: o.yaw, yaw: o.yaw, lookBias: o.lookBias || 0,
+    homeX: o.x, homeZ: o.z, reactT: 0, reactDur: 1.75, reactCount: 0,
+    hitLift: 0.52, hitRadius: 0.52, ringRadius: 0.56, partner: null,
+  };
+  rig.root.position.set(a.x, 0, a.z);
+  rig.root.rotation.y = a.yaw;
+  return a;
+}
+
+function updatePenguin(a, t, dt, camera) {
+  const r = a.rig;
+  const reacting = a.reactT > 0;
+  const k = reacting ? 1 - a.reactT / a.reactDur : 0;
+  const env = reacting ? sstep(k, 0, 0.15) * (1 - sstep(k, 0.80, 1)) : 0;
+  // the partner gives a tiny approving nod while the other is bowing
+  const palT = a.partner && a.partner.reactT > 0 ? a.partner.reactT / a.partner.reactDur : 0;
+  const pal = palT > 0 ? Math.sin(Math.min(1, palT) * Math.PI) : 0;
+  // Kept planted side by side; only a small shy sway, a happy bow and a hop.
+  const yaw = a.baseYaw + (reacting ? 0.10 * Math.sin(k * Math.PI * 2) * env : 0.035 * Math.sin(t * 0.5 + a.seed * 2.1));
+  a.yaw = lerpAngle(a.yaw, yaw, damp(reacting ? 8 : 2.4, dt));
+  a.group.rotation.y = a.yaw;
+  const hop = reacting ? 0.09 * Math.pow(Math.abs(Math.sin(k * Math.PI * 3)), 1.4) * env : 0;
+  a.group.position.set(a.x, hop, a.z);
+  r.bob.position.y = 0.010 * Math.sin(t * 1.8 + a.seed * 2.4);
+  r.bob.rotation.z = reacting
+    ? -0.17 * env + 0.055 * Math.sin(k * Math.PI * 8) * env
+    : 0.024 * Math.sin(t * 0.9 + a.seed * 2.2);
+  r.bob.rotation.x = reacting ? 0.045 * Math.sin(k * Math.PI * 8) * env : 0.014 * Math.sin(t * 0.7 + a.seed);
+  r.bob.rotation.y = reacting ? 0.06 * Math.sin(k * Math.PI * 4) * env : 0.022 * Math.sin(t * 0.6 + a.seed * 1.6);
+  // Idle: look around a little, with a bias toward the neighbour/camera.
+  r.head.rotation.y = reacting
+    ? Math.sin(k * Math.PI * 4) * 0.16 * env
+    : Math.sin(t * 0.42 + a.seed * 2.3) * 0.19 + a.lookBias * 0.55;
+  r.head.rotation.z = reacting
+    ? -0.21 * env - 0.15 * Math.abs(Math.sin(k * Math.PI * 6)) * env
+    : 0.032 * Math.sin(t * 0.6 + a.seed * 1.2);
+  r.head.rotation.x = reacting
+    ? 0.12 * Math.sin(k * Math.PI * 8) * env
+    : 0.05 * Math.sin(t * 0.5 + a.seed * 1.7);
+  r.head.position.y = 1.055 + (reacting ? 0.012 * Math.abs(Math.sin(k * Math.PI * 3)) * env : 0.006 * Math.sin(t * 1.3 + a.seed));
+  if (pal > 0 && !reacting) {
+    r.head.rotation.z += -0.09 * pal * Math.abs(Math.sin(t * 7.5));
+    r.head.position.y += 0.014 * pal * Math.max(0, Math.sin(t * 7.5));
+  }
+  for (const w of r.flippers) {
+    const idle = 0.10 + 0.035 * Math.sin(t * 1.3 + a.seed * 2.8 + w.s);
+    // happy applause: quick outward flaps, plus a small happy flutter at idle
+    const flap = reacting ? env * (0.88 * Math.pow(Math.abs(Math.sin(k * Math.PI * 10)), 0.7) + 0.22) : 0;
+    w.g.rotation.x = w.s * (idle + flap);
+    w.g.rotation.z = w.s * (-0.06 + (reacting ? 0.10 * Math.sin(k * Math.PI * 10) * env : 0));
+  }
 }
 
 /* ── Birds ────────────────────────────────────────────────────────────── */
@@ -709,8 +575,6 @@ const GOOSE_LOOP = [
   [5.70, 5.20], [7.40, 2.40], [7.90, -0.80], [6.90, -3.90], [4.80, -5.70],
 ];
 const GOOSE_NAMES = {
-  deer: (a) => (a.fawn ? ['оленёнка', 'ним'] : ['оленя', 'ним']),
-  fox: () => ['лису', 'ней'],
   hare: () => ['зайца', 'ним'],
   birds: () => ['птиц', 'ними'],
 };
@@ -791,6 +655,7 @@ function makeGoose(opts) {
     mode: 'patrol', target: null, chasePoint: null,
     alertT: 0, chaseT: 0, honkT: 0, cooldown: 0, senseTimer: 0.95,
     wpIdx: opts.wpIdx == null ? 1 : opts.wpIdx, stuck: 0, walkPhase: 0,
+    route: null, routeGoal: null, routeIdx: 1, replanT: 0,
     speed: 0.92, runSpeed: 1.92, chaseDur: 5.2, reactT: 0,
     hitLift: 0.50, hitRadius: 0.50, ringRadius: 0.50,
   };
@@ -867,7 +732,186 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       }
       return false;
     },
+    // ── Obstacle-aware routing (A* on a small grid) ─────────────────────
+    // The goose and the roaming hares follow these routes, so a rock, bush,
+    // tree trunk or the camper never becomes a dead end they keep bumping into.
+    _buildPathGrid() {
+      if (this._grid) return this._grid;
+      const R = 8.65, step = 0.25, n = Math.ceil((R * 2) / step) + 1;
+      const free = new Uint8Array(n * n);
+      for (let j = 0; j < n; j++) {
+        for (let i = 0; i < n; i++) {
+          if (this.safe(-R + i * step, -R + j * step, 0.28)) free[j * n + i] = 1;
+        }
+      }
+      this._grid = { R, step, n, free };
+      return this._grid;
+    },
+    lineClear(ax, az, bx, bz, pad = 0.28) {
+      const d = Math.hypot(bx - ax, bz - az);
+      const steps = Math.max(1, Math.ceil(d / 0.11));
+      for (let i = 1; i < steps; i++) {
+        const k = i / steps;
+        if (!this.safe(ax + (bx - ax) * k, az + (bz - az) * k, pad)) return false;
+      }
+      return true;
+    },
+    nearestCell(x, z) {
+      const g = this._buildPathGrid();
+      const { n, R, step, free } = g;
+      const ci = Math.min(n - 1, Math.max(0, Math.round((x + R) / step)));
+      const cj = Math.min(n - 1, Math.max(0, Math.round((z + R) / step)));
+      if (free[cj * n + ci]) return [ci, cj];
+      let best = null, bd = Infinity;
+      for (let rad = 1; rad <= 9; rad++) {
+        for (let dj = -rad; dj <= rad; dj++) {
+          for (let di = -rad; di <= rad; di++) {
+            if (Math.max(Math.abs(di), Math.abs(dj)) !== rad) continue;
+            const i = ci + di, j = cj + dj;
+            if (i < 0 || j < 0 || i >= n || j >= n || !free[j * n + i]) continue;
+            const dd = di * di + dj * dj;
+            if (dd < bd) { bd = dd; best = [i, j]; }
+          }
+        }
+        if (best) return best;
+      }
+      return null;
+    },
+    simplifyPath(pts, pad) {
+      if (pts.length <= 2) return pts;
+      const out = [pts[0]];
+      let i = 0;
+      while (i < pts.length - 1) {
+        let j = pts.length - 1;
+        while (j > i + 1 && !this.lineClear(pts[i].x, pts[i].z, pts[j].x, pts[j].z, pad)) j--;
+        out.push(pts[j]);
+        i = j;
+      }
+      return out;
+    },
+    planRoute(sx, sz, tx, tz, pad = 0.28) {
+      const directGoal = this.safe(tx, tz, pad - 0.02);
+      if (this.lineClear(sx, sz, tx, tz, pad)) return [{ x: sx, z: sz }, { x: tx, z: tz }];
+      const g = this._buildPathGrid();
+      const { n, R, step, free } = g;
+      const sc = this.nearestCell(sx, sz), gc = this.nearestCell(tx, tz);
+      if (!sc || !gc) return null;
+      const si = sc[0] + sc[1] * n, gi = gc[0] + gc[1] * n;
+      const N = n * n;
+      const gScore = new Float32Array(N).fill(Infinity);
+      const fScore = new Float32Array(N).fill(Infinity);
+      const came = new Int32Array(N).fill(-1);
+      const closed = new Uint8Array(N);
+      const heap = [];
+      const push = (idx) => {
+        heap.push(idx);
+        let k = heap.length - 1;
+        while (k > 0) {
+          const p = (k - 1) >> 1;
+          if (fScore[heap[p]] <= fScore[heap[k]]) break;
+          [heap[p], heap[k]] = [heap[k], heap[p]];
+          k = p;
+        }
+      };
+      const pop = () => {
+        const top = heap[0], last = heap.pop();
+        if (heap.length) {
+          heap[0] = last;
+          let k = 0;
+          for (;;) {
+            let l = k * 2 + 1, r = l + 1, m = k;
+            if (l < heap.length && fScore[heap[l]] < fScore[heap[m]]) m = l;
+            if (r < heap.length && fScore[heap[r]] < fScore[heap[m]]) m = r;
+            if (m === k) break;
+            [heap[k], heap[m]] = [heap[m], heap[k]];
+            k = m;
+          }
+        }
+        return top;
+      };
+      const heur = (i) => {
+        const dx = Math.abs((i % n) - gc[0]), dz = Math.abs(((i / n) | 0) - gc[1]);
+        return (dx + dz) + (Math.SQRT2 - 2) * Math.min(dx, dz);
+      };
+      gScore[si] = 0; fScore[si] = heur(si); push(si);
+      const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
+      let found = si === gi;
+      while (heap.length) {
+        const cur = pop();
+        if (closed[cur]) continue;
+        closed[cur] = 1;
+        if (cur === gi) { found = true; break; }
+        const ci = cur % n, cj = (cur / n) | 0;
+        for (const [dx, dz, cost] of DIRS) {
+          const ni = ci + dx, nj = cj + dz;
+          if (ni < 0 || nj < 0 || ni >= n || nj >= n) continue;
+          const nIdx = nj * n + ni;
+          if (!free[nIdx] || closed[nIdx]) continue;
+          if (dx && dz && (!free[cj * n + ni] || !free[nj * n + ci])) continue;
+          const tent = gScore[cur] + cost;
+          if (tent < gScore[nIdx] - 1e-6) {
+            came[nIdx] = cur; gScore[nIdx] = tent; fScore[nIdx] = tent + heur(nIdx); push(nIdx);
+          }
+        }
+      }
+      if (!found) return null;
+      const cells = [];
+      for (let cur = gi; cur !== -1; cur = came[cur]) {
+        cells.push(cur);
+        if (cur === si) break;
+      }
+      cells.reverse();
+      const pts = [{ x: sx, z: sz }];
+      let lastX = sx, lastZ = sz;
+      for (const idx of cells) {
+        const p = { x: -R + (idx % n) * step, z: -R + ((idx / n) | 0) * step };
+        if (Math.hypot(p.x - lastX, p.z - lastZ) > 0.06) { pts.push(p); lastX = p.x; lastZ = p.z; }
+      }
+      if (directGoal && this.lineClear(lastX, lastZ, tx, tz, pad - 0.02)) {
+        if (Math.hypot(tx - lastX, tz - lastZ) > 0.06) pts.push({ x: tx, z: tz });
+      }
+      return this.simplifyPath(pts, pad);
+    },
   };
+
+  // Follow a planned route at `speed` toward (goalX, goalZ); returns the actual
+  // step direction.  Replans when the goal moves, the route ends or fails.
+  function followRoute(ent, goalX, goalZ, speed, dt, stopDist, pad, replanDist, replanEvery) {
+    const dGoal = Math.hypot(goalX - ent.x, goalZ - ent.z);
+    if (dGoal <= stopDist + 1e-4) return { moved: false, dx: 0, dz: 0, arrived: true };
+    ent.replanT = (ent.replanT == null ? 0 : ent.replanT) - dt;
+    const goalMoved = !ent.routeGoal || Math.hypot(goalX - ent.routeGoal.x, goalZ - ent.routeGoal.z) > replanDist;
+    if (!ent.route || !ent.route.length || goalMoved || ent.replanT <= 0) {
+      let r = nav.planRoute(ent.x, ent.z, goalX, goalZ, pad);
+      if (!r || r.length < 2) r = [{ x: ent.x, z: ent.z }, { x: goalX, z: goalZ }];
+      ent.route = r; ent.routeIdx = 1;
+      ent.routeGoal = { x: goalX, z: goalZ };
+      ent.replanT = replanEvery;
+    }
+    let target = ent.route[ent.routeIdx] || ent.route[ent.route.length - 1];
+    let guard = 0;
+    while (ent.routeIdx < ent.route.length - 1 && Math.hypot(target.x - ent.x, target.z - ent.z) < 0.14 && guard++ < 24) {
+      ent.routeIdx += 1;
+      target = ent.route[ent.routeIdx];
+    }
+    let dx = target.x - ent.x, dz = target.z - ent.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 1e-4) return { moved: false, dx: 0, dz: 0 };
+    dx /= d; dz /= d;
+    let stepLen = Math.min(speed * dt, d);
+    if (stopDist > 0 && dGoal < 1.25) stepLen = Math.min(stepLen, Math.max(0, dGoal - stopDist));
+    if (stepLen <= 1e-4) return { moved: false, dx: 0, dz: 0, arrived: dGoal <= stopDist + 0.02 };
+    const nx = ent.x + dx * stepLen, nz = ent.z + dz * stepLen;
+    if (!nav.safe(nx, nz, pad)) {
+      ent.route = null; ent.replanT = 0;
+      const st = nav.toward(ent.x, ent.z, goalX, goalZ, Math.min(speed, 0.7), Math.min(dt, 0.12), pad, stopDist);
+      if (st.moved) { ent.x = st.x; ent.z = st.z; return { moved: true, dx: st.dx, dz: st.dz }; }
+      return { moved: false, dx: 0, dz: 0 };
+    }
+    ent.x = nx; ent.z = nz;
+    return { moved: true, dx, dz };
+  }
+  nav.follow = followRoute;
 
   function settle(x, z, pad = 0.3) {
     if (nav.safe(x, z, pad)) return { x, z };
@@ -881,32 +925,43 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     return { x, z };
   }
 
-  // Distributed around the clearing / forest edge: deer pair + hare on the
-  // left forest edge, fox on the right, another hare at the right-front;
-  // hares / bird flock / goose start at the rear-right clearing edge.
-  const d1 = settle(-6.25, 2.65, 0.45);
-  const d2 = settle(-4.6, 3.4, 0.40);
-  const f0 = settle(5.8, -3.4, 0.72);
+  // Hares start on different sides of the clearing (rear-right, right-front
+  // and the left forest edge) and roam all around the camper; the bird flock
+  // and the white goose start at the rear-right clearing edge.
   const h1 = settle(1.15, -6.0, 0.26);
   const h2 = settle(6.2, 2.9, 0.26);
   const h3 = settle(-7.4, 4.2, 0.26);
-  animals.push(makeDeer({ id: 'deer-1', x: d1.x, z: d1.z, yaw: 0.32, seed: 0.37 }));
-  animals.push(makeDeer({ id: 'deer-2', fawn: true, x: d2.x, z: d2.z, yaw: -0.25, seed: 1.74 }));
-  animals.push(makeFox({ cx: f0.x, cz: f0.z, rx: 0.85, rz: 0.72, w: 0.46, phase: 2.4, seed: 0.58 }));
   animals.push(makeHare({ id: 'hare-1', x: h1.x, z: h1.z, seed: 0.31 }));
   animals.push(makeHare({ id: 'hare-2', x: h2.x, z: h2.z, seed: 1.42 }));
   animals.push(makeHare({ id: 'hare-3', x: h3.x, z: h3.z, seed: 2.63 }));
+  // Two penguins standing close together on the rear-right meadow, facing
+  // the visitor and angled a little toward each other.  The goose ignores them.
+  const p1 = settle(1.55, -4.55, 0.34);
+  const p2 = settle(2.25, -4.30, 0.34);
+  const penguin1 = makePenguin({ id: 'penguin-1', x: p1.x, z: p1.z, yaw: -0.98, scale: 0.88, seed: 0.71, lookBias: 0.16 });
+  const penguin2 = makePenguin({ id: 'penguin-2', x: p1.x + 0.72, z: p1.z + 0.26, yaw: -1.48, scale: 0.79, seed: 1.93, lookBias: -0.14 });
+  penguin1.partner = penguin2; penguin2.partner = penguin1;
+  animals.push(penguin1, penguin2);
   const birdSpots = [[1.15, -6.35], [1.55, -6.55], [0.9, -6.65]];
   for (let i = 0; i < 3; i++) {
     const b = settle(birdSpots[i][0], birdSpots[i][1], 0.2);
     animals.push(makeBird(i, [b.x, b.z]));
   }
   const g0 = settle(1.55, -5.45, 0.3);
+  // Keep every patrol waypoint clear of rocks / bushes / the camper; the
+  // route planner then goes around whatever lies between two waypoints.
+  for (let i = 0; i < GOOSE_LOOP.length; i++) {
+    const [lx, lz] = GOOSE_LOOP[i];
+    if (!nav.safe(lx, lz, 0.34)) {
+      const s = settle(lx, lz, 0.34);
+      GOOSE_LOOP[i] = [s.x, s.z];
+    }
+  }
   const goose = makeGoose({ x: g0.x, z: g0.z, wpIdx: 1, seed: 0.42 });
   animals.push(goose);
   for (const a of animals) { group.add(a.group); a.reactCount = 0; }
 
-  const counts = { deer: 0, fox: 0, hare: 0, birds: 0, goose: 0 };
+  const counts = { hare: 0, penguin: 0, birds: 0, goose: 0 };
   for (const a of animals) counts[a.kind] += 1;
 
   // hover marker: warm ring on the grass beneath the greeted / hovered animal
@@ -922,6 +977,172 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
   ring.renderOrder = 4;
   ring.visible = false;
   group.add(ring);
+
+  // ── Hare roaming & brief mating (mount + little hearts), then roam on ──
+  const hares = animals.filter((a) => a.kind === 'hare');
+  const PAIR_DUR = 1.9;
+  let pairCount = 0;
+  const heartFx = [];
+  const heartShape = new THREE.Shape();
+  heartShape.moveTo(0, 0.28);
+  heartShape.bezierCurveTo(-0.02, 0.45, -0.22, 0.56, -0.36, 0.36);
+  heartShape.bezierCurveTo(-0.54, 0.12, -0.22, -0.12, 0, -0.34);
+  heartShape.bezierCurveTo(0.22, -0.12, 0.54, 0.12, 0.36, 0.36);
+  heartShape.bezierCurveTo(0.22, 0.56, 0.02, 0.45, 0, 0.28);
+  const heartGeo = new THREE.ExtrudeGeometry(heartShape, { depth: 0.09, bevelEnabled: false, curveSegments: 5 });
+  heartGeo.center();
+  const heartMat = new THREE.MeshStandardMaterial({
+    color: 0xe86d82, roughness: 0.52, metalness: 0, flatShading: true,
+    emissive: 0x5a1420, emissiveIntensity: 0.38,
+  });
+
+  function spawnHeart(x, z, scale = 1) {
+    const m = new THREE.Mesh(heartGeo, heartMat);
+    const y = 0.74 + Math.random() * 0.13;
+    m.position.set(x + (Math.random() - 0.5) * 0.24, y, z + (Math.random() - 0.5) * 0.24);
+    m.quaternion.copy(camera.quaternion);
+    const s = (0.145 + Math.random() * 0.06) * scale;
+    m.scale.setScalar(s);
+    m.userData = { base: s, life: 1.25, max: 1.25, vy: 0.50 + Math.random() * 0.22, phase: Math.random() * 6.28 };
+    group.add(m);
+    heartFx.push(m);
+  }
+  function spawnHearts(a, b, n = 1) {
+    const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+    for (let i = 0; i < n; i++) spawnHeart(mx, mz);
+  }
+  function updateHearts(dt, t) {
+    for (let i = heartFx.length - 1; i >= 0; i--) {
+      const h = heartFx[i], u = h.userData;
+      u.life -= dt;
+      if (u.life <= 0) { group.remove(h); heartFx.splice(i, 1); continue; }
+      const k = 1 - u.life / u.max;
+      h.position.y += u.vy * dt;
+      h.position.x += Math.sin(t * 2.4 + u.phase) * 0.10 * dt;
+      h.quaternion.copy(camera.quaternion);
+      h.scale.setScalar(u.base * (0.55 + 0.65 * Math.min(1, k * 4)) * (0.75 + 0.25 * Math.min(1, (1 - k) * 3)));
+    }
+  }
+  function clearHearts() {
+    for (const h of heartFx) group.remove(h);
+    heartFx.length = 0;
+  }
+
+  function mountSetup(mountee) {
+    const fwX = Math.cos(mountee.yaw), fwZ = -Math.sin(mountee.yaw);
+    const sx = -fwZ, sz = fwX;
+    for (const back of [0.34, 0.42, 0.28]) {
+      for (const side of [0, 0.20, -0.20, 0.36, -0.36]) {
+        const mx = mountee.x - fwX * back + sx * side, mz = mountee.z - fwZ * back + sz * side;
+        if (!nav.safe(mx, mz, 0.24)) continue;
+        for (const ex of [0.48, 0.36, 0.24]) {
+          for (const es of [0, 0.30, -0.30]) {
+            const exX = mx - fwX * ex + sx * es, exZ = mz - fwZ * ex + sz * es;
+            if (nav.safe(exX, exZ, 0.26)) return { mx, mz, exX, exZ };
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  function startHarePair(a, b) {
+    if (a.pairT > 0 || b.pairT > 0) return false;
+    let mount = a, mountee = b;
+    let setup = mountSetup(mountee);
+    if (!setup) { mount = b; mountee = a; setup = mountSetup(mountee); }
+    if (!setup) {
+      a.pairCool = Math.max(a.pairCool, 1.6); b.pairCool = Math.max(b.pairCool, 1.6);
+      return false;
+    }
+    pairCount += 1;
+    mount.pairT = mountee.pairT = PAIR_DUR;
+    mount.pairDur = mountee.pairDur = PAIR_DUR;
+    mount.pairWith = mountee; mountee.pairWith = mount;
+    mount.pairRole = 'mount'; mountee.pairRole = 'mountee';
+    mount.pairStartX = mount.x; mount.pairStartZ = mount.z; mount.pairStartYaw = mount.yaw;
+    mount.pairMountX = setup.mx; mount.pairMountZ = setup.mz;
+    mount.pairExitX = setup.exX; mount.pairExitZ = setup.exZ;
+    mount.pairYaw = mountee.yaw;
+    mount.pairExitYaw = mountee.yaw;
+    mountee.pairFaceYaw = mountee.yaw;
+    mount.pairHeartT = 0.22;
+    for (const h of [mount, mountee]) {
+      h.route = null; h.routeGoal = null; h.roamTarget = null; h.roamStuck = 0;
+      h.reactT = 0; h.fleeT = 0;
+    }
+    mount.pairCool = 10 + mount.rng() * 4;
+    mountee.pairCool = 10 + mountee.rng() * 4;
+    spawnHearts(mount, mountee, 2);
+    return true;
+  }
+
+  function endHarePair(h) {
+    const other = h.pairWith;
+    if (!other) { h.pairT = 0; h.pairRole = null; return; }
+    const mount = h.pairRole === 'mount' ? h : other;
+    for (const x of [h, other]) {
+      x.pairT = 0; x.pairWith = null; x.pairRole = null;
+      x.route = null; x.routeGoal = null; x.roamTarget = null; x.roamStuck = 0;
+      x.roamPause = 0.30 + x.rng() * 0.55;
+    }
+    if (mount && nav.safe(mount.pairExitX, mount.pairExitZ, 0.26)) {
+      mount.x = mount.pairExitX; mount.z = mount.pairExitZ;
+    }
+    if (mount) mount.group.position.y = 0;
+  }
+
+  function updateHarePairs(dt) {
+    // A goose chase interrupts a mating pair: both just stop pairing and run.
+    for (const h of hares) {
+      if (h.pairWith && h.fleeT > 0) {
+        const other = h.pairWith;
+        for (const x of [h, other]) {
+          if (!x) continue;
+          x.pairT = 0; x.pairWith = null; x.pairRole = null;
+          x.route = null; x.routeGoal = null; x.roamTarget = null;
+        }
+        h.pairCool = Math.max(h.pairCool, 3.0);
+        if (other) other.pairCool = Math.max(other.pairCool, 3.0);
+      }
+    }
+    for (const h of hares) {
+      if (h.pairWith && h.pairT <= 0) endHarePair(h);
+    }
+    for (const h of hares) {
+      if (h.pairT > 0 && h.pairRole === 'mount' && h.pairWith) {
+        h.pairHeartT -= dt;
+        if (h.pairHeartT <= 0) {
+          h.pairHeartT = 0.25;
+          const k = 1 - h.pairT / h.pairDur;
+          if (k > 0.20 && k < 0.86) spawnHearts(h, h.pairWith, 1);
+        }
+      }
+    }
+    // New encounters: swept relative motion, so a fast frame step can't skip
+    // two hares meeting head-on.  Only free, cooled-down hares pair up.
+    if (goose.mode === 'patrol') {
+      outer: for (let i = 0; i < hares.length; i++) {
+        const a = hares[i];
+        if (a.pairT > 0 || a.reactT > 0 || a.fleeT > 0 || a.pairCool > 0) continue;
+        for (let j = i + 1; j < hares.length; j++) {
+          const b = hares[j];
+          if (b.pairT > 0 || b.reactT > 0 || b.fleeT > 0 || b.pairCool > 0) continue;
+          const ax0 = a.prevX == null ? a.x : a.prevX, az0 = a.prevZ == null ? a.z : a.prevZ;
+          const bx0 = b.prevX == null ? b.x : b.prevX, bz0 = b.prevZ == null ? b.z : b.prevZ;
+          const rx0 = ax0 - bx0, rz0 = az0 - bz0;
+          const rdx = (a.x - b.x) - rx0, rdz = (a.z - b.z) - rz0;
+          const dd = rdx * rdx + rdz * rdz;
+          const u = dd > 1e-9 ? Math.max(0, Math.min(1, -(rx0 * rdx + rz0 * rdz) / dd)) : 0;
+          const close = Math.hypot(rx0 + rdx * u, rz0 + rdz * u);
+          if (close < 0.72 && Math.hypot(a.x - b.x, a.z - b.z) < 1.25) {
+            if (startHarePair(a, b)) break outer;
+          }
+        }
+      }
+    }
+    for (const h of hares) { h.prevX = h.x; h.prevZ = h.z; }
+  }
 
   let hoverAnimal = null;
   let focusAnimal = null;
@@ -1077,6 +1298,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     if (a.kind === 'birds' || a.kind === 'goose') return;
     if (a.fleeT > 0) return;
     if (a.reactT > 0) return;
+    if (a.pairT > 0) return;
     a.reactT = a.reactDur;
     a.reactCount += 1;
     if (a.kind === 'hare') {
@@ -1085,6 +1307,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       a.jumpTo = target;
       a.homeX = target.x;
       a.homeZ = target.z;
+      a.roamTarget = null; a.route = null; a.routeGoal = null; a.roamPause = 0.1;
     }
   }
 
@@ -1117,6 +1340,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     let best = null, bestScore = Infinity;
     for (const a of animals) {
       if (a === g) continue;
+      if (a.kind !== 'hare' && a.kind !== 'birds') continue; // the goose ignores the penguins
       if (a.kind === 'birds' && a.flyT > 0) continue;
       if (a.fleeT > 0) continue;
       const dx = a.x - g.x, dz = a.z - g.z;
@@ -1128,7 +1352,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
         if (dot < Math.cos(1.12)) continue; // ~±64° field of view
       }
       if (nav.visionBlocked(g.x, g.z, a.x, a.z)) continue;
-      let score = d + (a.kind === 'birds' ? 3.0 : 0) + (a.fawn ? 0.25 : 0) + (a.kind === 'fox' ? 0.2 : 0);
+      let score = d + (a.kind === 'birds' ? 3.0 : 0) + (a.pairT > 0 ? 0.4 : 0);
       if (score < bestScore) { bestScore = score; best = a; }
     }
     return best;
@@ -1142,6 +1366,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     g.honkT = Math.max(g.honkT, manual ? 0.8 : 0.32);
     g.senseTimer = 0.2;
     g.stuck = 0;
+    g.route = null; g.routeGoal = null;
     g.reactT = g.alertT + g.honkT;
     const evMsg = manual ? null : gooseMessage(target).chase;
     logGooseEvent('alert', target, g, { manual: !!manual, message: evMsg });
@@ -1184,6 +1409,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     g.reactT = 0;
     g.cooldown = 5.8;
     g.stuck = 0;
+    g.route = null; g.routeGoal = null;
     let best = 0, bd = 1e9;
     GOOSE_LOOP.forEach((p, i) => {
       const d = (p[0] - g.x) ** 2 + (p[1] - g.z) ** 2;
@@ -1201,6 +1427,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     }
     g.target = null; g.chasePoint = null; g.mode = 'patrol';
     g.alertT = 0; g.chaseT = 0; g.honkT = 0; g.cooldown = 1.2; g.stuck = 0; g.reactT = 0;
+    g.route = null; g.routeGoal = null;
   }
 
   function updateGoose(g, t, dt) {
@@ -1224,12 +1451,15 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
         const d = Math.hypot(wp[0] - g.x, wp[1] - g.z);
         if (d < 0.6) {
           g.wpIdx = (g.wpIdx + 1) % GOOSE_LOOP.length;
+          g.route = null; g.routeGoal = null;
           g.stuck = 0;
         } else {
-          const step = nav.toward(g.x, g.z, wp[0], wp[1], g.speed, dt, 0.26);
-          g.x = step.x; g.z = step.z;
+          const step = followRoute(g, wp[0], wp[1], g.speed, dt, 0.12, 0.28, 0.01, 99);
           g.stuck = step.moved ? 0 : g.stuck + dt;
-          if (g.stuck > 1.3) { g.wpIdx = (g.wpIdx + 1) % GOOSE_LOOP.length; g.stuck = 0; }
+          if (g.stuck > 1.2) {
+            g.wpIdx = (g.wpIdx + 1) % GOOSE_LOOP.length;
+            g.route = null; g.routeGoal = null; g.stuck = 0;
+          }
           if (step.moved) {
             g.yaw = lerpAngle(g.yaw, Math.atan2(-step.dz, step.dx), damp(5, dt));
             speed = g.speed;
@@ -1249,7 +1479,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       let tx, tz, minD;
       if (g.target) {
         tx = g.target.x; tz = g.target.z;
-        minD = g.target.kind === 'fox' ? 0.74 : (g.target.fawn ? 0.58 : 0.62);
+        minD = 0.62;
       } else {
         tx = g.chasePoint.x; tz = g.chasePoint.z;
         minD = 0.72;
@@ -1257,12 +1487,17 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       const d = Math.hypot(tx - g.x, tz - g.z);
       const face = angleTo(g.x, g.z, tx, tz);
       if (d > minD) {
-        const step = nav.toward(g.x, g.z, tx, tz, g.runSpeed, dt, 0.28, minD);
-        g.x = step.x; g.z = step.z;
-        g.stuck = step.moved ? 0 : g.stuck + dt;
-        g.yaw = lerpAngle(g.yaw, face, damp(step.moved ? 10 : 6, dt));
+        const step = followRoute(g, tx, tz, g.runSpeed, dt, minD, 0.28, 0.55, 0.4);
+        if (!step.moved && !step.arrived) {
+          g.stuck += dt;
+          if (g.stuck > 1.0) { g.route = null; g.routeGoal = null; g.replanT = 0; g.stuck = 0; }
+        } else {
+          g.stuck = 0;
+        }
+        g.yaw = lerpAngle(g.yaw, step.moved ? Math.atan2(-step.dz, step.dx) : face, damp(step.moved ? 10 : 6, dt));
         speed = step.moved ? g.runSpeed : 0;
       } else {
+        g.route = null; g.routeGoal = null;
         g.yaw = lerpAngle(g.yaw, face, damp(8, dt));
       }
       if (g.chaseT <= 0) finishGooseChase(g);
@@ -1337,33 +1572,62 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       const started = startBirdFlight();
       return { message: started ? 'Птицы вспорхнули и закружили над поляной' : 'Птицы уже кружат над поляной', started };
     }
+    if (kind === 'hare') {
+      if (source && source.pairT > 0) return { message: 'Зайцы заняты друг другом — не мешайте!' };
+      // A direct click greets exactly that hare; the debug `interact('hare')`
+      // (no source) greets the whole trio.
+      for (const a of (source ? [source] : list)) reactAnimal(a);
+      focusAnimal = source || list[0];
+      const name = source ? source.tipName : null;
+      return { message: name ? 'Зайчонок подпрыгнул и стрельнул в сторону — только уши мелькнули' : 'Зайцы подпрыгнули и стрельнули в стороны — только уши мелькнули' };
+    }
+    if (kind === 'penguin') {
+      // The pair stays side by side: only the clicked penguin bows and claps,
+      // while its partner gives a small approving nod.
+      for (const a of (source ? [source] : list)) reactAnimal(a);
+      focusAnimal = source || list[0];
+      return { message: source
+        ? 'Пингвин поклонился и захлопал ластами — второй одобрительно кивнул'
+        : 'Пингвины раскланялись и захлопали ластами' };
+    }
     for (const a of list) reactAnimal(a);
     focusAnimal = source || list[0];
-    const name = source ? source.tipName : null;
-    if (kind === 'deer') {
-      return { message: name === 'Оленёнок'
-        ? 'Оленёнок подпрыгнул и смотрит на вас — олень рядом тоже насторожился'
-        : 'Олени встрепенулись: подняли головы и смотрят на вас' };
-    }
-    if (kind === 'fox') return { message: 'Лиса навострила уши, подпрыгнула и вильнула хвостом' };
-    if (kind === 'hare') return { message: name ? 'Зайчонок подпрыгнул и стрельнул в сторону — только уши мелькнули' : 'Зайцы подпрыгнули и стрельнули в стороны — только уши мелькнули' };
     return null;
   }
 
   function update(t, dt) {
     if (!isActive()) {
       abortGoose(goose);
+      clearHearts();
+      for (const h of hares) {
+        if (h.pairT > 0 || h.pairWith) endHarePair(h);
+        h.reactT = 0; h.fleeT = 0; h.fleeSource = null;
+        h.route = null; h.routeGoal = null; h.roamTarget = null; h.roamStuck = 0; h.roamPause = 0;
+      }
+      for (const a of animals) {
+        if (a.kind === 'penguin') a.reactT = 0;
+        if (a.kind === 'birds') {
+          if (a.flyT > 0) {
+            // finish an interrupted flight on the planned landing spot
+            a.x = a.landX; a.z = a.landZ; a.homeX = a.landX; a.homeZ = a.landZ; a.yaw = a.landYaw;
+            a.group.position.set(a.x, 0, a.z); a.group.rotation.y = a.yaw;
+          }
+          a.flyT = 0; a.reactT = 0;
+        }
+      }
+      hoverAnimal = null; focusAnimal = null;
       return;
     }
     for (const a of animals) {
       if (a.kind === 'goose') continue;
       if (a.reactT > 0) a.reactT = Math.max(0, a.reactT - dt);
       if (a.fleeT > 0) a.fleeT = Math.max(0, a.fleeT - dt);
-      if (a.kind === 'deer') updateDeer(a, t, dt, camera, nav);
-      else if (a.kind === 'fox') updateFox(a, t, dt, camera, nav);
-      else if (a.kind === 'hare') updateHare(a, t, dt, camera, nav);
+      if (a.kind === 'hare') updateHare(a, t, dt, camera, nav, hares);
+      else if (a.kind === 'penguin') updatePenguin(a, t, dt, camera);
       else updateBird(a, t, dt, camera);
     }
+    updateHarePairs(dt);
+    updateHearts(dt, t);
     updateGoose(goose, t, dt);
     let focus = null;
     if (hoverAnimal) focus = hoverAnimal;
@@ -1391,7 +1655,8 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       return {
         id: a.id, kind: a.kind, name: a.tipName, x, y,
         onScreen: _v.z < 1 && Math.abs(_v.x) < 0.96 && Math.abs(_v.y) < 0.92,
-        reacting: a.reactT > 0 || a.flyT > 0 || a.fleeT > 0,
+        reacting: a.reactT > 0 || a.flyT > 0 || a.fleeT > 0 || a.pairT > 0,
+        pairing: a.pairT > 0,
       };
     });
   }
@@ -1403,10 +1668,23 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       mode: goose.mode, x: +goose.x.toFixed(2), z: +goose.z.toFixed(2),
       target: goose.target ? goose.target.id : null, alertT: +goose.alertT.toFixed(2),
       chaseT: +goose.chaseT.toFixed(2), honkT: +goose.honkT.toFixed(2), cooldown: +goose.cooldown.toFixed(2),
+      wp: goose.wpIdx, stuck: +goose.stuck.toFixed(2), routeLen: goose.route ? goose.route.length : 0,
     }),
     navSafe: (x, z) => nav.safe(x, z, 0.2),
+    routeTo: (sx, sz, tx, tz, pad = 0.28) => nav.planRoute(sx, sz, tx, tz, pad),
+    gooseLoop: () => GOOSE_LOOP.map((p) => [+p[0].toFixed(2), +p[1].toFixed(2)]),
     pickAt: (x, y) => { const a = pick(x, y); return a ? a.id : null; },
     events: () => gooseEvents.slice(),
+    pairs: () => ({
+      count: pairCount,
+      hearts: heartFx.length,
+      active: hares.filter((a) => a.pairT > 0).map((a) => ({
+        id: a.id, role: a.pairRole, with: a.pairWith ? a.pairWith.id : null,
+        t: +a.pairT.toFixed(2), cool: +a.pairCool.toFixed(1),
+      })),
+      cooldowns: hares.map((a) => +a.pairCool.toFixed(1)),
+      positions: hares.map((a) => ({ id: a.id, x: +a.x.toFixed(2), z: +a.z.toFixed(2), roam: !!a.roamTarget })),
+    }),
     get flying() { return animals.some((a) => a.kind === 'birds' && a.flyT > 0); },
     get focusId() { return focusAnimal ? focusAnimal.id : null; },
     get hoverId() { return hoverAnimal ? hoverAnimal.id : null; },
