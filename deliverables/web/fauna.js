@@ -349,7 +349,7 @@ function updateHare(a, t, dt, camera, nav, hares) {
   a.group.position.z = a.z;
 }
 
-/* ── Penguins: a pair standing side by side on the rear-right meadow ───── */
+/* ── Penguins: a pair by the campfire on the camper side, facing the flames ─ */
 // Stylised low-poly penguins (dark back, cream belly, golden neck patches,
 // orange bill and webbed feet).  They stay planted next to each other, sway
 // and look around; a click makes the greeted one bow and clap its flippers.
@@ -934,12 +934,16 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
   animals.push(makeHare({ id: 'hare-1', x: h1.x, z: h1.z, seed: 0.31 }));
   animals.push(makeHare({ id: 'hare-2', x: h2.x, z: h2.z, seed: 1.42 }));
   animals.push(makeHare({ id: 'hare-3', x: h3.x, z: h3.z, seed: 2.63 }));
-  // Two penguins standing close together on the rear-right meadow, facing
-  // the visitor and angled a little toward each other.  The goose ignores them.
-  const p1 = settle(1.55, -4.55, 0.34);
-  const p2 = settle(2.25, -4.30, 0.34);
-  const penguin1 = makePenguin({ id: 'penguin-1', x: p1.x, z: p1.z, yaw: -0.98, scale: 0.88, seed: 0.71, lookBias: 0.16 });
-  const penguin2 = makePenguin({ id: 'penguin-2', x: p1.x + 0.72, z: p1.z + 0.26, yaw: -1.48, scale: 0.79, seed: 1.93, lookBias: -0.14 });
+  // Two penguins standing close together beside the campfire on the camper
+  // side of the fire, a little closer to the camper than the fire centre
+  // (fire at 3.15,2.60), both facing the flames.  They are static props for
+  // the flock, so they stand just outside the camper shell / fire ring rather
+  // than on the walkable nav grid (which keeps a wider clearance).  The goose
+  // ignores them.
+  const p1 = { x: 1.40, z: 1.92 }; // ground yaw -0.371: looks at the fire
+  const p2 = { x: 2.10, z: 1.94 }; // ground yaw -0.561: looks at the fire
+  const penguin1 = makePenguin({ id: 'penguin-1', x: p1.x, z: p1.z, yaw: -0.371, scale: 0.88, seed: 0.71, lookBias: 0.06 });
+  const penguin2 = makePenguin({ id: 'penguin-2', x: p2.x, z: p2.z, yaw: -0.561, scale: 0.79, seed: 1.93, lookBias: -0.06 });
   penguin1.partner = penguin2; penguin2.partner = penguin1;
   animals.push(penguin1, penguin2);
   const birdSpots = [[1.15, -6.35], [1.55, -6.55], [0.9, -6.65]];

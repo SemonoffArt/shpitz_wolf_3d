@@ -461,24 +461,7 @@ button:focus-visible { outline: 2px solid var(--ochre-deep); outline-offset: 3px
   background: rgba(26, 36, 27, 0.32);
 }
 
-/* ── Forest fauna notifications (no HUD strip: animals are clicked directly) ── */
-.fauna-toast {
-  position: absolute;
-  top: 26px;
-  left: 50%;
-  z-index: 7;
-  max-width: min(430px, calc(100vw - 32px));
-  padding: 9px 15px;
-  border-radius: 15px;
-  font: 600 12px/1.35 var(--text);
-  color: var(--ink);
-  text-align: center;
-  pointer-events: none;
-  opacity: 0;
-  transform: translate(-50%, -8px);
-  transition: opacity 0.24s ease, transform 0.24s ease;
-}
-.fauna-toast.show { opacity: 1; transform: translate(-50%, 0); }
+/* ── Forest fauna: hover hint only (no animal action notifications) ────── */
 .fauna-tip {
   position: fixed;
   z-index: 30;
@@ -708,16 +691,6 @@ button:focus-visible { outline: 2px solid var(--ochre-deep); outline-offset: 3px
   .info-note { display: none; }
   .dock { bottom: 16px; }
   .scene-caption { bottom: 146px; }
-}
-@media (max-width: 1180px) and (min-width: 981px) {
-  .fauna-toast { top: 190px; }
-}
-@media (max-width: 980px) {
-  .fauna-toast { left: 16px; top: 128px; transform: translateY(-8px); text-align: left; }
-  .fauna-toast.show { transform: none; }
-}
-@media (max-width: 700px) {
-  .fauna-toast { left: 12px; right: 12px; top: 144px; max-width: none; padding: 8px 12px; font-size: 11.5px; text-align: center; }
 }
 @media (prefers-reduced-motion: reduce) {
   .loader-sun { animation: none; }

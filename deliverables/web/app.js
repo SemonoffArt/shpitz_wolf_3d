@@ -110,7 +110,6 @@ const spinToggle = $('spinToggle');
 const resetView = $('resetView');
 const sceneCaptionText = $('sceneCaptionText');
 const musicToggle = $('musicToggle');
-const faunaToast = $('faunaToast');
 const faunaTip = $('faunaTip');
 const faunaTipName = $('faunaTipName');
 
@@ -1075,38 +1074,21 @@ boxToggle.addEventListener('click', () => setBox(!boxOn));
 setBox(boxOn);
 
 /* ── Interactive forest fauna ─────────────────────────────────────────── */
-let faunaToastTimer = 0;
+// Animal actions are intentionally silent in the UI: no toast/notification
+// strip is rendered (goose chases, hops, bows and matings only animate, with
+// the hover ring/tooltip).  Debug hooks in fauna.js still return messages.
 let photoHold = false;
-let photoHeldToast = false;
-function faunaSay(text) {
-  if (!faunaToast || !text) return;
-  faunaToast.textContent = text;
-  faunaToast.classList.add('show');
-  clearTimeout(faunaToastTimer);
-  faunaToastTimer = setTimeout(() => faunaToast.classList.remove('show'), 4600);
-}
-// test/staging helper: freeze the simulation for a slow software-rendered
-// screenshot and keep the current notification visible while capturing it.
+// test/staging helper: freeze the simulation for slow software-rendered
+// QA/preview screenshots.
 function faunaPhotoHold(on) {
   photoHold = !!on;
-  if (on) {
-    clearTimeout(faunaToastTimer);
-    // keep only a notification that is actually visible at the freeze moment
-    photoHeldToast = faunaToast.classList.contains('show');
-  } else {
-    lastFrameT = clock.getElapsedTime();
-    clearTimeout(faunaToastTimer);
-    if (photoHeldToast) faunaToastTimer = setTimeout(() => faunaToast.classList.remove('show'), 1600);
-    photoHeldToast = false;
-  }
+  if (!photoHold) lastFrameT = clock.getElapsedTime();
 }
 
 function triggerFauna(kind, source = null) {
   if (!forestOn) setForest(true);
   if (!fauna) return null;
-  const res = fauna.interact(kind, source);
-  if (res && res.message) faunaSay(res.message);
-  return res;
+  return fauna.interact(kind, source);
 }
 
 fauna = createFauna({
@@ -1115,7 +1097,6 @@ fauna = createFauna({
   canvas,
   isActive: () => forestOn,
   onPick: (kind, source) => triggerFauna(kind, source),
-  onEvent: (text) => faunaSay(text),
   obstacles: navObstacles,
   tipEl: faunaTip,
   tipNameEl: faunaTipName,
@@ -1199,7 +1180,7 @@ window.__fauna = {
     animals: fauna.animals.map((a) => ({
       id: a.id, kind: a.kind, reactT: +(a.reactT || 0).toFixed(2), flyT: +(a.flyT || 0).toFixed(2),
       fleeT: +(a.fleeT || 0).toFixed(2), pairT: +(a.pairT || 0).toFixed(2), pairRole: a.pairRole || null,
-      mode: a.mode || null, target: a.target ? a.target.id : null,
+      mode: a.mode || null, target: a.target ? a.target.id : null, yaw: +(a.yaw || 0).toFixed(3),
       x: +a.x.toFixed(2), y: +a.group.position.y.toFixed(2), z: +a.z.toFixed(2),
       speed: +(a.roamSpeed || 0).toFixed(2), roam: !!a.roamTarget,
     })),
