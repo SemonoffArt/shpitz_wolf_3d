@@ -228,6 +228,7 @@ export function createCamperSnow() {
   const awning = makeGroup('CamperSnowAwning');
   const rack = makeGroup('CamperSnowRack');
   const box = makeGroup('CamperSnowBox');
+  const tail = makeGroup('CamperSnowTailLights');
 
   const blob = (parent, tag, [x, y, z, sx, sy, sz, mi = 0, rot = 0]) => {
     const m = new THREE.Mesh(ico, mats[mi % mats.length]);
@@ -282,6 +283,18 @@ export function createCamperSnow() {
     [1.31, 0.82, 0.355, 0.18, 0.06, 0.075, 3, -0.05],
   ].forEach((d) => blob(box, 'Box', d));
 
+  // A little snow on the two rear lamp clusters (TailLight_Left/Right:
+  // housings x≈-2.154..-2.078, y≈0.862..1.054, z≈-1.085..-0.75 and
+  // 0.495..0.831).  Only small caps on the top edge / rear lip so the red
+  // and amber lenses stay readable; these stay when the box is hidden.
+  for (const c of [-0.918, 0.663]) {
+    [
+      [-2.122, 1.074, c, 0.078, 0.040, 0.150, 0, 0.04],
+      [-2.155, 1.060, c - 0.095, 0.050, 0.028, 0.070, 2, 0.12],
+      [-2.082, 1.078, c + 0.085, 0.055, 0.032, 0.075, 1, -0.10],
+    ].forEach((d) => blob(tail, 'Tail', d));
+  }
+
   function apply() {
     group.visible = seasonOn;
     box.visible = seasonOn && boxOn;
@@ -293,6 +306,9 @@ export function createCamperSnow() {
     obj.updateWorldMatrix(true, true);
     const b = new THREE.Box3().setFromObject(obj);
     if (b.isEmpty()) return null;
+    // report wrapper-local bounds (the wrapper briefly scales down during a
+    // livery switch animation; diagnostics must not depend on that)
+    if (group.parent) b.applyMatrix4(new THREE.Matrix4().copy(group.parent.matrixWorld).invert());
     const round = (n) => +n.toFixed(2);
     return { min: [round(b.min.x), round(b.min.y), round(b.min.z)], max: [round(b.max.x), round(b.max.y), round(b.max.z)] };
   }
@@ -303,18 +319,260 @@ export function createCamperSnow() {
       awningVisible: group.visible && awning.visible,
       rackVisible: group.visible && rack.visible,
       boxVisible: group.visible && box.visible,
+      tailVisible: group.visible && tail.visible,
       parts: {
         roof: roof.children.length, awning: awning.children.length,
-        rack: rack.children.length, box: box.children.length,
+        rack: rack.children.length, box: box.children.length, tail: tail.children.length,
       },
-      total: roof.children.length + awning.children.length + rack.children.length + box.children.length,
+      total: roof.children.length + awning.children.length + rack.children.length + box.children.length + tail.children.length,
       bounds: {
-        roof: boundsOf(roof), awning: boundsOf(awning), rack: boundsOf(rack), box: boundsOf(box),
+        roof: boundsOf(roof), awning: boundsOf(awning), rack: boundsOf(rack), box: boundsOf(box), tail: boundsOf(tail),
       },
     };
   }
   apply();
   return { group, boxSnow: box, roofSnow: roof, awningSnow: awning, rackSnow: rack, setSeason, setBoxVisible, debug };
+}
+
+/* ── New Year decorations on the camper (web-only winter layer) ───────────
+   No wreath on the door (removed per follow-up), and the garland stays
+   clear of the door: the side string is split into a rear run above the
+   rear/side window (x -1.82…-0.41) and a short front-corner run (x 0.35…0.89),
+   with the door span x -0.327…0.273 left completely free of wire, bulbs,
+   bows and ornaments; the nose garland runs across the front wall above
+   the front window.  Remaining decor: 27 warm fairy bulbs + glow, four red
+   bows (nose centre, rear garland ends, front corner) and three hanging
+   baubles.  Coordinates are in the prepared wrapper's local frame (door
+   leaf z≈0.87–0.90, outer frame z≈0.904, x -0.327…0.273, y 0.545…2.315;
+   nose x≈0.62–0.70 at y 2.05–2.25).  All nine wrappers get their own
+   lightweight group; everything hides in summer.                         */
+let camperDecorAssets = null;
+function getCamperDecorAssets() {
+  if (camperDecorAssets) return camperDecorAssets;
+  const std = (color, extra = {}) => new THREE.MeshStandardMaterial({
+    color, roughness: 0.55, metalness: 0, flatShading: true, envMapIntensity: 0.4, ...extra,
+  });
+  const mats = {
+    red: std(0xc92f36, { roughness: 0.4, metalness: 0.05 }),
+    redDark: std(0x9d232a, { roughness: 0.45 }),
+    gold: std(0xf2bd55, { roughness: 0.28, metalness: 0.65, envMapIntensity: 0.9 }),
+    wire: std(0x224a36, { roughness: 0.8 }),
+    redBauble: std(0xd83b3b, { roughness: 0.22, metalness: 0.35, emissive: 0xd83b3b, emissiveIntensity: 0.1, envMapIntensity: 1.1 }),
+    goldBauble: std(0xf2bb4f, { roughness: 0.22, metalness: 0.5, emissive: 0xf2bb4f, emissiveIntensity: 0.08, envMapIntensity: 1.1 }),
+    iceBauble: std(0x78cfe4, { roughness: 0.22, metalness: 0.35, emissive: 0x78cfe4, emissiveIntensity: 0.1, envMapIntensity: 1.1 }),
+  };
+  const geo = {
+    ico1: new THREE.IcosahedronGeometry(1, 1),
+    ico0: new THREE.IcosahedronGeometry(1, 0),
+    sphere: new THREE.SphereGeometry(1, 10, 8),
+    bulb: new THREE.IcosahedronGeometry(0.031, 1),
+    unitCyl: new THREE.CylinderGeometry(1, 1, 1, 5, 1),
+    cap: new THREE.CylinderGeometry(0.016, 0.019, 0.026, 6, 1),
+  };
+
+  // ── swag layouts: rear side run, front-corner run, nose run ─────────────
+  // The door occupies x -0.327…0.273 on the z≈0.88 side.  Anchors stop at
+  // x=-0.41 (rear run, 14 cm left of the frame) and resume at x=0.35
+  // (front corner, 8 cm right of the frame), so nothing crosses the door.
+  const swagSets = [
+    { zone: 'sideRear', anchors: [[-1.82, 2.285, 0.945], [-1.10, 2.285, 0.945], [-0.41, 2.285, 0.945]], count: 6, sag: 0.145, bulge: 0.016, hang: 0.032, wave: 'side' },
+    { zone: 'sideFront', anchors: [[0.35, 2.285, 0.945], [0.89, 2.285, 0.945]], count: 5, sag: 0.125, bulge: 0.014, hang: 0.032, wave: 'side' },
+    { zone: 'front', anchors: [[0.686, 2.245, -0.80], [0.686, 2.245, -0.02], [0.686, 2.245, 0.74]], count: 5, sag: 0.105, bulge: 0.012, hang: 0.030, wave: 'front' },
+  ];
+  const bulbHex = [0xffd36a, 0xff5a46, 0xfff1c4, 0x69d68a, 0xffd36a, 0x8fd8ff, 0xffd36a, 0xff5a46];
+  const swagDefs = [];
+  const bulbDefs = [];
+  let bulbNo = 0;
+  for (const set of swagSets) {
+    for (let s = 0; s < set.anchors.length - 1; s++) {
+      const A = set.anchors[s], B = set.anchors[s + 1];
+      const pts = [];
+      for (let i = 0; i <= 14; i++) {
+        const tt = i / 14, k = Math.sin(Math.PI * tt);
+        pts.push(new THREE.Vector3(
+          A[0] + (B[0] - A[0]) * tt + (set.wave === 'front' ? set.bulge * k : 0),
+          A[1] + (B[1] - A[1]) * tt - set.sag * k,
+          A[2] + (B[2] - A[2]) * tt + (set.wave === 'side' ? set.bulge * k : 0),
+        ));
+      }
+      swagDefs.push({ zone: set.zone, index: s, geo: new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 28, 0.0085, 4, false) });
+      for (let j = 0; j < set.count; j++) {
+        const tt = (j + 0.5) / set.count, k = Math.sin(Math.PI * tt);
+        const x = A[0] + (B[0] - A[0]) * tt + (set.wave === 'front' ? set.bulge * k : 0);
+        const y = A[1] + (B[1] - A[1]) * tt - set.sag * k - set.hang;
+        const z = A[2] + (B[2] - A[2]) * tt + (set.wave === 'side' ? set.bulge * k + 0.018 : 0.035);
+        bulbDefs.push({ x, y, z, hex: bulbHex[bulbNo % bulbHex.length] });
+        bulbNo++;
+      }
+    }
+  }
+  // hanging baubles (none within the door span: -1.10 / +0.42 / nose centre)
+  const ornamentDefs = [
+    { x: -1.10, y: 2.285, z: 0.962, mat: 'redBauble', top: 2.285 },
+    { x: 0.42, y: 2.285, z: 0.962, mat: 'goldBauble', top: 2.285 },
+    { x: 0.694, y: 2.245, z: -0.02, mat: 'iceBauble', top: 2.245 },
+  ];
+  // red bows: nose centre, both ends of the rear run and the front corner
+  const bowDefs = [
+    { x: 0.654, y: 2.288, z: -0.02, scale: 0.92, rotY: Math.PI / 2, name: 'NoseBow' },
+    { x: -1.82, y: 2.30, z: 0.966, scale: 0.74, rotY: 0, name: 'GarlandRearBow' },
+    { x: -0.445, y: 2.30, z: 0.966, scale: 0.62, rotY: 0, name: 'GarlandRearInnerBow' },
+    { x: 0.89, y: 2.30, z: 0.966, scale: 0.72, rotY: 0, name: 'GarlandFrontCornerBow' },
+  ];
+  const glowPos = new Float32Array(bulbDefs.length * 3);
+  const glowCol = new Float32Array(bulbDefs.length * 3);
+  const tc = new THREE.Color();
+  bulbDefs.forEach((b, i) => {
+    glowPos[i * 3] = b.x; glowPos[i * 3 + 1] = b.y; glowPos[i * 3 + 2] = b.z;
+    tc.setHex(b.hex); glowCol[i * 3] = tc.r; glowCol[i * 3 + 1] = tc.g; glowCol[i * 3 + 2] = tc.b;
+  });
+  const glowGeo = new THREE.BufferGeometry();
+  glowGeo.setAttribute('position', new THREE.BufferAttribute(glowPos, 3));
+  glowGeo.setAttribute('color', new THREE.BufferAttribute(glowCol, 3));
+  const glowMat = new THREE.PointsMaterial({
+    map: DOT_TEX, size: 0.135, sizeAttenuation: true, transparent: true, opacity: 0.85,
+    vertexColors: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+  });
+  camperDecorAssets = { mats, geo, swagDefs, bulbDefs, glowGeo, glowMat, ornamentDefs, bowDefs };
+  return camperDecorAssets;
+}
+
+export function createCamperDecor() {
+  const A = getCamperDecorAssets();
+  const { mats, geo } = A;
+  const group = new THREE.Group();
+  group.name = 'CamperDecor';
+  let seasonOn = false;
+  const addMesh = (parent, g, mat, x, y, z, sx = 1, sy = sx, sz = sx, rx = 0, ry = 0, rz = 0) => {
+    const m = new THREE.Mesh(g, mat);
+    m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.set(rx, ry, rz);
+    m.castShadow = false; m.receiveShadow = false;
+    parent.add(m);
+    return m;
+  };
+  const makeGroup = (name) => { const g = new THREE.Group(); g.name = name; group.add(g); return g; };
+
+  // ── garlands (wires + bright bulbs + additive glow) ─────────────────────
+  const sideRear = makeGroup('CamperDecorGarlandSideRear');
+  const sideFront = makeGroup('CamperDecorGarlandSideFront');
+  const frontGarland = makeGroup('CamperDecorGarlandFront');
+  const wireParent = { sideRear, sideFront, front: frontGarland };
+  A.swagDefs.forEach((s) => {
+    const m = new THREE.Mesh(s.geo, mats.wire);
+    m.name = s.zone === 'front' ? 'GarlandNoseWire' : s.zone === 'sideRear' ? 'GarlandRearSideWire' : 'GarlandFrontCornerWire';
+    m.castShadow = false;
+    wireParent[s.zone].add(m);
+  });
+  const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
+  const bulbs = new THREE.InstancedMesh(geo.bulb, bulbMat, A.bulbDefs.length);
+  bulbs.name = 'CamperGarlandBulbs';
+  bulbs.frustumCulled = false;
+  const dummy = new THREE.Object3D();
+  const col = new THREE.Color();
+  A.bulbDefs.forEach((b, i) => {
+    dummy.position.set(b.x, b.y, b.z);
+    dummy.rotation.set(0, i * 0.9, 0);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    bulbs.setMatrixAt(i, dummy.matrix);
+    bulbs.setColorAt(i, col.setHex(b.hex));
+  });
+  bulbs.instanceMatrix.needsUpdate = true;
+  if (bulbs.instanceColor) bulbs.instanceColor.needsUpdate = true;
+  group.add(bulbs);
+  const glow = new THREE.Points(A.glowGeo, A.glowMat);
+  glow.name = 'CamperGarlandGlow';
+  glow.frustumCulled = false;
+  group.add(glow);
+
+  // ── red bows with a little gold bell ────────────────────────────────────
+  const bows = makeGroup('CamperDecorBows');
+  A.bowDefs.forEach((def) => {
+    const b = new THREE.Group();
+    b.name = def.name;
+    b.position.set(def.x, def.y, def.z);
+    b.rotation.set(0, def.rotY, 0);
+    b.scale.setScalar(def.scale);
+    for (const s of [-1, 1]) {
+      addMesh(b, geo.ico1, mats.red, s * 0.064, 0.012, 0.008, 0.078, 0.045, 0.028, 0, 0, s * 0.40);
+      addMesh(b, geo.ico1, mats.redDark, s * 0.050, 0.006, -0.006, 0.048, 0.030, 0.022, 0, 0, s * 0.20);
+      addMesh(b, geo.ico1, mats.red, s * 0.034, -0.068, 0.000, 0.026, 0.068, 0.014, 0, 0, s * 0.30);
+    }
+    addMesh(b, geo.ico0, mats.red, 0, 0.008, 0.022, 0.032, 0.035, 0.030);
+    addMesh(b, geo.ico0, mats.gold, 0, 0.006, 0.047, 0.017, 0.019, 0.013);
+    bows.add(b);
+  });
+
+  // ── little hanging baubles with gold caps and strings ───────────────────
+  const ornaments = makeGroup('CamperDecorOrnaments');
+  A.ornamentDefs.forEach((o, i) => {
+    const s = 0.047;
+    const cy = o.top - 0.105;
+    addMesh(ornaments, geo.unitCyl, mats.gold, o.x, (o.top + cy + 0.03) / 2, o.z, 0.0035, o.top - cy - 0.03, 0.0035);
+    addMesh(ornaments, geo.cap, mats.gold, o.x, cy + s + 0.008, o.z);
+    const orb = addMesh(ornaments, geo.sphere, mats[o.mat], o.x, cy, o.z, s, s, s);
+    orb.name = `HangingBauble_${i + 1}`;
+    orb.castShadow = false;
+  });
+
+  function setSeason(on) { seasonOn = !!on; group.visible = seasonOn; }
+  function boundsOf(obj) {
+    obj.updateWorldMatrix(true, true);
+    const b = new THREE.Box3().setFromObject(obj);
+    if (b.isEmpty()) return null;
+    if (group.parent) b.applyMatrix4(new THREE.Matrix4().copy(group.parent.matrixWorld).invert());
+    const round = (n) => +n.toFixed(2);
+    return { min: [round(b.min.x), round(b.min.y), round(b.min.z)], max: [round(b.max.x), round(b.max.y), round(b.max.z)] };
+  }
+  // Diagnostic: vertices of EVERY decor mesh (incl. instanced bulbs) that fall
+  // inside the door corridor (x -0.327…0.273, y 0.545…2.315, z > 0.84).
+  // Must be exactly 0: no garland/bow/bauble may cross or touch the door.
+  function doorZoneVertices() {
+    group.updateWorldMatrix(true, true);
+    const inv = new THREE.Matrix4();
+    if (group.parent) inv.copy(group.parent.matrixWorld).invert(); else inv.identity();
+    const v = new THREE.Vector3(), im = new THREE.Matrix4(), mm = new THREE.Matrix4();
+    let hits = 0;
+    const inDoor = (p) => p.x > -0.33 && p.x < 0.28 && p.y > 0.54 && p.y < 2.32 && p.z > 0.84;
+    group.traverse((o) => {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+      const pos = o.geometry.attributes.position;
+      if (o.isInstancedMesh) {
+        for (let k = 0; k < o.count; k++) {
+          o.getMatrixAt(k, im);
+          mm.multiplyMatrices(o.matrixWorld, im).premultiply(inv);
+          for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(mm); if (inDoor(v)) hits++; }
+        }
+      } else {
+        mm.multiplyMatrices(inv, o.matrixWorld);
+        const step = Math.max(1, Math.floor(pos.count / 400));
+        for (let i = 0; i < pos.count; i += step) { v.fromBufferAttribute(pos, i).applyMatrix4(mm); if (inDoor(v)) hits++; }
+        // always include the last sampled corner too
+        v.fromBufferAttribute(pos, pos.count - 1).applyMatrix4(mm); if (inDoor(v)) hits++;
+      }
+    });
+    return hits;
+  }
+  function debug() {
+    const parts = {
+      sideRearSwags: 2, sideFrontSwags: 1, noseSwags: 2, bulbs: A.bulbDefs.length,
+      bows: A.bowDefs.length, ornaments: A.ornamentDefs.length, wreath: 0,
+    };
+    return {
+      season: seasonOn, visible: group.visible,
+      parts,
+      bounds: {
+        sideGarlandRear: boundsOf(sideRear),
+        sideGarlandFront: boundsOf(sideFront),
+        frontGarland: boundsOf(frontGarland),
+        bows: boundsOf(bows), ornaments: boundsOf(ornaments),
+      },
+      doorZoneVertices: doorZoneVertices(),
+      bulbsVisible: group.visible && bulbs.visible,
+    };
+  }
+  setSeason(false);
+  return { group, sideRear, sideFront, frontGarland, bows, ornaments, bulbs, glow, setSeason, debug };
 }
 
 /* ── Bare winter branches of the deciduous trees ──────────────────────────
@@ -699,7 +957,9 @@ export function createWinter({
 
   // ── bare branches of the deciduous trees (winter only, 1 draw call) ────
   let bareBranches = null;
+  let bareSnow = null;
   let branchCount = 0;
+  let branchSnowCount = 0;
   if (deciduous.length) {
     forestGroup.updateMatrixWorld(true);
     const unitBranch = new THREE.CylinderGeometry(0.5, 1, 1, 5, 1);
@@ -713,8 +973,19 @@ export function createWinter({
     const _mid = new THREE.Vector3(), _scl = new THREE.Vector3();
     const _q = new THREE.Quaternion(), _local = new THREE.Matrix4();
     const UP = new THREE.Vector3(0, 1, 0);
+    const snowMats = [];
+    const snowCols = [];
+    const snowPalette = [0xf4f8fc, 0xe9f1f8, 0xffffff, 0xe0ebf4];
+    const _wa = new THREE.Vector3(), _wb = new THREE.Vector3();
+    const _sd = new THREE.Vector3(), _sm = new THREE.Vector3(), _su = new THREE.Vector3();
+    const _sx = new THREE.Vector3(), _sz = new THREE.Vector3(), _ws = new THREE.Vector3();
+    const _basis = new THREE.Matrix4(), _sq = new THREE.Quaternion(), _ss = new THREE.Vector3();
     deciduous.forEach((tree, k) => {
-      for (const seg of bareBranchSegments(k)) {
+      tree.getWorldScale(_ws);
+      const avgScale = (_ws.x + _ws.z) * 0.5;
+      const segs = bareBranchSegments(k);
+      for (let si = 0; si < segs.length; si++) {
+        const seg = segs[si];
         _a.set(seg[0], seg[1], seg[2]);
         _b.set(seg[3], seg[4], seg[5]);
         _dir.copy(_b).sub(_a);
@@ -727,6 +998,36 @@ export function createWinter({
         _local.compose(_mid, _q, _scl);
         mats.push(new THREE.Matrix4().multiplyMatrices(tree.matrixWorld, _local));
         colors.push(barkCols[(k + mats.length) % barkCols.length]);
+
+        // Snow rests only on the thicker limbs and boughs (the thin twigs
+        // stay bare and dark, so the silhouette still reads as branches).
+        const rad = seg[6];
+        const hasSnow = rad >= 0.085 || (rad >= 0.06 && ((k * 3 + si * 5) % 3 !== 0));
+        if (hasSnow) {
+          _wa.set(seg[0], seg[1], seg[2]).applyMatrix4(tree.matrixWorld);
+          _wb.set(seg[3], seg[4], seg[5]).applyMatrix4(tree.matrixWorld);
+          _sd.copy(_wb).sub(_wa);
+          const lenW = _sd.length();
+          if (lenW > 0.08) {
+            _sd.normalize();
+            _sm.copy(_wa).add(_wb).multiplyScalar(0.5);
+            const rW = rad * avgScale;
+            // build a basis with local Y along the branch and local Z as
+            // close to world-up as possible, then lift the lump onto the top
+            _sz.copy(UP).addScaledVector(_sd, -_sd.dot(UP));
+            if (_sz.lengthSq() < 0.04) _sz.set(0, 0, 1);
+            _sz.normalize();
+            _sx.crossVectors(_sd, _sz).normalize();
+            _su.crossVectors(_sx, _sd).normalize();
+            // local X = _sx, local Y = branch, local Z = _su (up-ish)
+            _basis.makeBasis(_sx, _sd, _su);
+            _sq.setFromRotationMatrix(_basis);
+            _sm.y += rW * 0.82;
+            _ss.set(rW * 1.42, lenW * 0.34, rW * 0.98);
+            snowMats.push(new THREE.Matrix4().compose(_sm, _sq, _ss));
+            snowCols.push(snowPalette[(k + si * 2) % snowPalette.length]);
+          }
+        }
       }
     });
     bareBranches = new THREE.InstancedMesh(unitBranch, branchMat, mats.length);
@@ -744,6 +1045,27 @@ export function createWinter({
     if (bareBranches.instanceColor) bareBranches.instanceColor.needsUpdate = true;
     forestGroup.add(bareBranches);
     branchCount = mats.length;
+    if (snowMats.length) {
+      const snowGeo = new THREE.IcosahedronGeometry(1, 1);
+      const snowMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff, roughness: 0.9, metalness: 0, flatShading: true, envMapIntensity: 0.34,
+      });
+      bareSnow = new THREE.InstancedMesh(snowGeo, snowMat, snowMats.length);
+      bareSnow.name = 'DeciduousBranchSnow';
+      bareSnow.castShadow = false;
+      bareSnow.receiveShadow = true;
+      bareSnow.frustumCulled = false;
+      bareSnow.visible = false;
+      const sc = new THREE.Color();
+      snowMats.forEach((m, i) => {
+        bareSnow.setMatrixAt(i, m);
+        bareSnow.setColorAt(i, sc.setHex(snowCols[i]));
+      });
+      bareSnow.instanceMatrix.needsUpdate = true;
+      if (bareSnow.instanceColor) bareSnow.instanceColor.needsUpdate = true;
+      forestGroup.add(bareSnow);
+      branchSnowCount = snowMats.length;
+    }
   }
 
   // ── snow caps on the low-poly rocks ─────────────────────────────────────
@@ -813,7 +1135,7 @@ export function createWinter({
 
   // snow pillow on the tree stump beside the fire
   const stumpSnow = new THREE.Mesh(new THREE.CylinderGeometry(0.285, 0.31, 0.055, 9, 1), snowCapMat);
-  stumpSnow.position.set(3.85, 0.484, 3.30);
+  stumpSnow.position.set(4.40, 0.484, 3.10);
   stumpSnow.rotation.y = 0.35;
   stumpSnow.receiveShadow = true;
   stumpSnow.visible = false;
@@ -1029,6 +1351,7 @@ export function createWinter({
 
     capGroup.visible = enabled;
     if (bareBranches) bareBranches.visible = enabled;
+    if (bareSnow) bareSnow.visible = enabled;
     stumpSnow.visible = enabled;
     rockCaps.forEach((c) => { c.visible = enabled; });
     groundSnowGroup.visible = enabled;
@@ -1101,6 +1424,8 @@ export function createWinter({
       },
       bare: {
         branches: branchCount,
+        snowClumps: branchSnowCount,
+        snowVisible: !!(bareSnow && bareSnow.visible),
         visible: !!(bareBranches && bareBranches.visible),
         trees: deciduous.length,
       },
@@ -1164,6 +1489,7 @@ export function createWinter({
     driftObstacles,
     _tree: tree, _treePos: TREE_POS,
     _bare: bareBranches,
+    _bareSnow: bareSnow,
     _snow: { flakes: snowflakes, near: nearFlakes, flakeGeo, nearGeo, capGroup, groundSnowGroup, stumpSnow, rockCaps, pileInst, driftObstacles },
     _tracks: {
       mesh: trackMesh, getMarks: () => trackMarks, getClock: () => trackClock,

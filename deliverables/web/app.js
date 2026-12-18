@@ -8,7 +8,7 @@ import { GLTFLoader } from './vendor/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from './vendor/jsm/environments/RoomEnvironment.js';
 import { createFauna } from './fauna.js';
 import { createAmbientMusic } from './music.js';
-import { createWinter, createCamperSnow } from './winter.js';
+import { createWinter, createCamperSnow, createCamperDecor } from './winter.js';
 
 /* ── Livery catalogue ─────────────────────────────────────────────────── */
 const LIVERIES = [
@@ -526,6 +526,9 @@ function addDeciduous(group, scale, leafSet, trunkMat = FOREST.trunkDark) {
   return g;
 }
 
+// Campfire-stump cluster: moved 0.59 m away from the fire (mostly to its
+// right, +0.55 / -0.20) so the stone ring and flames have breathing room.
+const STUMP_POS = { x: 4.40, z: 3.10 };
 (function buildForest() {
   // three rings of trees; near ring frames the clearing, far rings add depth
   const rings = [
@@ -756,7 +759,11 @@ function addDeciduous(group, scale, leafSet, trunkMat = FOREST.trunkDark) {
 
   // stump + mushrooms beside the fire
   (function addStumpAndShrooms() {
-    const sx = 3.85, sz = 3.30;
+    // a little farther from the fire and to its right: the old spot was
+    // almost directly in front of the flames (centre distance ≈0.99 m from
+    // the fire, only ~7 cm outside the stone ring); now ≈1.35 m from the
+    // fire centre (+0.55,-0.20 m), with the mushrooms moving along
+    const sx = STUMP_POS.x, sz = STUMP_POS.z;
     const st = new THREE.Group();
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.4, 0.42, 7, 1), FOREST.bark);
     body.position.y = 0.21; body.castShadow = true; body.receiveShadow = true;
@@ -771,7 +778,7 @@ function addDeciduous(group, scale, leafSet, trunkMat = FOREST.trunkDark) {
     forestGroup.add(st);
 
     const caps = [0.12, 0.085, 0.1];
-    [[4.22, 3.02, 0.16], [4.06, 2.88, 0.11], [4.40, 3.22, 0.13]].forEach(([mx, mz, sc], i) => {
+    [[4.77, 2.82, 0.16], [4.61, 2.68, 0.11], [4.95, 3.02, 0.13]].forEach(([mx, mz, sc], i) => {
       const sh = new THREE.Group();
       const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.038, 0.13, 5, 1), FOREST.mushroomStem);
       stem.position.y = 0.065; sh.add(stem);
@@ -1007,6 +1014,11 @@ function prepareVehicle(livery, gltf) {
   camperSnow.setBoxVisible(boxOn);
   wrapper.userData.camperSnow = camperSnow;
   wrapper.add(camperSnow.group);
+  // winter-only New Year decorations on the camper (wreath, fairy lights, bows)
+  const camperDecor = createCamperDecor();
+  camperDecor.setSeason(winterOn);
+  wrapper.userData.camperDecor = camperDecor;
+  wrapper.add(camperDecor.group);
   return wrapper;
 }
 
@@ -1183,6 +1195,7 @@ function setWinter(on, opts = {}) {
   if (fauna) fauna.setWinter(isWinter);
   for (const wrapper of vehicles.values()) {
     if (wrapper.userData.camperSnow) wrapper.userData.camperSnow.setSeason(isWinter);
+    if (wrapper.userData.camperDecor) wrapper.userData.camperDecor.setSeason(isWinter);
   }
   applyForestSeason(isWinter);
   applySeasonLighting(isWinter);
@@ -1362,6 +1375,19 @@ window.__season = {
     const cs = w && w.userData.camperSnow;
     return cs ? { livery: w.userData.livery ? w.userData.livery.id : null, ...cs.debug() } : null;
   },
+  camperDecor: () => {
+    const w = currentWrapper;
+    const cd = w && w.userData.camperDecor;
+    return cd ? { livery: w.userData.livery ? w.userData.livery.id : null, ...cd.debug() } : null;
+  },
+  stump: () => ({
+    x: STUMP_POS.x, z: STUMP_POS.z,
+    fireDistance: +Math.hypot(STUMP_POS.x - 3.15, STUMP_POS.z - 2.60).toFixed(2),
+    snow: winter && winter._snow && winter._snow.stumpSnow
+      ? { x: +winter._snow.stumpSnow.position.x.toFixed(2), z: +winter._snow.stumpSnow.position.z.toFixed(2) }
+      : null,
+    mushrooms: [[4.77, 2.82], [4.61, 2.68], [4.95, 3.02]],
+  }),
   info: () => ({
     season: winterOn ? 'winter' : 'summer',
     isWinter: winterOn,
@@ -1401,6 +1427,19 @@ window.__season = {
       const cs = w && w.userData.camperSnow;
       return cs ? { livery: w.userData.livery ? w.userData.livery.id : null, ...cs.debug() } : null;
     })(),
+    camperDecor: (() => {
+      const w = currentWrapper;
+      const cd = w && w.userData.camperDecor;
+      return cd ? { livery: w.userData.livery ? w.userData.livery.id : null, ...cd.debug() } : null;
+    })(),
+    stump: {
+      x: STUMP_POS.x, z: STUMP_POS.z,
+      fireDistance: +Math.hypot(STUMP_POS.x - 3.15, STUMP_POS.z - 2.60).toFixed(2),
+      snow: winter && winter._snow && winter._snow.stumpSnow
+        ? { x: +winter._snow.stumpSnow.position.x.toFixed(2), z: +winter._snow.stumpSnow.position.z.toFixed(2) }
+        : null,
+      mushrooms: [[4.77, 2.82], [4.61, 2.68], [4.95, 3.02]],
+    },
   }),
 };
 window.__winter = winter;
