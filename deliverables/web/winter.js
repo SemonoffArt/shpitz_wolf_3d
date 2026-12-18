@@ -335,17 +335,16 @@ export function createCamperSnow() {
 }
 
 /* ── New Year decorations on the camper (web-only winter layer) ───────────
-   No wreath on the door (removed per follow-up), and the garland stays
-   clear of the door: the side string is split into a rear run above the
-   rear/side window (x -1.82…-0.41) and a short front-corner run (x 0.35…0.89),
-   with the door span x -0.327…0.273 left completely free of wire, bulbs,
-   bows and ornaments; the nose garland runs across the front wall above
-   the front window.  Remaining decor: 27 warm fairy bulbs + glow, four red
-   bows (nose centre, rear garland ends, front corner) and three hanging
-   baubles.  Coordinates are in the prepared wrapper's local frame (door
-   leaf z≈0.87–0.90, outer frame z≈0.904, x -0.327…0.273, y 0.545…2.315;
-   nose x≈0.62–0.70 at y 2.05–2.25).  All nine wrappers get their own
-   lightweight group; everything hides in summer.                         */
+   No wreath anywhere, and only ONE garland run remains: above the side
+   window LEFT of the door (x -1.82…-0.41).  Per the latest follow-up the
+   garland right of the door (front corner) and the nose/front garland were
+   removed completely, together with the bows and baubles hanging from
+   them.  Remaining decor: 12 warm fairy bulbs + glow, two red bows at the
+   ends of the rear run and one hanging red bauble.  The door span
+   x -0.327…0.273 stays completely free of any decoration, and nothing is
+   mounted on the front wall.  Coordinates are in the prepared wrapper's
+   local frame.  All nine wrappers get their own lightweight group;
+   everything hides in summer.                                             */
 let camperDecorAssets = null;
 function getCamperDecorAssets() {
   if (camperDecorAssets) return camperDecorAssets;
@@ -376,8 +375,6 @@ function getCamperDecorAssets() {
   // (front corner, 8 cm right of the frame), so nothing crosses the door.
   const swagSets = [
     { zone: 'sideRear', anchors: [[-1.82, 2.285, 0.945], [-1.10, 2.285, 0.945], [-0.41, 2.285, 0.945]], count: 6, sag: 0.145, bulge: 0.016, hang: 0.032, wave: 'side' },
-    { zone: 'sideFront', anchors: [[0.35, 2.285, 0.945], [0.89, 2.285, 0.945]], count: 5, sag: 0.125, bulge: 0.014, hang: 0.032, wave: 'side' },
-    { zone: 'front', anchors: [[0.686, 2.245, -0.80], [0.686, 2.245, -0.02], [0.686, 2.245, 0.74]], count: 5, sag: 0.105, bulge: 0.012, hang: 0.030, wave: 'front' },
   ];
   const bulbHex = [0xffd36a, 0xff5a46, 0xfff1c4, 0x69d68a, 0xffd36a, 0x8fd8ff, 0xffd36a, 0xff5a46];
   const swagDefs = [];
@@ -406,18 +403,14 @@ function getCamperDecorAssets() {
       }
     }
   }
-  // hanging baubles (none within the door span: -1.10 / +0.42 / nose centre)
+  // one hanging bauble under the rear/left garland anchor (outside the door)
   const ornamentDefs = [
     { x: -1.10, y: 2.285, z: 0.962, mat: 'redBauble', top: 2.285 },
-    { x: 0.42, y: 2.285, z: 0.962, mat: 'goldBauble', top: 2.285 },
-    { x: 0.694, y: 2.245, z: -0.02, mat: 'iceBauble', top: 2.245 },
   ];
-  // red bows: nose centre, both ends of the rear run and the front corner
+  // red bows: only both ends of the remaining rear/left run
   const bowDefs = [
-    { x: 0.654, y: 2.288, z: -0.02, scale: 0.92, rotY: Math.PI / 2, name: 'NoseBow' },
     { x: -1.82, y: 2.30, z: 0.966, scale: 0.74, rotY: 0, name: 'GarlandRearBow' },
     { x: -0.445, y: 2.30, z: 0.966, scale: 0.62, rotY: 0, name: 'GarlandRearInnerBow' },
-    { x: 0.89, y: 2.30, z: 0.966, scale: 0.72, rotY: 0, name: 'GarlandFrontCornerBow' },
   ];
   const glowPos = new Float32Array(bulbDefs.length * 3);
   const glowCol = new Float32Array(bulbDefs.length * 3);
@@ -454,14 +447,11 @@ export function createCamperDecor() {
 
   // ── garlands (wires + bright bulbs + additive glow) ─────────────────────
   const sideRear = makeGroup('CamperDecorGarlandSideRear');
-  const sideFront = makeGroup('CamperDecorGarlandSideFront');
-  const frontGarland = makeGroup('CamperDecorGarlandFront');
-  const wireParent = { sideRear, sideFront, front: frontGarland };
   A.swagDefs.forEach((s) => {
     const m = new THREE.Mesh(s.geo, mats.wire);
-    m.name = s.zone === 'front' ? 'GarlandNoseWire' : s.zone === 'sideRear' ? 'GarlandRearSideWire' : 'GarlandFrontCornerWire';
+    m.name = 'GarlandRearSideWire';
     m.castShadow = false;
-    wireParent[s.zone].add(m);
+    sideRear.add(m);
   });
   const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
   const bulbs = new THREE.InstancedMesh(geo.bulb, bulbMat, A.bulbDefs.length);
@@ -555,7 +545,7 @@ export function createCamperDecor() {
   }
   function debug() {
     const parts = {
-      sideRearSwags: 2, sideFrontSwags: 1, noseSwags: 2, bulbs: A.bulbDefs.length,
+      sideRearSwags: 2, sideFrontSwags: 0, noseSwags: 0, bulbs: A.bulbDefs.length,
       bows: A.bowDefs.length, ornaments: A.ornamentDefs.length, wreath: 0,
     };
     return {
@@ -563,8 +553,6 @@ export function createCamperDecor() {
       parts,
       bounds: {
         sideGarlandRear: boundsOf(sideRear),
-        sideGarlandFront: boundsOf(sideFront),
-        frontGarland: boundsOf(frontGarland),
         bows: boundsOf(bows), ornaments: boundsOf(ornaments),
       },
       doorZoneVertices: doorZoneVertices(),
@@ -572,7 +560,7 @@ export function createCamperDecor() {
     };
   }
   setSeason(false);
-  return { group, sideRear, sideFront, frontGarland, bows, ornaments, bulbs, glow, setSeason, debug };
+  return { group, sideRear, bows, ornaments, bulbs, glow, setSeason, debug };
 }
 
 /* ── Bare winter branches of the deciduous trees ──────────────────────────
@@ -842,6 +830,9 @@ function buildTree() {
   s1.position.y = 0; s2.position.y = 0;
   starPivot.add(s1, s2);
   starPivot.rotation.y = 0.25;
+  // flipped 180° in its own plane: the single point now faces UP (the raw
+  // star shape is generated with its first point at -PI/2, i.e. downwards)
+  starPivot.rotation.z = Math.PI;
   decor.add(starPivot);
 
   const starGlow = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -999,33 +990,42 @@ export function createWinter({
         mats.push(new THREE.Matrix4().multiplyMatrices(tree.matrixWorld, _local));
         colors.push(barkCols[(k + mats.length) % barkCols.length]);
 
-        // Snow rests only on the thicker limbs and boughs (the thin twigs
-        // stay bare and dark, so the silhouette still reads as branches).
+        // More snow ("snow clouds"): EVERY limb now carries at least one
+        // clump — thin twigs get one small soft cap, while the thicker boughs
+        // (r >= 0.085) get TWO overlapping cloud puffs along the segment,
+        // forming a fuller white cover.  Dark bark stays visible underneath.
         const rad = seg[6];
-        const hasSnow = rad >= 0.085 || (rad >= 0.06 && ((k * 3 + si * 5) % 3 !== 0));
-        if (hasSnow) {
-          _wa.set(seg[0], seg[1], seg[2]).applyMatrix4(tree.matrixWorld);
-          _wb.set(seg[3], seg[4], seg[5]).applyMatrix4(tree.matrixWorld);
-          _sd.copy(_wb).sub(_wa);
-          const lenW = _sd.length();
-          if (lenW > 0.08) {
-            _sd.normalize();
-            _sm.copy(_wa).add(_wb).multiplyScalar(0.5);
-            const rW = rad * avgScale;
-            // build a basis with local Y along the branch and local Z as
-            // close to world-up as possible, then lift the lump onto the top
-            _sz.copy(UP).addScaledVector(_sd, -_sd.dot(UP));
-            if (_sz.lengthSq() < 0.04) _sz.set(0, 0, 1);
-            _sz.normalize();
-            _sx.crossVectors(_sd, _sz).normalize();
-            _su.crossVectors(_sx, _sd).normalize();
-            // local X = _sx, local Y = branch, local Z = _su (up-ish)
-            _basis.makeBasis(_sx, _sd, _su);
-            _sq.setFromRotationMatrix(_basis);
-            _sm.y += rW * 0.82;
-            _ss.set(rW * 1.42, lenW * 0.34, rW * 0.98);
+        const isThick = rad >= 0.085;
+        _wa.set(seg[0], seg[1], seg[2]).applyMatrix4(tree.matrixWorld);
+        _wb.set(seg[3], seg[4], seg[5]).applyMatrix4(tree.matrixWorld);
+        _sd.copy(_wb).sub(_wa);
+        const lenW = _sd.length();
+        if (lenW > 0.08) {
+          const rW = rad * avgScale;
+          _sd.normalize();
+          // build a basis with local Y along the branch and local Z as close
+          // to world-up as possible, then lift each lump onto the top side
+          _sz.copy(UP).addScaledVector(_sd, -_sd.dot(UP));
+          if (_sz.lengthSq() < 0.04) _sz.set(0, 0, 1);
+          _sz.normalize();
+          _sx.crossVectors(_sd, _sz).normalize();
+          _su.crossVectors(_sx, _sd).normalize();
+          // local X = _sx, local Y = branch, local Z = _su (up-ish)
+          _basis.makeBasis(_sx, _sd, _su);
+          _sq.setFromRotationMatrix(_basis);
+          const along = isThick ? [0.31, 0.69] : [0.5];
+          for (let pi = 0; pi < along.length; pi++) {
+            const tt = along[pi];
+            _sm.copy(_wa).addScaledVector(_sd, lenW * tt);
+            if (isThick) {
+              _sm.y += rW * 0.94;
+              _ss.set(rW * 1.72, lenW * 0.42, rW * 1.18);
+            } else {
+              _sm.y += rW * 0.88;
+              _ss.set(rW * 2.05, Math.max(lenW * 0.52, rW * 1.1), rW * 1.30);
+            }
             snowMats.push(new THREE.Matrix4().compose(_sm, _sq, _ss));
-            snowCols.push(snowPalette[(k + si * 2) % snowPalette.length]);
+            snowCols.push(snowPalette[(k + si * 2 + pi) % snowPalette.length]);
           }
         }
       }
@@ -1099,7 +1099,9 @@ export function createWinter({
   const piles = [
     // [x, z, radiusX, height, radiusZ, yaw]
     [5.00, 4.15, 0.56, 0.17, 0.80, 0.35],   // front-right foreground
-    [-3.55, 2.65, 0.46, 0.13, 0.66, -0.40], // front-left of the camper
+    // rear-left of the camper: kept well clear of the camper corner (moved
+    // from -3.55,2.65, which pinched against the corner and snagged hares)
+    [-4.35, 3.10, 0.46, 0.13, 0.66, -0.40],
     [-4.35, -3.25, 0.54, 0.15, 0.72, 0.15], // left-rear meadow edge
     [4.55, -3.85, 0.50, 0.14, 0.76, -0.25], // right of the bird glade
     [-2.25, 4.80, 0.48, 0.13, 0.68, 0.20],  // near foreground, left of centre
@@ -1408,6 +1410,7 @@ export function createWinter({
         ornaments: tree.ornaments,
         gifts: tree.gifts,
         star: true,
+        starFlipped: !!(tree.starPivot && Math.abs(tree.starPivot.rotation.z - Math.PI) < 1e-4),
         lightsOn: enabled,
         lightIntensity: +tree.treeLight.intensity.toFixed(2),
       },

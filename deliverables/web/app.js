@@ -1349,6 +1349,7 @@ window.__fauna = {
       mode: a.mode || null, target: a.target ? a.target.id : null, yaw: +(a.yaw || 0).toFixed(3),
       x: +a.x.toFixed(2), y: +a.group.position.y.toFixed(2), z: +a.z.toFixed(2),
       speed: +(a.roamSpeed || 0).toFixed(2), roam: !!a.roamTarget,
+      roamStuck: +(a.roamStuck || 0).toFixed(2),
     })),
   }),
   interact: (kind) => {
@@ -1410,6 +1411,19 @@ async function fetchViewCount(url, timeoutMs = 6500) {
     clearTimeout(timer);
   }
 }
+async function fetchViewCountWithRetry(url) {
+  let lastErr = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try { return await fetchViewCount(url, attempt === 0 ? 7000 : 9000); }
+    catch (err) {
+      lastErr = err;
+      // 4xx (e.g. rate limit) will not fix itself in <1 s; network stalls might
+      if (/HTTP 4\d\d/.test(String(err && err.message || ''))) break;
+      if (attempt === 0) await new Promise((r) => setTimeout(r, 700));
+    }
+  }
+  throw lastErr;
+}
 // read-only helpers for QA (Russian plural forms + thousands formatting)
 window.__viewsFormat = { count: viewsFormat, word: viewsWord };
 async function initViewCounter() {
@@ -1434,7 +1448,7 @@ async function initViewCounter() {
   let count = null;
   const provider = 'abacus';
   const hitUrl = `https://abacus.jasoncameron.dev/hit/${VIEWS_NAMESPACE}/${encodeURIComponent(key)}`;
-  try { count = await fetchViewCount(hitUrl); }
+  try { count = await fetchViewCountWithRetry(hitUrl); }
   catch (err) { errors.push(`${provider}: ${err && err.message ? err.message : String(err)}`); }
   let finalState = 'ready', note = '';
   if (count === null) {

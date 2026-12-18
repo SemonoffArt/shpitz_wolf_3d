@@ -775,12 +775,33 @@ html[data-season="winter"] .scene-caption .dot { background: #ffe3ad; box-shadow
   .top-actions { top: 152px; right: 16px; gap: 7px; }
 }
 @media (max-width: 700px) {
-  .brand { right: 16px; max-width: none; }
-  .brand-sub { display: none; }
+  /* Phones: the tall "Лесная поляна" card is hidden completely (it covered
+     too much of the scene).  Only its compact link/counter pill survives,
+     tucked into the gap between the livery card and the bottom dock. */
+  .brand {
+    top: auto; bottom: 72px; left: 50%; right: auto;
+    transform: translateX(-50%);
+    display: block; width: auto; max-width: calc(100vw - 20px);
+    padding: 0; border: 0; border-radius: 0;
+    background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none;
+    pointer-events: none;
+  }
+  .brand > .brand-mark, .brand-copy > :not(.brand-meta) { display: none !important; }
+  .brand-meta {
+    margin: 0; padding: 5px 10px;
+    flex-wrap: nowrap; gap: 4px 10px;
+    font-size: 11px;
+    border: 1px solid rgba(255, 255, 255, 0.62);
+    border-radius: 14px;
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(18px) saturate(1.18);
+    backdrop-filter: blur(18px) saturate(1.18);
+    box-shadow: var(--shadow);
+    pointer-events: auto;
+  }
   .brand-link .link-full { display: none; }
   .brand-link .link-short { display: inline; }
-  /* 148px leaves room for a second meta line on narrow phones (long counts) */
-  .top-actions { top: 148px; right: 12px; flex-direction: column; align-items: flex-end; gap: 6px; }
+  .top-actions { top: 16px; right: 12px; flex-direction: column; align-items: flex-end; gap: 6px; }
   .top-row { gap: 6px; }
   .season-toggle { height: 46px; padding: 4px; border-radius: 14px; }
   .season-btn { height: 36px; padding: 0 9px; border-radius: 10px; font-size: 11.5px; gap: 4px; }

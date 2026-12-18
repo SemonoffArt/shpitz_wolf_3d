@@ -217,7 +217,9 @@ function updateHare(a, t, dt, camera, nav, hares) {
     if (a.reactT > 0) a.reactT = 0;
     a.wasFleeing = true;
     a.roamTarget = null; a.route = null; a.routeGoal = null;
-    const step = nav.away(a.x, a.z, a.fleeSource.x, a.fleeSource.z, a.fleeSpeed, dt, 0.24, a.seed);
+    // keep the same generous 0.30 clearance while fleeing as when roaming,
+    // so a chased hare never slips into a narrow corner between drift and camper
+    const step = nav.away(a.x, a.z, a.fleeSource.x, a.fleeSource.z, a.fleeSpeed, dt, 0.30, a.seed);
     a.x = step.x; a.z = step.z;
     a.homeX = a.x; a.homeZ = a.z;
     a.fleePhase += dt * 11.2;
@@ -311,7 +313,7 @@ function updateHare(a, t, dt, camera, nav, hares) {
     }
   } else if (a.roamTarget) {
     // hopping walk to the next roaming point (route avoids camper, rocks, bushes)
-    const step = nav.follow(a, a.roamTarget.x, a.roamTarget.z, a.roamSpeed, dt, 0.12, 0.28, 0.05, 999);
+    const step = nav.follow(a, a.roamTarget.x, a.roamTarget.z, a.roamSpeed, dt, 0.12, 0.30, 0.05, 999);
     if (step.moved) {
       a.roamStuck = 0;
       a.hopPhase += dt * (7.0 + a.roamSpeed * 4.2);
@@ -948,16 +950,18 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
   animals.push(makeHare({ id: 'hare-1', x: h1.x, z: h1.z, seed: 0.31 }));
   animals.push(makeHare({ id: 'hare-2', x: h2.x, z: h2.z, seed: 1.42 }));
   animals.push(makeHare({ id: 'hare-3', x: h3.x, z: h3.z, seed: 2.63 }));
-  // Two penguins stand close together on a compact arc around the campfire
-  // (fire at 3.15, 2.60): one on the camper-side left flank, one on the right
-  // flank near the little fir, both on the camper-facing half of the circle
-  // and facing the flames.  Per the follow-up request they are now 1.31 m
-  // apart (was 2.09 m) and ~1.2 m from the fire, a tighter pair / arc ≈69°.
-  // They are static props for the flock, standing just outside the fire ring
-  // rather than on the walkable nav grid; the goose ignores them.
+  // Two penguins stand very close together on a short arc around the
+  // campfire (fire at 3.15, 2.60): one on the left/front flank, one on the
+  // right/front flank in front of the lower fir, both facing the flames.
+  // Follow-up requests moved them from 2.09 m apart to 1.31 m and now to
+  // ~0.90 m apart (arc ≈45°), centres still ~1.20 / 1.16 m from the fire
+  // and clear of the fir (~1.03 m to its centre); both stay visible beside
+  // the desktop dock in the home view.  They are static props for
+  // the flock, standing outside the fire ring rather than on the nav grid;
+  // the goose ignores them.
   const FIRE = { x: 3.15, z: 2.60 };
-  const p1 = { x: 2.18, z: 1.90 }; // left flank, r≈1.20 m from the fire
-  const p2 = { x: 3.43, z: 1.50 }; // right flank, r≈1.14 m, in front of the fir
+  const p1 = { x: 2.54, z: 1.57 }; // left/front flank, r≈1.20 m from the fire
+  const p2 = { x: 3.44, z: 1.48 }; // right/front flank, r≈1.16 m, in front of the fir
   // fauna convention: local +X is forward; yaw = atan2(-dz, dx) toward the fire
   const yaw1 = Math.atan2(-(FIRE.z - p1.z), FIRE.x - p1.x);
   const yaw2 = Math.atan2(-(FIRE.z - p2.z), FIRE.x - p2.x);
