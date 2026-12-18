@@ -1357,6 +1357,119 @@ window.__fauna = {
   },
 };
 
+/* ── Page-view counter + author/source links ──────────────────────────────
+   Static site, so views are kept by the key-free public Abacus counter API
+   (CORS-enabled, no account; https://abacus.jasoncameron.dev).  One hit per
+   page load; switching liveries/seasons/box or opening the info card never
+   increments it.  The public GitHub Pages host uses key `shpitz-wolf-3d`;
+   localhost/file use `shpitz-wolf-3d-local` (or `?viewsKey=…` for QA) so
+   previews/tests do not inflate the live counter.  The last successful value
+   is cached in localStorage and shown if the service is unreachable.  No
+   cookies, no identifiers — only the hit count is requested. */
+const VIEWS_NAMESPACE = 'semonoffart';
+const VIEWS_CACHE_PREFIX = 'shpitzWolfViews_v1:';
+const viewCounterState = {
+  state: 'loading', count: null, provider: null, key: null, local: false,
+  error: null, updatedAt: null,
+};
+let viewCounterStarted = false;
+window.__viewCounter = viewCounterState;
+
+function viewsWord(n) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return 'просмотр';
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'просмотра';
+  return 'просмотров';
+}
+function viewsFormat(n) {
+  try { return new Intl.NumberFormat('ru-RU').format(n); }
+  catch (e) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
+}
+function readViewsCache(key) {
+  try {
+    const raw = localStorage.getItem(VIEWS_CACHE_PREFIX + key);
+    if (!raw) return null;
+    const v = JSON.parse(raw);
+    return v && Number.isFinite(v.count) && v.count >= 0 ? v : null;
+  } catch (e) { return null; }
+}
+function writeViewsCache(key, entry) {
+  try { localStorage.setItem(VIEWS_CACHE_PREFIX + key, JSON.stringify(entry)); } catch (e) { /* private mode */ }
+}
+async function fetchViewCount(url, timeoutMs = 6500) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal, cache: 'no-store', headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    const n = Number(data && (data.value !== undefined ? data.value : data.count));
+    if (!Number.isFinite(n) || n < 0) throw new Error('invalid count');
+    return Math.floor(n);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+// read-only helpers for QA (Russian plural forms + thousands formatting)
+window.__viewsFormat = { count: viewsFormat, word: viewsWord };
+async function initViewCounter() {
+  if (viewCounterStarted) return;
+  viewCounterStarted = true;
+  const root = document.getElementById('viewCounter');
+  const countEl = document.getElementById('viewCount');
+  const wordEl = document.getElementById('viewWord');
+  const local = location.protocol === 'file:' || /^(localhost|127\.0\.0\.1|\[?::1\]?|0\.0\.0\.0)$/i.test(location.hostname);
+  let key = local ? 'shpitz-wolf-3d-local' : 'shpitz-wolf-3d';
+  if (local) {
+    const qp = (new URLSearchParams(location.search).get('viewsKey') || '').replace(/[^a-z0-9-]/gi, '').slice(0, 48);
+    if (qp) key = qp;
+  }
+  Object.assign(viewCounterState, { state: 'loading', count: null, provider: null, key, local, error: null, updatedAt: null });
+  if (!root || !countEl || !wordEl) return;
+  root.dataset.key = key;
+  root.dataset.local = local ? 'true' : 'false';
+  root.dataset.state = 'loading';
+  root.setAttribute('aria-label', 'Счётчик просмотров загружается');
+  const errors = [];
+  let count = null;
+  const provider = 'abacus';
+  const hitUrl = `https://abacus.jasoncameron.dev/hit/${VIEWS_NAMESPACE}/${encodeURIComponent(key)}`;
+  try { count = await fetchViewCount(hitUrl); }
+  catch (err) { errors.push(`${provider}: ${err && err.message ? err.message : String(err)}`); }
+  let finalState = 'ready', note = '';
+  if (count === null) {
+    const cached = readViewsCache(key);
+    if (cached) { count = cached.count; finalState = 'cached'; note = ' · последнее известное значение'; }
+    else finalState = 'error';
+  }
+  Object.assign(viewCounterState, {
+    state: finalState, count, provider,
+    error: errors.length ? errors.join(' | ') : null, updatedAt: Date.now(),
+  });
+  if (finalState === 'error') {
+    countEl.textContent = '—';
+    wordEl.textContent = '';
+    root.dataset.count = '';
+    root.dataset.provider = '';
+    root.title = 'Счётчик просмотров временно недоступен';
+    root.setAttribute('aria-label', 'Счётчик просмотров временно недоступен');
+  } else {
+    const txt = viewsFormat(count), word = viewsWord(count);
+    countEl.textContent = txt;
+    wordEl.textContent = word;
+    root.dataset.count = String(count);
+    root.dataset.provider = provider || '';
+    root.setAttribute('aria-label', `Просмотров страницы: ${txt} ${word}`);
+    root.title = `Просмотров страницы: ${txt} ${word} — общий счётчик посещений${note}`;
+    if (finalState === 'ready') {
+      writeViewsCache(key, { count, provider, at: Date.now() });
+      root.classList.add('is-updated');
+      setTimeout(() => root.classList.remove('is-updated'), 900);
+    }
+  }
+  root.dataset.state = finalState;
+}
+
 // Seasonal debug hooks (read-only diagnostics for automated checks; the UI
 // controls the mode through the «Зима / Лето» switch or the S key).
 window.__season = {
@@ -1440,6 +1553,7 @@ window.__season = {
         : null,
       mushrooms: [[4.77, 2.82], [4.61, 2.68], [4.95, 3.02]],
     },
+    views: { ...viewCounterState },
   }),
 };
 window.__winter = winter;
@@ -1614,4 +1728,5 @@ async function boot() {
   }
 }
 
+initViewCounter();
 boot();
