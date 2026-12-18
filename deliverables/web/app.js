@@ -8,6 +8,7 @@ import { GLTFLoader } from './vendor/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from './vendor/jsm/environments/RoomEnvironment.js';
 import { createFauna } from './fauna.js';
 import { createAmbientMusic } from './music.js';
+import { createWinter } from './winter.js';
 
 /* ── Livery catalogue ─────────────────────────────────────────────────── */
 const LIVERIES = [
@@ -110,6 +111,9 @@ const spinToggle = $('spinToggle');
 const resetView = $('resetView');
 const sceneCaptionText = $('sceneCaptionText');
 const musicToggle = $('musicToggle');
+const seasonWinterBtn = $('seasonWinter');
+const seasonSummerBtn = $('seasonSummer');
+const themeMeta = document.querySelector('meta[name="theme-color"]');
 const faunaTip = $('faunaTip');
 const faunaTipName = $('faunaTipName');
 
@@ -367,12 +371,14 @@ ground.receiveShadow = true;
 scene.add(ground);
 
 // Low-poly distant hills (always visible; give a horizon when the forest is off)
+const hillMats = [
+  new THREE.MeshStandardMaterial({ color: 0x78938c, roughness: 1, flatShading: true, envMapIntensity: 0.2 }),
+  new THREE.MeshStandardMaterial({ color: 0x6b8782, roughness: 1, flatShading: true, envMapIntensity: 0.2 }),
+  new THREE.MeshStandardMaterial({ color: 0x88a29b, roughness: 1, flatShading: true, envMapIntensity: 0.2 }),
+];
+const HILL_SUMMER = hillMats.map((m) => m.color.getHex());
+const HILL_WINTER = [0x96adc2, 0x829bb4, 0xb3c6d6];
 (function addHills() {
-  const hillMats = [
-    new THREE.MeshStandardMaterial({ color: 0x78938c, roughness: 1, flatShading: true, envMapIntensity: 0.2 }),
-    new THREE.MeshStandardMaterial({ color: 0x6b8782, roughness: 1, flatShading: true, envMapIntensity: 0.2 }),
-    new THREE.MeshStandardMaterial({ color: 0x88a29b, roughness: 1, flatShading: true, envMapIntensity: 0.2 }),
-  ];
   const hillGeo = new THREE.SphereGeometry(1, 8, 5);
   const defs = [
     [-46, -1.8, -38, 34, 6.4, 22, 0], [38, -2.0, -46, 38, 6.9, 24, 1],
@@ -419,6 +425,28 @@ const FOREST = {
   embers: flat(0x5e4030),
 };
 
+// Save the summer palette once; the winter mode re-tints the same shared
+// materials (all forest objects switch together, no geometry rebuild).
+const FOREST_SUMMER = {};
+for (const [key, val] of Object.entries(FOREST)) {
+  FOREST_SUMMER[key] = Array.isArray(val) ? val.map((m) => m.color.getHex()) : val.color.getHex();
+}
+const FOREST_WINTER = {
+  pines: [0x234a43, 0x2b574e, 0x336258, 0x1e423e, 0x3b6d5e],
+  leaves: [0x93a18d, 0xa6b19a, 0xb7bea9, 0x859581, 0xa9af97],
+  autumn: [0xc8934f, 0xbe8245, 0xd5a765],
+  bushes: [0xb6c4c9, 0xa4b4bd, 0xcbd3d2, 0xc09556],
+  rocks: [0xaab6bf, 0xbfc9d0, 0x94a3ae, 0xd3dade],
+  trunk: 0x58483a,
+  trunkDark: 0x493c31,
+  bark: 0x5d4b3b,
+};
+
+// Collected while the schematic forest is built, then handed to winter.js.
+const coniferTrees = [];
+const snowRocks = [];
+const seasonalRefs = { grass: null, flowers: null };
+
 const GEO = {
   trunk: new THREE.CylinderGeometry(0.10, 0.17, 1.95, 6, 1),
   pineCones: [
@@ -454,6 +482,7 @@ function addConifer(group, scale, pineSet, trunkMat = FOREST.trunk) {
   g.scale.set(scale * rr(0.9, 1.08), scale * rr(0.94, 1.12), scale * rr(0.9, 1.08));
   g.rotation.y = rr(0, Math.PI * 2);
   group.add(g);
+  coniferTrees.push(g);
   return g;
 }
 
@@ -563,6 +592,7 @@ function addDeciduous(group, scale, leafSet, trunkMat = FOREST.trunkDark) {
     rock.castShadow = true;
     rock.receiveShadow = true;
     meadowGroup.add(rock);
+    snowRocks.push(rock);
   }
 
   // grass tufts (instanced simple cones)
@@ -597,6 +627,7 @@ function addDeciduous(group, scale, leafSet, trunkMat = FOREST.trunkDark) {
   grass.instanceMatrix.needsUpdate = true;
   if (grass.instanceColor) grass.instanceColor.needsUpdate = true;
   meadowGroup.add(grass);
+  seasonalRefs.grass = grass;
 
   // tiny wildflowers dotted in the grass
   const flowers = new THREE.InstancedMesh(GEO.flower,
@@ -622,6 +653,7 @@ function addDeciduous(group, scale, leafSet, trunkMat = FOREST.trunkDark) {
   flowers.instanceMatrix.needsUpdate = true;
   if (flowers.instanceColor) flowers.instanceColor.needsUpdate = true;
   meadowGroup.add(flowers);
+  seasonalRefs.flowers = flowers;
 
   // fallen log on the far side
   (function addFallenLog() {
@@ -783,6 +815,72 @@ const motes = (function () {
   scene.add(pts);
   return { pts, geo, base: pos.slice(), phase };
 })();
+
+/* ── Winter / New Year mode: snow, decorated tree, snowfall ───────────── */
+const pineTiers = GEO.pineCones.map((g, i) => ({ r: g.parameters.radius, h: g.parameters.height, y: GEO.pineY[i] }));
+const winter = createWinter({
+  scene,
+  forestGroup,
+  groundMat,
+  renderer,
+  conifers: coniferTrees,
+  rocks: snowRocks,
+  pineTiers,
+});
+// the little tree is part of the forest and a small navigation obstacle
+if (winter && winter._treePos) {
+  navObstacles.push({ x: winter._treePos.x, z: winter._treePos.z, r: 0.5, kind: 'tree' });
+}
+
+const SEASON_CFG = {
+  summer: {
+    hemiSky: 0xe0ecf0, hemiGround: 0x62684e, hemiIntensity: 1.08,
+    sunColor: 0xffd7a4, sunIntensity: 2.35,
+    fillColor: 0xc9dfea, fillIntensity: 1.12,
+    bounceColor: 0xffe1bb, bounceIntensity: 0.36,
+    exposure: 1.02, fog: 0xefe5ce, fogNear: 22, fogFar: 105,
+    theme: '#273a2d',
+  },
+  winter: {
+    hemiSky: 0xd8e6ff, hemiGround: 0x8595a8, hemiIntensity: 0.92,
+    sunColor: 0xffd2a6, sunIntensity: 1.82,
+    fillColor: 0xb8d3ff, fillIntensity: 0.84,
+    bounceColor: 0xffd8b6, bounceIntensity: 0.34,
+    exposure: 1.06, fog: 0xd8dee3, fogNear: 15, fogFar: 82,
+    theme: '#2f4a62',
+  },
+};
+
+function applyForestSeason(isWinter) {
+  for (const [key, val] of Object.entries(FOREST)) {
+    const target = (isWinter && FOREST_WINTER[key] !== undefined) ? FOREST_WINTER[key] : FOREST_SUMMER[key];
+    if (Array.isArray(val)) val.forEach((m, i) => m.color.setHex(target[i]));
+    else val.color.setHex(target);
+  }
+  hillMats.forEach((m, i) => m.color.setHex(isWinter ? HILL_WINTER[i] : HILL_SUMMER[i]));
+  if (seasonalRefs.grass) seasonalRefs.grass.visible = !isWinter;
+  if (seasonalRefs.flowers) seasonalRefs.flowers.visible = !isWinter;
+  // warm dust motes belong to summer; winter shows falling snowflakes instead
+  if (motes && motes.pts) motes.pts.visible = !isWinter;
+}
+
+function applySeasonLighting(isWinter) {
+  const cfg = isWinter ? SEASON_CFG.winter : SEASON_CFG.summer;
+  hemi.color.setHex(cfg.hemiSky);
+  hemi.groundColor.setHex(cfg.hemiGround);
+  hemi.intensity = cfg.hemiIntensity;
+  sun.color.setHex(cfg.sunColor);
+  sun.intensity = cfg.sunIntensity;
+  fill.color.setHex(cfg.fillColor);
+  fill.intensity = cfg.fillIntensity;
+  warmBounce.color.setHex(cfg.bounceColor);
+  warmBounce.intensity = cfg.bounceIntensity;
+  renderer.toneMappingExposure = cfg.exposure;
+  scene.fog.color.setHex(cfg.fog);
+  scene.fog.near = cfg.fogNear;
+  scene.fog.far = cfg.fogFar;
+  if (themeMeta) themeMeta.setAttribute('content', cfg.theme);
+}
 
 /* ── Vehicle ──────────────────────────────────────────────────────────── */
 const vehicleGroup = new THREE.Group();
@@ -1036,16 +1134,41 @@ async function selectLivery(id, opts = {}) {
 let forestOn = true;
 let spinOn = true;
 let boxOn = true;
+let winterOn = true;
 let fauna = null;
 const boxToggle = $('boxToggle');
+
+function updateSceneCaption() {
+  let text;
+  if (winterOn) text = forestOn ? 'Camp · зимняя поляна у леса' : 'Camp · снежная поляна';
+  else text = forestOn ? 'Camp · поляна в лесу' : 'Camp · открытая поляна';
+  sceneCaptionText.textContent = text;
+}
 
 function setForest(on) {
   forestOn = on;
   forestGroup.visible = on;
   forestToggle.setAttribute('aria-pressed', String(on));
   forestState.textContent = on ? 'включён' : 'выключен';
-  sceneCaptionText.textContent = on ? 'Camp · поляна в лесу' : 'Camp · открытая поляна';
+  updateSceneCaption();
   if (!on && fauna) fauna.clearHover();
+}
+
+function setWinter(on, opts = {}) {
+  winterOn = !!on;
+  const isWinter = winterOn;
+  document.documentElement.dataset.season = isWinter ? 'winter' : 'summer';
+  if (seasonWinterBtn) seasonWinterBtn.setAttribute('aria-pressed', String(isWinter));
+  if (seasonSummerBtn) seasonSummerBtn.setAttribute('aria-pressed', String(!isWinter));
+  if (winter) winter.setEnabled(isWinter);
+  applyForestSeason(isWinter);
+  applySeasonLighting(isWinter);
+  updateSceneCaption();
+  // festive description / title stays truthful for both seasons
+  document.title = isWinter
+    ? 'Shpitz WOLF / PETSUN — зимняя поляна у леса'
+    : 'Shpitz WOLF / PETSUN — на лесной поляне';
+  return winterOn;
 }
 
 function setSpin(on) {
@@ -1071,7 +1194,10 @@ function setBox(on) {
 forestToggle.addEventListener('click', () => setForest(!forestOn));
 spinToggle.addEventListener('click', () => setSpin(!spinOn));
 boxToggle.addEventListener('click', () => setBox(!boxOn));
+if (seasonWinterBtn) seasonWinterBtn.addEventListener('click', () => setWinter(true));
+if (seasonSummerBtn) seasonSummerBtn.addEventListener('click', () => setWinter(false));
 setBox(boxOn);
+setWinter(true, { initial: true });
 
 /* ── Interactive forest fauna ─────────────────────────────────────────── */
 // Animal actions are intentionally silent in the UI: no toast/notification
@@ -1191,6 +1317,48 @@ window.__fauna = {
   },
 };
 
+// Seasonal debug hooks (read-only diagnostics for automated checks; the UI
+// controls the mode through the «Зима / Лето» switch or the S key).
+window.__season = {
+  isWinter: () => winterOn,
+  isSummer: () => !winterOn,
+  set: (winter) => setWinter(!!winter),
+  toggle: () => setWinter(!winterOn),
+  treeScreen: () => (winter ? winter.screenBounds(camera) : null),
+  info: () => ({
+    season: winterOn ? 'winter' : 'summer',
+    isWinter: winterOn,
+    isSummer: !winterOn,
+    defaultWinter: true,
+    caption: sceneCaptionText.textContent,
+    title: document.title,
+    theme: themeMeta ? themeMeta.getAttribute('content') : null,
+    toggle: {
+      winterPressed: seasonWinterBtn ? seasonWinterBtn.getAttribute('aria-pressed') : null,
+      summerPressed: seasonSummerBtn ? seasonSummerBtn.getAttribute('aria-pressed') : null,
+    },
+    lighting: {
+      exposure: +renderer.toneMappingExposure.toFixed(2),
+      sun: +sun.intensity.toFixed(2),
+      hemi: +hemi.intensity.toFixed(2),
+      fog: '#' + scene.fog.color.getHexString(),
+      fogNear: scene.fog.near, fogFar: scene.fog.far,
+    },
+    groundMap: winter ? winter.debug().snow.ground : 'none',
+    forest: {
+      grassVisible: !!(seasonalRefs.grass && seasonalRefs.grass.visible),
+      flowersVisible: !!(seasonalRefs.flowers && seasonalRefs.flowers.visible),
+      motesVisible: !!(motes && motes.pts && motes.pts.visible),
+      pineColor: '#' + FOREST.pines[0].color.getHexString(),
+      bushColor: '#' + FOREST.bushes[0].color.getHexString(),
+      rockColor: '#' + FOREST.rocks[0].color.getHexString(),
+      hillColor: '#' + hillMats[0].color.getHexString(),
+    },
+    winterMode: winter ? winter.debug() : null,
+  }),
+};
+window.__winter = winter;
+
 resetView.addEventListener('click', () => {
   userInteracted = false;
   setHomeCamera();
@@ -1213,6 +1381,7 @@ window.addEventListener('keydown', (e) => {
   if (tag === 'INPUT' || tag === 'TEXTAREA') return;
   const k = (e.key || '').toLowerCase();
   if (k === 'f' || k === 'ф') { e.preventDefault(); setForest(!forestOn); }
+  if (!e.ctrlKey && !e.metaKey && !e.altKey && (k === 's' || k === 'ы')) { e.preventDefault(); setWinter(!winterOn); }
   if (k === 'b' || k === 'и') { e.preventDefault(); setBox(!boxOn); }
   if (k === 'm' || k === 'ь') { e.preventDefault(); setMusic(!musicOn); }
   if (k === 'r' || k === 'к') { e.preventDefault(); userInteracted = false; setHomeCamera(); }
@@ -1299,6 +1468,7 @@ function animate() {
 
   // forest fauna: idle grazing / trotting / hopping, reactions to clicks
   if (fauna) fauna.update(t, dt);
+  if (winter) winter.update(t);
 
   renderer.render(scene, camera);
 }

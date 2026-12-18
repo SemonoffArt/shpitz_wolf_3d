@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-season="winter">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#273a2d">
-  <title>Shpitz WOLF / PETSUN — на лесной поляне</title>
-<meta name="description" content="Интерактивная 3D-модель прицепа-кемпера Shpitz WOLF / PETSUN на схематической лесной поляне: вращение, 9 раскрасок, кофр, лес, спокойная музыка, зайцы, птицы и белый гусь, который гуляет по опушке и гоняется за ними.">
+  <meta name="theme-color" content="#2f4a62">
+  <title>Shpitz WOLF / PETSUN — зимняя поляна у леса</title>
+<meta name="description" content="Интерактивная 3D-модель прицепа-кемпера Shpitz WOLF / PETSUN на схематической лесной поляне: зимний новогодний режим со снегом, ёлкой у костра, гирляндами и игрушками, переключатель зима–лето, 9 раскрасок, кофр, лес, спокойная музыка, зайцы, пингвины, птицы и белый гусь.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23273a2d'/%3E%3Ccircle cx='39' cy='24' r='11' fill='%23d79e3c'/%3E%3Cpath d='M9 41c8-9 15-3 23-5s13-7 23-3v12H9z' fill='%23f0c9a4'/%3E%3Cpath d='M9 46c10-4 18 1 28-1s11-2 18-1v8H9z' fill='%239a8d79'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./styles.css">
   <script>
@@ -54,16 +54,28 @@
 
     <!-- ── Top-right controls ─────────────────────────────────────── -->
     <div class="top-actions">
-      <button id="forestToggle" class="forest-toggle glass" type="button" aria-pressed="true" title="Схематический лес из простых примитивов (клавиша F)">
-        <span class="tree-ico" aria-hidden="true">
-          <svg viewBox="0 0 32 32"><path d="M16 3 7.5 15h5L6 24h8v5h4v-5h8l-6.5-9h5z" fill="currentColor"/></svg>
-        </span>
-        <span class="forest-copy">
-          <span class="forest-title">Схематический лес</span>
-          <span class="forest-state" id="forestState">включён</span>
-        </span>
-        <span class="switch" aria-hidden="true"><i></i></span>
-      </button>
+      <div class="top-row">
+        <button id="forestToggle" class="forest-toggle glass" type="button" aria-pressed="true" title="Схематический лес из простых примитивов (клавиша F)">
+          <span class="tree-ico" aria-hidden="true">
+            <svg viewBox="0 0 32 32"><path d="M16 3 7.5 15h5L6 24h8v5h4v-5h8l-6.5-9h5z" fill="currentColor"/></svg>
+          </span>
+          <span class="forest-copy">
+            <span class="forest-title">Схематический лес</span>
+            <span class="forest-state" id="forestState">включён</span>
+          </span>
+          <span class="switch" aria-hidden="true"><i></i></span>
+        </button>
+        <div class="season-toggle glass" id="seasonToggle" role="group" aria-label="Сезон: зима или лето">
+          <button id="seasonWinter" class="season-btn" type="button" aria-pressed="true" title="Зимний новогодний режим: снег, ёлка с гирляндами и игрушками (клавиша S)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5v19M3.8 7.2l16.4 9.6M20.2 7.2 3.8 16.8" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/><path d="M12 5.6 9.9 3.7M12 5.6l2.1-1.9M12 18.4l-2.1 1.9M12 18.4l2.1 1.9M6.3 8.8 3.7 8.3M6.3 15.2l-2.6.5M17.7 8.8l2.6-.5M17.7 15.2l2.6.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            <span>Зима</span>
+          </button>
+          <button id="seasonSummer" class="season-btn" type="button" aria-pressed="false" title="Летний режим: зелёная поляна без снега и украшений (клавиша S)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.1" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2.6v2.5M12 18.9v2.5M2.6 12h2.5M18.9 12h2.5M5.4 5.4l1.8 1.8M16.8 16.8l1.8 1.8M18.6 5.4l-1.8 1.8M7.2 16.8l-1.8 1.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+            <span>Лето</span>
+          </button>
+        </div>
+      </div>
       <div class="action-row">
         <button id="spinToggle" class="chip glass" type="button" aria-pressed="true" title="Автоматическое вращение (пробел)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><path d="M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -123,7 +135,7 @@
         <div class="loader-sun" aria-hidden="true"></div>
         <div class="loader-brand">SHPITZ WOLF / PETSUN</div>
         <h2 class="loader-title">Лесная поляна</h2>
-        <p class="loader-sub">Собираем лес, расставляем сосны и прогреваем свет…</p>
+        <p class="loader-sub">Собираем зимний лес, наряжаем ёлку и зажигаем огонь…</p>
         <div class="loader-status-row">
           <span id="loaderStatus">Загружаем сцену…</span>
           <span id="loaderPct">0%</span>

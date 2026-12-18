@@ -34,7 +34,7 @@ jobs:
       - name: Stage static site (only runtime files)
         run: |
           mkdir -p _site
-          cp deliverables/web/index.html deliverables/web/styles.css deliverables/web/app.js deliverables/web/fauna.js deliverables/web/music.js _site/
+          cp deliverables/web/index.html deliverables/web/styles.css deliverables/web/app.js deliverables/web/fauna.js deliverables/web/music.js deliverables/web/winter.js _site/
           cp -r deliverables/web/vendor _site/vendor
           cp -r deliverables/web/assets _site/assets
           touch _site/.nojekyll
