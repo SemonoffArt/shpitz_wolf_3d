@@ -8,7 +8,7 @@ import { GLTFLoader } from './vendor/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from './vendor/jsm/environments/RoomEnvironment.js';
 import { createFauna } from './fauna.js';
 import { createAmbientMusic } from './music.js';
-import { createWinter } from './winter.js';
+import { createWinter, createCamperSnow } from './winter.js';
 
 /* ── Livery catalogue ─────────────────────────────────────────────────── */
 const LIVERIES = [
@@ -444,6 +444,8 @@ const FOREST_WINTER = {
 
 // Collected while the schematic forest is built, then handed to winter.js.
 const coniferTrees = [];
+const deciduousTrees = [];
+const deciduousLeaves = [];
 const snowRocks = [];
 const seasonalRefs = { grass: null, flowers: null };
 
@@ -519,6 +521,8 @@ function addDeciduous(group, scale, leafSet, trunkMat = FOREST.trunkDark) {
   g.scale.set(scale, scale * rr(0.94, 1.08), scale);
   g.rotation.y = rr(0, Math.PI * 2);
   group.add(g);
+  deciduousTrees.push(g);
+  deciduousLeaves.push(c1, c2, c3);
   return g;
 }
 
@@ -824,12 +828,18 @@ const winter = createWinter({
   groundMat,
   renderer,
   conifers: coniferTrees,
+  deciduous: deciduousTrees,
   rocks: snowRocks,
   pineTiers,
 });
 // the little tree is part of the forest and a small navigation obstacle
 if (winter && winter._treePos) {
   navObstacles.push({ x: winter._treePos.x, z: winter._treePos.z, r: 0.5, kind: 'tree' });
+}
+// Snowdrifts are solid for the navigation grid as well: hares, the goose and
+// landing birds walk around them instead of being buried in the drifts.
+if (winter && winter.driftObstacles) {
+  winter.driftObstacles.forEach((o) => navObstacles.push({ x: o.x, z: o.z, r: o.r, kind: o.kind }));
 }
 
 const SEASON_CFG = {
@@ -858,6 +868,9 @@ function applyForestSeason(isWinter) {
     else val.color.setHex(target);
   }
   hillMats.forEach((m, i) => m.color.setHex(isWinter ? HILL_WINTER[i] : HILL_SUMMER[i]));
+  // Deciduous trees are bare in winter: hide every leaf canopy and show the
+  // instanced branch skeletons; in summer the leaves return and branches hide.
+  deciduousLeaves.forEach((m) => { m.visible = !isWinter; });
   if (seasonalRefs.grass) seasonalRefs.grass.visible = !isWinter;
   if (seasonalRefs.flowers) seasonalRefs.flowers.visible = !isWinter;
   // warm dust motes belong to summer; winter shows falling snowflakes instead
@@ -988,6 +1001,12 @@ function prepareVehicle(livery, gltf) {
   // GKA L500 drawbar box + its cradle: one visibility group, toggled from the UI.
   wrapper.userData.boxParts = boxParts;
   boxParts.forEach((o) => { o.visible = boxOn; });
+  // winter-only snow on the camper surfaces (roof, awning, rack, box lid)
+  const camperSnow = createCamperSnow();
+  camperSnow.setSeason(winterOn);
+  camperSnow.setBoxVisible(boxOn);
+  wrapper.userData.camperSnow = camperSnow;
+  wrapper.add(camperSnow.group);
   return wrapper;
 }
 
@@ -1161,6 +1180,10 @@ function setWinter(on, opts = {}) {
   if (seasonWinterBtn) seasonWinterBtn.setAttribute('aria-pressed', String(isWinter));
   if (seasonSummerBtn) seasonSummerBtn.setAttribute('aria-pressed', String(!isWinter));
   if (winter) winter.setEnabled(isWinter);
+  if (fauna) fauna.setWinter(isWinter);
+  for (const wrapper of vehicles.values()) {
+    if (wrapper.userData.camperSnow) wrapper.userData.camperSnow.setSeason(isWinter);
+  }
   applyForestSeason(isWinter);
   applySeasonLighting(isWinter);
   updateSceneCaption();
@@ -1185,6 +1208,7 @@ function setBox(on) {
   for (const wrapper of vehicles.values()) {
     const parts = wrapper.userData.boxParts || [];
     parts.forEach((o) => { o.visible = on; total += 1; if (o.visible) shown += 1; });
+    if (wrapper.userData.camperSnow) wrapper.userData.camperSnow.setBoxVisible(on);
   }
   // tiny diagnostic hook for the automated checks (not used by the UI)
   document.documentElement.dataset.boxParts = String(total);
@@ -1227,6 +1251,7 @@ fauna = createFauna({
   tipEl: faunaTip,
   tipNameEl: faunaTipName,
 });
+fauna.setWinter(winterOn);
 
 // ── Calm ambient music (Web Audio, no files) ───────────────────────────────
 // The music is enabled by default and starts on the first pointer/key gesture
@@ -1299,6 +1324,8 @@ window.__fauna = {
     controls.update();
     controls.enableDamping = damp;
     camera.updateMatrixWorld();
+    // staging helper paints immediately, so a frozen (hold) frame can be composed
+    renderer.render(scene, camera);
     return camera.position.toArray().map((n) => +n.toFixed(2));
   },
   state: () => ({
@@ -1325,6 +1352,16 @@ window.__season = {
   set: (winter) => setWinter(!!winter),
   toggle: () => setWinter(!winterOn),
   treeScreen: () => (winter ? winter.screenBounds(camera) : null),
+  // project a world point to viewport pixels (read-only QA/diagnostic helper)
+  project: (x, y, z) => {
+    const v = new THREE.Vector3(x, y, z).project(camera);
+    return [Math.round((v.x * 0.5 + 0.5) * window.innerWidth), Math.round((-0.5 * v.y + 0.5) * window.innerHeight)];
+  },
+  camperSnow: () => {
+    const w = currentWrapper;
+    const cs = w && w.userData.camperSnow;
+    return cs ? { livery: w.userData.livery ? w.userData.livery.id : null, ...cs.debug() } : null;
+  },
   info: () => ({
     season: winterOn ? 'winter' : 'summer',
     isWinter: winterOn,
@@ -1353,8 +1390,17 @@ window.__season = {
       bushColor: '#' + FOREST.bushes[0].color.getHexString(),
       rockColor: '#' + FOREST.rocks[0].color.getHexString(),
       hillColor: '#' + hillMats[0].color.getHexString(),
+      deciduousLeavesTotal: deciduousLeaves.length,
+      deciduousLeavesVisible: deciduousLeaves.filter((m) => m.visible).length,
+      bareBranches: winter ? winter.debug().bare : null,
     },
     winterMode: winter ? winter.debug() : null,
+    hares: fauna ? fauna.harePalette() : null,
+    camperSnow: (() => {
+      const w = currentWrapper;
+      const cs = w && w.userData.camperSnow;
+      return cs ? { livery: w.userData.livery ? w.userData.livery.id : null, ...cs.debug() } : null;
+    })(),
   }),
 };
 window.__winter = winter;
@@ -1468,7 +1514,7 @@ function animate() {
 
   // forest fauna: idle grazing / trotting / hopping, reactions to clicks
   if (fauna) fauna.update(t, dt);
-  if (winter) winter.update(t);
+  if (winter) winter.update(t, dt, fauna ? fauna.animals : null, forestOn);
 
   renderer.render(scene, camera);
 }

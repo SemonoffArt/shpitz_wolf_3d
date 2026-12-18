@@ -61,6 +61,20 @@ const M = {
   penguinOrangeDark: std(0xc97824),
 };
 
+// Seasonal hare coats: warm brown/tan in summer, Arctic white in winter (the
+// default web mode).  Only the hare materials are recoloured; eyes/nose/ears
+// keep their tiny accents, and the summer colours return with «Лето».
+const HARE_COAT = {
+  summer: { hare: 0xb6a486, hareDark: 0x8f7d63, hareCream: 0xf2e8d2, hareEar: 0xe4b9a5, hareNose: 0x7a5850 },
+  winter: { hare: 0xf1efe8, hareDark: 0xcdd6da, hareCream: 0xfdfcf8, hareEar: 0xecd6cf, hareNose: 0x8c7578 },
+};
+let hareWinter = false;
+function applyHareCoat(on) {
+  hareWinter = !!on;
+  const coat = hareWinter ? HARE_COAT.winter : HARE_COAT.summer;
+  for (const key of Object.keys(coat)) M[key].color.setHex(coat[key]);
+}
+
 const GEO = {
   ico: new THREE.IcosahedronGeometry(1, 0),
   ico1: new THREE.IcosahedronGeometry(1, 1),
@@ -934,16 +948,20 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
   animals.push(makeHare({ id: 'hare-1', x: h1.x, z: h1.z, seed: 0.31 }));
   animals.push(makeHare({ id: 'hare-2', x: h2.x, z: h2.z, seed: 1.42 }));
   animals.push(makeHare({ id: 'hare-3', x: h3.x, z: h3.z, seed: 2.63 }));
-  // Two penguins standing close together beside the campfire on the camper
-  // side of the fire, a little closer to the camper than the fire centre
-  // (fire at 3.15,2.60), both facing the flames.  They are static props for
-  // the flock, so they stand just outside the camper shell / fire ring rather
-  // than on the walkable nav grid (which keeps a wider clearance).  The goose
+  // Two penguins stand on a semicircular arc around the campfire (fire at
+  // 3.15, 2.60): one on the camper-side left flank, one on the right flank
+  // near the little fir, both on the camper-facing half of the circle and
+  // facing the flames.  They are static props for the flock, so they stand
+  // just outside the fire ring rather than on the walkable nav grid; the goose
   // ignores them.
-  const p1 = { x: 1.40, z: 1.92 }; // ground yaw -0.371: looks at the fire
-  const p2 = { x: 2.10, z: 1.94 }; // ground yaw -0.561: looks at the fire
-  const penguin1 = makePenguin({ id: 'penguin-1', x: p1.x, z: p1.z, yaw: -0.371, scale: 0.88, seed: 0.71, lookBias: 0.06 });
-  const penguin2 = makePenguin({ id: 'penguin-2', x: p2.x, z: p2.z, yaw: -0.561, scale: 0.79, seed: 1.93, lookBias: -0.06 });
+  const FIRE = { x: 3.15, z: 2.60 };
+  const p1 = { x: 1.80, z: 2.10 }; // left flank of the fire, r≈1.44 m
+  const p2 = { x: 3.78, z: 1.42 }; // right flank of the fire, r≈1.34 m, in front of the fir
+  // fauna convention: local +X is forward; yaw = atan2(-dz, dx) toward the fire
+  const yaw1 = Math.atan2(-(FIRE.z - p1.z), FIRE.x - p1.x);
+  const yaw2 = Math.atan2(-(FIRE.z - p2.z), FIRE.x - p2.x);
+  const penguin1 = makePenguin({ id: 'penguin-1', x: p1.x, z: p1.z, yaw: yaw1, scale: 0.88, seed: 0.71, lookBias: 0.04 });
+  const penguin2 = makePenguin({ id: 'penguin-2', x: p2.x, z: p2.z, yaw: yaw2, scale: 0.79, seed: 1.93, lookBias: -0.04 });
   penguin1.partner = penguin2; penguin2.partner = penguin1;
   animals.push(penguin1, penguin2);
   const birdSpots = [[1.15, -6.35], [1.55, -6.55], [0.9, -6.65]];
@@ -1331,8 +1349,12 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       b.flyT = b.flyDur;
       const spotIdx = (4 + flightCount * 3 + i * 3) % LAND_SPOTS.length;
       b.spotIndex = spotIdx;
-      b.landX = LAND_SPOTS[spotIdx][0];
-      b.landZ = LAND_SPOTS[spotIdx][1];
+      // Choose a safe landing point around the nominal spot so birds never
+      // land inside a snowdrift, rock, bush or the camper (nav includes the
+      // winter drifts as obstacles).
+      const land = settle(LAND_SPOTS[spotIdx][0], LAND_SPOTS[spotIdx][1], 0.28);
+      b.landX = land.x;
+      b.landZ = land.z;
       b.landYaw = angleTo(b.landX, b.landZ, camera.position.x, camera.position.z) * 0.55 + (i - 1) * 0.35;
     });
     return true;
@@ -1667,6 +1689,12 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
 
   return {
     group, animals, counts, interact, update, screenPositions, clearHover,
+    // winter = white Arctic hare coats (default), summer = brown coats
+    setWinter: (on) => { applyHareCoat(on); return hareWinter; },
+    harePalette: () => ({
+      winter: hareWinter,
+      colors: Object.fromEntries(Object.keys(HARE_COAT.winter).map((k) => [k, '#' + M[k].color.getHexString()])),
+    }),
     setAuto: (on) => { autoSense = !!on; },
     gooseInfo: () => ({
       mode: goose.mode, x: +goose.x.toFixed(2), z: +goose.z.toFixed(2),

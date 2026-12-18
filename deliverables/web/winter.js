@@ -158,6 +158,240 @@ function starGeometry(outer, inner, depth) {
   return geo;
 }
 
+/* ── Footprint shapes in the snow (local: x = lateral, y = forward) ─────── */
+function footprintShapes() {
+  const ellipse = (cx, cy, rx, ry, rot, segs = 8) => {
+    const pts = [];
+    const c = Math.cos(rot), s = Math.sin(rot);
+    for (let i = 0; i < segs; i++) {
+      const a = (i / segs) * TAU;
+      const x = Math.cos(a) * rx, y = Math.sin(a) * ry;
+      pts.push([cx + x * c - y * s, cy + x * s + y * c]);
+    }
+    const tris = [];
+    for (let i = 0; i < segs; i++) tris.push([[cx, cy], pts[i], pts[(i + 1) % segs]]);
+    return tris;
+  };
+  // Hare: a pair of long hind-foot pads side by side, slightly splayed.
+  const hare = [
+    ...ellipse(-0.040, 0.006, 0.024, 0.072, 0.17, 8),
+    ...ellipse(0.040, -0.006, 0.024, 0.072, -0.17, 8),
+  ];
+  // Goose / penguin: three-toed webbed print (fan of a scalloped outline).
+  const web = [
+    [0, 0.105], [0.024, 0.070], [0.050, 0.090], [0.071, 0.044], [0.078, 0.004],
+    [0.049, -0.042], [0.024, -0.026], [0, -0.072], [-0.024, -0.026],
+    [-0.049, -0.042], [-0.078, 0.004], [-0.071, 0.044], [-0.050, 0.090], [-0.024, 0.070],
+  ];
+  const goose = [];
+  for (let i = 0; i < web.length; i++) goose.push([[0, 0.01], web[i], web[(i + 1) % web.length]]);
+  // Small bird: three slender claw/toe marks.
+  const bird = [];
+  for (const a of [-0.55, 0, 0.55]) {
+    const dx = Math.sin(a), dy = Math.cos(a);
+    const px = Math.cos(a), py = -Math.sin(a);
+    const bx = 0, by = 0.004, w = 0.010, len = 0.078;
+    bird.push([[bx - px * w, by - py * w], [bx + px * w, by + py * w], [dx * len, dy * len]]);
+  }
+  return { hare, goose, bird };
+}
+
+/* ── Snow lying on the camper's surfaces (web-only winter layer) ──────────
+   All coordinates are in the prepared vehicle wrapper's local frame
+   (body roof y≈2.47, awning roll z≈0.85..1.07 on the door side, GKA box
+   x≈1.06..1.54 / y≈0.24..0.85, rear bike rack top y≈2.39).  The same
+   geometry is reused for all nine livery wrappers; the box lid snow is a
+   separate group so the «Кофр» toggle hides it together with the box.     */
+let camperSnowAssets = null;
+function getCamperSnowAssets() {
+  if (camperSnowAssets) return camperSnowAssets;
+  const ico = new THREE.IcosahedronGeometry(1, 1);
+  const mats = [
+    new THREE.MeshStandardMaterial({ color: 0xf4f9fd, roughness: 0.9, metalness: 0, flatShading: true, envMapIntensity: 0.35 }),
+    new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, metalness: 0, flatShading: true, envMapIntensity: 0.32 }),
+    new THREE.MeshStandardMaterial({ color: 0xe3eef8, roughness: 0.9, metalness: 0, flatShading: true, envMapIntensity: 0.34 }),
+    new THREE.MeshStandardMaterial({ color: 0xd9e6f2, roughness: 0.92, metalness: 0, flatShading: true, envMapIntensity: 0.3 }),
+  ];
+  camperSnowAssets = { ico, mats };
+  return camperSnowAssets;
+}
+
+export function createCamperSnow() {
+  const { ico, mats } = getCamperSnowAssets();
+  const group = new THREE.Group();
+  group.name = 'CamperSnow';
+  let seasonOn = false, boxOn = true;
+  let snowIndex = 0;
+
+  const makeGroup = (name) => { const g = new THREE.Group(); g.name = name; group.add(g); return g; };
+  const roof = makeGroup('CamperSnowRoof');
+  const awning = makeGroup('CamperSnowAwning');
+  const rack = makeGroup('CamperSnowRack');
+  const box = makeGroup('CamperSnowBox');
+
+  const blob = (parent, tag, [x, y, z, sx, sy, sz, mi = 0, rot = 0]) => {
+    const m = new THREE.Mesh(ico, mats[mi % mats.length]);
+    m.name = `CamperSnow_${tag}_${++snowIndex}`;
+    m.position.set(x, y, z);
+    m.scale.set(sx, sy, sz);
+    m.rotation.set(0, rot, 0);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    parent.add(m);
+    return m;
+  };
+
+  // Roof blanket: a 20 cm cushion following the flat roof (x≈-2.05..0.85,
+  // z≈-1.12..0.88), with soft overhanging lips front/rear and wind-blown
+  // ridges.  The lower halves of the blobs sink into the roof, so only the
+  // rounded snow cap and its edge read.
+  [
+    [-0.64, 2.48, -0.14, 1.46, 0.19, 1.04, 0, 0.04],   // main cushion
+    [-1.80, 2.44, -0.12, 0.38, 0.14, 0.94, 2, 0.10],   // rear lip
+    [0.58, 2.40, -0.08, 0.38, 0.13, 0.90, 1, -0.08],   // front lip
+    [-1.36, 2.60, -0.42, 0.48, 0.085, 0.34, 1, 0.25],  // drifts / ridges on top
+    [-0.92, 2.62, 0.22, 0.56, 0.08, 0.32, 0, -0.18],
+    [-0.46, 2.63, -0.48, 0.50, 0.085, 0.28, 2, 0.12],
+    [-0.02, 2.61, 0.16, 0.48, 0.085, 0.34, 1, -0.22],
+    [0.30, 2.54, -0.28, 0.34, 0.08, 0.32, 3, 0.30],
+    [-1.64, 2.57, 0.40, 0.32, 0.075, 0.26, 0, 0.42],
+    [-0.62, 2.55, 0.80, 1.12, 0.13, 0.24, 2, 0.05],    // door-side overhang
+  ].forEach((d) => blob(roof, 'Roof', d));
+
+  // Snow resting on the rolled awning on the door side (x≈-1.9..0.54, z≈0.96).
+  [
+    [-1.25, 2.47, 0.955, 0.62, 0.085, 0.115, 0, 0.03],
+    [-0.22, 2.48, 0.955, 0.62, 0.09, 0.12, 1, -0.03],
+    [0.45, 2.44, 0.955, 0.16, 0.075, 0.105, 2, 0.10],
+  ].forEach((d) => blob(awning, 'Awning', d));
+
+  // Small snow clumps on the rear bike-rack uprights / centre T-bar.
+  [
+    [-2.10, 2.38, -0.54, 0.10, 0.06, 0.17, 0, 0.12],
+    [-2.10, 2.38, 0.29, 0.10, 0.06, 0.17, 2, -0.10],
+    [-2.11, 2.42, -0.16, 0.09, 0.05, 0.13, 1, 0.20],
+  ].forEach((d) => blob(rack, 'Rack', d));
+
+  // Snow cap on the black GKA L500 box lid (x≈1.06..1.54, z≈-0.66..0.40,
+  // lid top y≈0.81..0.85) — hidden together with the box by «Кофр» / B.
+  [
+    [1.30, 0.82, -0.12, 0.27, 0.12, 0.49, 0, 0.03],
+    [1.28, 0.85, -0.42, 0.20, 0.075, 0.17, 1, 0.15],
+    [1.35, 0.85, -0.12, 0.20, 0.085, 0.20, 2, -0.12],
+    [1.28, 0.82, 0.20, 0.21, 0.07, 0.16, 1, 0.22],
+    [1.31, 0.82, 0.355, 0.18, 0.06, 0.075, 3, -0.05],
+  ].forEach((d) => blob(box, 'Box', d));
+
+  function apply() {
+    group.visible = seasonOn;
+    box.visible = seasonOn && boxOn;
+  }
+  function setSeason(on) { seasonOn = !!on; apply(); }
+  function setBoxVisible(on) { boxOn = !!on; apply(); }
+
+  function boundsOf(obj) {
+    obj.updateWorldMatrix(true, true);
+    const b = new THREE.Box3().setFromObject(obj);
+    if (b.isEmpty()) return null;
+    const round = (n) => +n.toFixed(2);
+    return { min: [round(b.min.x), round(b.min.y), round(b.min.z)], max: [round(b.max.x), round(b.max.y), round(b.max.z)] };
+  }
+  function debug() {
+    return {
+      season: seasonOn, boxAllowed: boxOn,
+      visible: group.visible, roofVisible: group.visible && roof.visible,
+      awningVisible: group.visible && awning.visible,
+      rackVisible: group.visible && rack.visible,
+      boxVisible: group.visible && box.visible,
+      parts: {
+        roof: roof.children.length, awning: awning.children.length,
+        rack: rack.children.length, box: box.children.length,
+      },
+      total: roof.children.length + awning.children.length + rack.children.length + box.children.length,
+      bounds: {
+        roof: boundsOf(roof), awning: boundsOf(awning), rack: boundsOf(rack), box: boundsOf(box),
+      },
+    };
+  }
+  apply();
+  return { group, boxSnow: box, roofSnow: roof, awningSnow: awning, rackSnow: rack, setSeason, setBoxVisible, debug };
+}
+
+/* ── Bare winter branches of the deciduous trees ──────────────────────────
+   Local segments [ax,ay,az, bx,by,bz, radius] for one leafless crown.  A
+   seeded generator gives each tree a slightly different fork while the
+   shared 5-sided tapered cylinder keeps the whole ring at one instanced
+   draw call.  Leaf canopies are hidden by app.js in winter.               */
+function bareBranchSegments(seed) {
+  let s = ((seed + 1) * 7919 + 104729) % 233280;
+  const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+  const segs = [];
+  const add = (a, b, r) => segs.push([a[0], a[1], a[2], b[0], b[1], b[2], r]);
+  const base = [0, 1.62, 0];
+  // central leader (3 tapering segments)
+  let p = base;
+  const lead = [
+    [0.07 + (rnd() - 0.5) * 0.1, 2.55, 0.05],
+    [(rnd() - 0.5) * 0.36, 3.42, (rnd() - 0.5) * 0.32],
+    [(rnd() - 0.5) * 0.32, 4.32, (rnd() - 0.5) * 0.3],
+  ];
+  const leadR = [0.13, 0.095, 0.06];
+  lead.forEach((q, i) => { add(p, q, leadR[i]); p = q; });
+  // five main boughs, each bending upward and ending in two twigs
+  const az0 = [-2.48, -1.25, 0.02, 1.3, 2.56];
+  for (let i = 0; i < 5; i++) {
+    const az = az0[i] + (rnd() - 0.5) * 0.32;
+    const y0 = 1.5 + rnd() * 0.28;
+    const a = [0, y0, 0];
+    const len1 = 1.0 + rnd() * 0.38;
+    const el1 = 0.68 + rnd() * 0.2;
+    const mid = [
+      Math.cos(az) * Math.cos(el1) * len1,
+      y0 + Math.sin(el1) * len1,
+      Math.sin(az) * Math.cos(el1) * len1,
+    ];
+    const az2 = az + (rnd() - 0.5) * 0.55;
+    const el2 = 0.8 + rnd() * 0.22;
+    const len2 = 0.72 + rnd() * 0.42;
+    const end = [
+      mid[0] + Math.cos(az2) * Math.cos(el2) * len2,
+      mid[1] + Math.sin(el2) * len2,
+      mid[2] + Math.sin(az2) * Math.cos(el2) * len2,
+    ];
+    add(a, mid, 0.12);
+    add(mid, end, 0.068);
+    // side twig off the first bend
+    const azT = az + (rnd() < 0.5 ? 0.75 : -0.7);
+    const elT = 0.55 + rnd() * 0.35;
+    const lenT = 0.42 + rnd() * 0.3;
+    add(mid, [
+      mid[0] + Math.cos(azT) * Math.cos(elT) * lenT,
+      mid[1] + Math.sin(elT) * lenT,
+      mid[2] + Math.sin(azT) * Math.cos(elT) * lenT,
+    ], 0.036);
+    // short upward twig near the tip
+    const azT2 = az2 + (rnd() - 0.5) * 1.1;
+    const elT2 = 0.95 + rnd() * 0.25;
+    const lenT2 = 0.36 + rnd() * 0.26;
+    const tipBase = [end[0] * 0.45 + mid[0] * 0.55, end[1] * 0.45 + mid[1] * 0.55, end[2] * 0.45 + mid[2] * 0.55];
+    add(tipBase, [
+      tipBase[0] + Math.cos(azT2) * Math.cos(elT2) * lenT2,
+      tipBase[1] + Math.sin(elT2) * lenT2,
+      tipBase[2] + Math.sin(azT2) * Math.cos(elT2) * lenT2,
+    ], 0.032);
+  }
+  // two low spreading boughs for a fuller leafless silhouette
+  for (const az of [0.62 + rnd() * 0.2, 3.82 + rnd() * 0.2]) {
+    const a = [0, 1.65, 0];
+    const len = 0.85 + rnd() * 0.28;
+    const el = 0.58 + rnd() * 0.15;
+    const b = [Math.cos(az) * Math.cos(el) * len, 1.65 + Math.sin(el) * len, Math.sin(az) * Math.cos(el) * len];
+    add(a, b, 0.085);
+    add(b, [b[0] + Math.cos(az + 0.25) * 0.45, b[1] + 0.28, b[2] + Math.sin(az + 0.25) * 0.45], 0.038);
+  }
+  return segs;
+}
+
 /* ── Small Christmas tree ───────────────────────────────────────────────── */
 function buildTree() {
   const group = new THREE.Group();
@@ -408,7 +642,7 @@ function buildTree() {
 
 /* ── Winter factory ─────────────────────────────────────────────────────── */
 export function createWinter({
-  scene, forestGroup, groundMat, renderer = null, conifers = [], rocks = [], pineTiers = [],
+  scene, forestGroup, groundMat, renderer = null, conifers = [], deciduous = [], rocks = [], pineTiers = [],
 }) {
   let enabled = false;
   const summerMap = groundMat.map;
@@ -463,6 +697,55 @@ export function createWinter({
   }
   forestGroup.add(capGroup);
 
+  // ── bare branches of the deciduous trees (winter only, 1 draw call) ────
+  let bareBranches = null;
+  let branchCount = 0;
+  if (deciduous.length) {
+    forestGroup.updateMatrixWorld(true);
+    const unitBranch = new THREE.CylinderGeometry(0.5, 1, 1, 5, 1);
+    const branchMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff, roughness: 0.95, metalness: 0, flatShading: true, envMapIntensity: 0.2,
+    });
+    const mats = [];
+    const colors = [];
+    const barkCols = [0x4a392d, 0x554236, 0x41332a, 0x4e3d31];
+    const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _dir = new THREE.Vector3();
+    const _mid = new THREE.Vector3(), _scl = new THREE.Vector3();
+    const _q = new THREE.Quaternion(), _local = new THREE.Matrix4();
+    const UP = new THREE.Vector3(0, 1, 0);
+    deciduous.forEach((tree, k) => {
+      for (const seg of bareBranchSegments(k)) {
+        _a.set(seg[0], seg[1], seg[2]);
+        _b.set(seg[3], seg[4], seg[5]);
+        _dir.copy(_b).sub(_a);
+        const len = _dir.length();
+        if (len < 0.01) continue;
+        _dir.normalize();
+        _mid.copy(_a).add(_b).multiplyScalar(0.5);
+        _q.setFromUnitVectors(UP, _dir);
+        _scl.set(seg[6], len, seg[6]);
+        _local.compose(_mid, _q, _scl);
+        mats.push(new THREE.Matrix4().multiplyMatrices(tree.matrixWorld, _local));
+        colors.push(barkCols[(k + mats.length) % barkCols.length]);
+      }
+    });
+    bareBranches = new THREE.InstancedMesh(unitBranch, branchMat, mats.length);
+    bareBranches.name = 'DeciduousBareBranches';
+    bareBranches.castShadow = true;
+    bareBranches.receiveShadow = false;
+    bareBranches.frustumCulled = false;
+    bareBranches.visible = false;
+    const bc = new THREE.Color();
+    mats.forEach((m, i) => {
+      bareBranches.setMatrixAt(i, m);
+      bareBranches.setColorAt(i, bc.setHex(colors[i]));
+    });
+    bareBranches.instanceMatrix.needsUpdate = true;
+    if (bareBranches.instanceColor) bareBranches.instanceColor.needsUpdate = true;
+    forestGroup.add(bareBranches);
+    branchCount = mats.length;
+  }
+
   // ── snow caps on the low-poly rocks ─────────────────────────────────────
   const rockCapMat = new THREE.MeshStandardMaterial({
     color: 0xf1f6fa, roughness: 0.9, metalness: 0, flatShading: true, envMapIntensity: 0.3,
@@ -486,15 +769,30 @@ export function createWinter({
   const pileMat = new THREE.MeshStandardMaterial({
     color: 0xffffff, roughness: 0.92, metalness: 0.0, flatShading: true, envMapIntensity: 0.28,
   });
+  // Small, low snowdrifts tucked into free pockets at the clearing edge and
+  // in a few gaps between paths.  None covers the bird flock's pecking/
+  // landing spots (rear-right glade, z -7..-2.3) or any animal spawn; every
+  // drift is also registered as a navigation obstacle (driftObstacles), so
+  // hares, the goose and landing birds keep out of them.
   const piles = [
-    [-5.9, 3.7, 1.05, 0.26, 1.9, 0.30], [-6.8, -2.3, 0.82, 0.22, 2.6, -0.40],
-    [6.1, -2.8, 0.95, 0.25, 2.2, 0.20], [6.9, 3.4, 0.78, 0.22, 2.7, -0.30],
-    [-3.8, -5.0, 0.88, 0.23, 2.2, 0.15], [3.0, -5.9, 1.0, 0.26, 2.5, 0.35],
-    [-1.0, 5.4, 0.72, 0.20, 2.3, 0.10], [5.4, 4.9, 0.76, 0.20, 2.0, 0.40],
-    [-7.3, 1.0, 0.8, 0.22, 2.8, 0.20], [1.6, -6.8, 0.9, 0.24, 2.4, -0.25],
-    [-4.4, -3.9, 0.58, 0.16, 2.2, 0.15], [4.5, -4.2, 0.6, 0.17, 2.3, 0.25],
-    [-2.2, 6.4, 0.66, 0.18, 2.4, -0.1], [6.2, -5.2, 0.7, 0.2, 2.2, 0.3],
+    // [x, z, radiusX, height, radiusZ, yaw]
+    [5.00, 4.15, 0.56, 0.17, 0.80, 0.35],   // front-right foreground
+    [-3.55, 2.65, 0.46, 0.13, 0.66, -0.40], // front-left of the camper
+    [-4.35, -3.25, 0.54, 0.15, 0.72, 0.15], // left-rear meadow edge
+    [4.55, -3.85, 0.50, 0.14, 0.76, -0.25], // right of the bird glade
+    [-2.25, 4.80, 0.48, 0.13, 0.68, 0.20],  // near foreground, left of centre
+    [6.35, 4.10, 0.54, 0.16, 0.78, -0.30],  // right foreground edge
+    [8.10, 1.35, 0.76, 0.22, 1.05, 0.25],   // outer right snowbank
+    [7.35, -2.35, 0.74, 0.21, 1.05, -0.30], // outer rear-right
+    [-6.35, 2.90, 0.78, 0.22, 1.08, 0.35],  // outer left-front
+    [-6.25, -3.75, 0.80, 0.23, 1.10, 0.30], // outer left-rear
+    [0.95, -8.15, 0.86, 0.23, 1.18, 0.05],  // behind the bird flock, by the trees
+    [8.85, 0.15, 0.70, 0.21, 1.00, -0.15],  // far right rim
   ];
+  const driftObstacles = piles.map(([x, z, sx, sy, sz, rot]) => ({
+    // conservative circle around the low-poly ellipsoid footprint + margin
+    x, z, r: Math.max(sx, sz) * 0.92, kind: 'drift',
+  }));
   const pileInst = new THREE.InstancedMesh(pileGeo, pileMat, piles.length);
   pileInst.name = 'SnowPiles';
   pileInst.receiveShadow = true;
@@ -573,8 +871,151 @@ export function createWinter({
   nearFlakes.visible = false;
   scene.add(nearFlakes);
 
+  /* ── Fading animal footprints in the snow ─────────────────────────────── */
+  // One dynamic mesh (vertex-coloured RGBA triangles) draws every print; each
+  // print is born where a walking animal's feet cross a step distance and
+  // slowly fades to transparent over its lifetime (hare 9.5 s, goose 12 s,
+  // birds 6.5 s).  Penguins stand still, so they only leave prints if moved.
+  const trackShapes = footprintShapes();
+  const MAX_TRACKS = 260;
+  const MAX_TRACK_TRIS = 18; // hare = 16 tris; webbed = 14; bird = 3
+  const TRACK_CFG = {
+    hare: { shape: 'hare', spacing: 0.31, life: 9.5, size: 1.16, alpha: 0.86, lateral: 0, back: 0.075, jitter: 0.07 },
+    goose: { shape: 'goose', spacing: 0.35, life: 12.0, size: 1.26, alpha: 0.86, lateral: 0.066, back: 0.06, jitter: 0.03 },
+    penguin: { shape: 'goose', spacing: 0.30, life: 11.0, size: 1.20, alpha: 0.82, lateral: 0.064, back: 0.05, jitter: 0 },
+    birds: { shape: 'bird', spacing: 0.085, life: 6.5, size: 1.06, alpha: 0.72, lateral: 0.024, back: 0.015, jitter: 0.16 },
+  };
+  const trackPos = new Float32Array(MAX_TRACKS * MAX_TRACK_TRIS * 3 * 3);
+  const trackCol = new Float32Array(MAX_TRACKS * MAX_TRACK_TRIS * 3 * 4);
+  const trackGeo = new THREE.BufferGeometry();
+  const trackPosAttr = new THREE.BufferAttribute(trackPos, 3).setUsage(THREE.DynamicDrawUsage);
+  const trackColAttr = new THREE.BufferAttribute(trackCol, 4).setUsage(THREE.DynamicDrawUsage);
+  trackGeo.setAttribute('position', trackPosAttr);
+  trackGeo.setAttribute('color', trackColAttr);
+  trackGeo.setDrawRange(0, 0);
+  const trackMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff, vertexColors: true, transparent: true, depthWrite: false,
+    toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    // footprint triangles are generated in local X/Z; DoubleSide keeps them
+    // visible from every orbit angle (viewed from above the winding can flip)
+    side: THREE.DoubleSide,
+  });
+  const trackMesh = new THREE.Mesh(trackGeo, trackMat);
+  trackMesh.name = 'AnimalTracks';
+  trackMesh.frustumCulled = false;
+  trackMesh.renderOrder = 3;
+  trackMesh.visible = false;
+  forestGroup.add(trackMesh);
+  const TRACK_RGB = new THREE.Color(0x2f4359);
+  let trackMarks = [];
+  const trackState = new Map();
+  let trackClock = 0;
+  let trackActive = true;
+
+  function trackFade(mark, age) {
+    const f = Math.max(0, 1 - age / mark.life);
+    // gradual fade: still readable halfway, clearly weaker by ~75 %, gone at life
+    return mark.alpha * Math.pow(f, 0.82);
+  }
+  function clearTracks() {
+    trackMarks = [];
+    trackState.clear();
+    trackGeo.setDrawRange(0, 0);
+    trackMesh.visible = false;
+    trackActive = false;
+  }
+  function updateTracks(dt, animals, active) {
+    trackActive = !!active;
+    if (!enabled || !active || !animals || !animals.length) {
+      if (trackMarks.length || trackState.size) clearTracks();
+      trackMesh.visible = false;
+      return;
+    }
+    trackClock += dt;
+    for (const a of animals) {
+      const cfg = TRACK_CFG[a.kind];
+      if (!cfg) continue;
+      let allowed = true;
+      if (a.kind === 'hare') allowed = !(a.reactT > 0 || a.pairT > 0);
+      else if (a.kind === 'birds') allowed = !(a.flyT > 0 || a.group.position.y > 0.16);
+      else if (a.kind === 'penguin') allowed = !(a.reactT > 0);
+      else if (a.kind === 'goose') allowed = a.mode === 'patrol' || a.mode === 'chase';
+      const x = a.x, z = a.z;
+      let st = trackState.get(a.id);
+      if (!st) { trackState.set(a.id, { x, z, acc: 0, step: 0 }); continue; }
+      const dx = x - st.x, dz = z - st.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 0.95) { st.x = x; st.z = z; st.acc = 0; continue; } // teleport / landing jump
+      if (!allowed) { st.x = x; st.z = z; st.acc = 0; continue; }
+      if (d < 1e-4) continue;
+      const heading = Math.atan2(dx, dz);
+      let fromLast = st.acc;
+      let total = st.acc + d;
+      while (total >= cfg.spacing) {
+        const needed = cfg.spacing - fromLast;
+        const u = Math.min(1, needed / d);
+        const mx = st.x + dx * u, mz = st.z + dz * u;
+        const side = (st.step & 1) ? 1 : -1;
+        st.step += 1;
+        trackMarks.push({
+          kind: a.kind, shape: cfg.shape,
+          x: mx - Math.sin(heading) * cfg.back,
+          z: mz - Math.cos(heading) * cfg.back,
+          yaw: heading + side * cfg.jitter,
+          side, lateral: cfg.lateral,
+          born: trackClock, life: cfg.life, size: cfg.size, alpha: cfg.alpha,
+        });
+        if (trackMarks.length > MAX_TRACKS) trackMarks.shift();
+        fromLast += needed;
+        total -= cfg.spacing;
+      }
+      st.acc = total;
+      st.x = x; st.z = z;
+    }
+    // retire prints whose life has elapsed
+    for (let i = trackMarks.length - 1; i >= 0; i--) {
+      if (trackClock - trackMarks[i].born >= trackMarks[i].life) trackMarks.splice(i, 1);
+    }
+    // repack all live prints into the single dynamic mesh
+    let vt = 0;
+    const maxVerts = trackPos.length / 3;
+    for (const m of trackMarks) {
+      const age = trackClock - m.born;
+      if (age < 0 || age >= m.life) continue;
+      const alpha = trackFade(m, age);
+      if (alpha <= 0.002) continue;
+      const tris = trackShapes[m.shape];
+      const c = Math.cos(m.yaw), s = Math.sin(m.yaw);
+      for (const tri of tris) {
+        for (const pt of tri) {
+          if (vt >= maxVerts) break;
+          const lx = pt[0] + m.side * m.lateral;
+          const ly = pt[1];
+          trackPos[vt * 3] = m.x + (lx * c + ly * s) * m.size;
+          trackPos[vt * 3 + 1] = 0.018;
+          trackPos[vt * 3 + 2] = m.z + (-lx * s + ly * c) * m.size;
+          trackCol[vt * 4] = TRACK_RGB.r;
+          trackCol[vt * 4 + 1] = TRACK_RGB.g;
+          trackCol[vt * 4 + 2] = TRACK_RGB.b;
+          trackCol[vt * 4 + 3] = alpha;
+          vt++;
+        }
+      }
+    }
+    if (vt > 0) {
+      trackGeo.setDrawRange(0, vt);
+      trackPosAttr.needsUpdate = true;
+      trackColAttr.needsUpdate = true;
+      trackMesh.visible = true;
+    } else {
+      trackMesh.visible = false;
+    }
+  }
+
   function setEnabled(on) {
     enabled = !!on;
+    if (!enabled) clearTracks();
+    else trackMesh.visible = false;
     // ground: snow map vs summer meadow map
     groundMat.map = enabled ? snowMap : summerMap;
     groundMat.roughness = enabled ? 0.9 : 1.0;
@@ -587,6 +1028,7 @@ export function createWinter({
     tree.starGlow.visible = enabled;
 
     capGroup.visible = enabled;
+    if (bareBranches) bareBranches.visible = enabled;
     stumpSnow.visible = enabled;
     rockCaps.forEach((c) => { c.visible = enabled; });
     groundSnowGroup.visible = enabled;
@@ -594,7 +1036,7 @@ export function createWinter({
     nearFlakes.visible = enabled;
   }
 
-  function update(t) {
+  function update(t, dt = 0.016, animals = null, active = true) {
     if (!enabled) return;
     // slow, calm snowfall with gentle sideways drift; deterministic in t
     const p = flakeGeo.attributes.position.array;
@@ -624,6 +1066,7 @@ export function createWinter({
     tree.starGlow.scale.set(1.05 * starPulse, 1.05 * starPulse, 1);
     if (tree.starPivot) tree.starPivot.rotation.y = 0.25 + Math.sin(t * 0.7) * 0.22;
     tree.treeLight.intensity = 1.78 + 0.12 * Math.sin(t * 2.1) + 0.06 * Math.sin(t * 5.3 + 0.7);
+    updateTracks(dt, animals, active);
   }
 
   function debug() {
@@ -649,10 +1092,36 @@ export function createWinter({
         falling: enabled && snowflakes.visible,
         flakes: FLAKES + NEAR,
         drifts: piles.length,
+        driftList: piles.map(([x, z, sx, sy, sz, rot], i) => ({
+          x, z, sx, sy, sz, rot, r: +driftObstacles[i].r.toFixed(3),
+        })),
         rockCaps: rockCaps.length,
         coniferCaps: capInstances,
         ground: enabled ? 'snow' : 'summer',
       },
+      bare: {
+        branches: branchCount,
+        visible: !!(bareBranches && bareBranches.visible),
+        trees: deciduous.length,
+      },
+      tracks: (() => {
+        const kinds = { hare: 0, goose: 0, penguin: 0, birds: 0 };
+        let oldest = 0;
+        for (const m of trackMarks) { kinds[m.kind] = (kinds[m.kind] || 0) + 1; oldest = Math.max(oldest, trackClock - m.born); }
+        const samples = trackMarks.slice(-4).map((m) => {
+          const age = trackClock - m.born;
+          return {
+            kind: m.kind, x: +m.x.toFixed(2), z: +m.z.toFixed(2), yaw: +m.yaw.toFixed(2),
+            age: +age.toFixed(2), life: m.life, alpha: +trackFade(m, age).toFixed(3),
+          };
+        });
+        return {
+          active: trackMarks.length, max: MAX_TRACKS, meshVisible: trackMesh.visible,
+          kinds, oldestAge: +oldest.toFixed(2), maxLife: 12,
+          lifetimes: { hare: 9.5, goose: 12, penguin: 11, birds: 6.5 },
+          auto: trackActive, samples,
+        };
+      })(),
     };
   }
 
@@ -692,7 +1161,13 @@ export function createWinter({
 
   return {
     setEnabled, update, debug, screenBounds,
+    driftObstacles,
     _tree: tree, _treePos: TREE_POS,
-    _snow: { flakes: snowflakes, near: nearFlakes, flakeGeo, nearGeo, capGroup, groundSnowGroup, stumpSnow, rockCaps, pileInst },
+    _bare: bareBranches,
+    _snow: { flakes: snowflakes, near: nearFlakes, flakeGeo, nearGeo, capGroup, groundSnowGroup, stumpSnow, rockCaps, pileInst, driftObstacles },
+    _tracks: {
+      mesh: trackMesh, getMarks: () => trackMarks, getClock: () => trackClock,
+      getActive: () => trackActive, alphaOf: (m) => trackFade(m, trackClock - m.born),
+    },
   };
 }
