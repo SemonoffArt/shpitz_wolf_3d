@@ -12,6 +12,11 @@ import * as THREE from 'three';
 // A small fir (≈1.9 m with the star) at the camper-side rear-right of the
 // campfire, close to the embers but outside the fire ring and the fauna paths.
 const TREE_POS = { x: 3.3, z: 0.46, scale: 0.8 };
+// A classic low-poly snowman standing beside the fir on its left/front side.
+// Its feet sit on the edge of the tree's little snow mound and its body is
+// deliberately kept inside the tree's existing 0.5 m navigation obstacle, so
+// hares/geese already walk around it without needing another obstacle.
+const SNOWMAN_POS = { x: 2.57, z: 0.63, rot: 0.34, scale: 0.88 };
 const TAU = Math.PI * 2;
 
 function rng(seed) {
@@ -889,6 +894,206 @@ function buildTree() {
   };
 }
 
+/* ── Snowman beside the Christmas tree (winter only) ───────────────────── */
+function buildSnowman() {
+  const S = SNOWMAN_POS;
+  const group = new THREE.Group();
+  group.name = 'Snowman';
+  group.position.set(S.x, 0, S.z);
+  group.rotation.y = S.rot;
+  group.scale.setScalar(S.scale);
+  group.visible = false;
+
+  const snowMat = (hex) => new THREE.MeshStandardMaterial({
+    color: hex, roughness: 0.92, metalness: 0.0, flatShading: true, envMapIntensity: 0.32,
+  });
+  const snowBottomMat = snowMat(0xe6eef6);
+  const snowMidMat = snowMat(0xf3f8fc);
+  const snowHeadMat = snowMat(0xfcfdff);
+  const coalMat = new THREE.MeshStandardMaterial({ color: 0x1e252c, roughness: 0.55, metalness: 0.08, flatShading: true });
+  const cheekMat = new THREE.MeshStandardMaterial({ color: 0xf1ab9f, roughness: 0.9, metalness: 0.0, flatShading: true });
+  const carrotMat = new THREE.MeshStandardMaterial({ color: 0xf08a32, roughness: 0.7, metalness: 0.0, flatShading: true, emissive: 0x3a1702, emissiveIntensity: 0.22 });
+  const twigMat = new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 0.9, metalness: 0.0, flatShading: true });
+  const hatMat = new THREE.MeshStandardMaterial({ color: 0x27313a, roughness: 0.76, metalness: 0.06, flatShading: true, envMapIntensity: 0.45 });
+  const scarfMat = new THREE.MeshStandardMaterial({ color: 0xc43c36, roughness: 0.78, metalness: 0.02, flatShading: true });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xf0c35a, roughness: 0.36, metalness: 0.55, flatShading: true });
+  const hollyMat = new THREE.MeshStandardMaterial({ color: 0x2e6b4d, roughness: 0.78, metalness: 0.0, flatShading: true });
+  const berryMat = new THREE.MeshStandardMaterial({ color: 0xd93a34, roughness: 0.42, metalness: 0.04, flatShading: true });
+  const ico1 = new THREE.IcosahedronGeometry(1, 1);
+  const ico0 = new THREE.IcosahedronGeometry(1, 0);
+  const dummy = new THREE.Object3D();
+
+  // three faceted snowballs: bottom, torso, head
+  const bottom = new THREE.Mesh(ico1, snowBottomMat);
+  bottom.position.set(0, 0.265, 0);
+  bottom.scale.set(0.31, 0.275, 0.30);
+  const mid = new THREE.Mesh(ico1, snowMidMat);
+  mid.position.set(0, 0.61, 0.008);
+  mid.scale.set(0.23, 0.222, 0.225);
+  const head = new THREE.Mesh(ico1, snowHeadMat);
+  head.position.set(0, 0.94, 0);
+  head.scale.set(0.175, 0.17, 0.168);
+  [bottom, mid, head].forEach((m) => { m.castShadow = true; m.receiveShadow = true; group.add(m); });
+
+  // soft low-poly snow mound under the feet
+  const baseMound = new THREE.Mesh(ico0, snowBottomMat);
+  baseMound.position.set(0.01, 0.035, 0.01);
+  baseMound.scale.set(0.36, 0.065, 0.32);
+  baseMound.rotation.y = 0.42;
+  baseMound.receiveShadow = true;
+  group.add(baseMound);
+
+  // helper: surface z on the front of a snowball ellipsoid
+  const frontZ = (ball, x, y, pad = 0) => {
+    const q = 1 - (x / ball.sx) ** 2 - ((y - ball.cy) / ball.sy) ** 2;
+    return ball.cz + ball.sz * Math.sqrt(Math.max(0.02, q)) + pad;
+  };
+  const B = {
+    head: { cy: 0.94, cz: 0, sx: 0.175, sy: 0.17, sz: 0.168 },
+    mid: { cy: 0.61, cz: 0.008, sx: 0.23, sy: 0.222, sz: 0.225 },
+  };
+
+  // coal details as ONE instanced mesh: two eyes, a dotted smile, three buttons
+  const coalDefs = [];
+  for (const sx of [-1, 1]) {
+    const x = sx * 0.059, y = 0.981;
+    coalDefs.push({ x, y, z: frontZ(B.head, x, y, -0.005), s: 0.021 });
+  }
+  const mouthCount = 5;
+  for (let i = 0; i < mouthCount; i++) {
+    const a = -0.78 + i * (1.56 / (mouthCount - 1));
+    const x = Math.sin(a) * 0.064;
+    const y = 0.887 + 0.020 * (1 - Math.cos(a));
+    coalDefs.push({ x, y, z: frontZ(B.head, x, y, 0.001), s: 0.0115 });
+  }
+  for (const [y, s] of [[0.724, 0.025], [0.624, 0.024], [0.524, 0.022]]) {
+    coalDefs.push({ x: 0, y, z: frontZ(B.mid, 0, y, 0.001), s });
+  }
+  const coal = new THREE.InstancedMesh(ico1, coalMat, coalDefs.length);
+  coal.name = 'SnowmanCoal';
+  coal.castShadow = false;
+  coalDefs.forEach((d, i) => {
+    dummy.position.set(d.x, d.y, d.z);
+    dummy.rotation.set(i * 0.37, i * 0.61, 0);
+    dummy.scale.setScalar(d.s);
+    dummy.updateMatrix();
+    coal.setMatrixAt(i, dummy.matrix);
+  });
+  coal.instanceMatrix.needsUpdate = true;
+  group.add(coal);
+
+  // rosy cheeks
+  for (const sx of [-1, 1]) {
+    const x = sx * 0.104, y = 0.906;
+    const ch = new THREE.Mesh(ico1, cheekMat);
+    ch.position.set(x, y, frontZ(B.head, x, y, -0.006));
+    ch.scale.set(0.033, 0.022, 0.012);
+    ch.rotation.z = sx * 0.18;
+    group.add(ch);
+  }
+
+  // carrot nose pointing forward and slightly up
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.031, 0.155, 7, 1), carrotMat);
+  nose.position.set(0, 0.942, 0.224);
+  nose.rotation.x = Math.PI / 2 - 0.10;
+  nose.rotation.z = 0.06;
+  nose.castShadow = true;
+  group.add(nose);
+
+  // twig arms with little forked branches; local +Z is the front
+  const twigGeo = new THREE.CylinderGeometry(0.62, 1, 1, 5, 1);
+  const twigDefs = [
+    // [ax, ay, az, bx, by, bz, base radius]
+    [-0.195, 0.69, 0.025, -0.475, 0.845, 0.045, 0.021],
+    [-0.385, 0.79, 0.04, -0.425, 0.985, 0.025, 0.013],
+    [-0.425, 0.81, 0.04, -0.575, 0.76, 0.065, 0.012],
+    [0.195, 0.68, 0.025, 0.465, 0.825, 0.055, 0.021],
+    [0.375, 0.77, 0.05, 0.455, 0.965, 0.03, 0.013],
+    [0.415, 0.795, 0.05, 0.565, 0.86, 0.085, 0.012],
+  ];
+  const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _d = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+  twigDefs.forEach(([ax, ay, az, bx, by, bz, r0]) => {
+    _a.set(ax, ay, az); _b.set(bx, by, bz); _d.copy(_b).sub(_a);
+    const len = _d.length();
+    const m = new THREE.Mesh(twigGeo, twigMat);
+    m.position.copy(_a).add(_b).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(UP, _d.normalize());
+    m.scale.set(r0, len, r0);
+    m.castShadow = true;
+    group.add(m);
+  });
+
+  // chunky red scarf: a ring around the neck + gold pin-stripe + hanging tail
+  const scarfWrap = new THREE.Mesh(new THREE.TorusGeometry(0.145, 0.038, 6, 16), scarfMat);
+  scarfWrap.name = 'SnowmanScarf';
+  scarfWrap.rotation.x = Math.PI / 2;
+  scarfWrap.position.set(0, 0.797, 0.008);
+  scarfWrap.scale.set(1.06, 1.04, 1.0);
+  scarfWrap.castShadow = true;
+  group.add(scarfWrap);
+  const scarfTrim = new THREE.Mesh(new THREE.TorusGeometry(0.181, 0.011, 5, 16), goldMat);
+  scarfTrim.rotation.x = Math.PI / 2;
+  scarfTrim.position.set(0, 0.797, 0.008);
+  scarfTrim.scale.set(1.06, 1.04, 1.0);
+  group.add(scarfTrim);
+  const tail = new THREE.Group();
+  tail.name = 'SnowmanScarfTail';
+  tail.position.set(0.132, 0.668, 0.224);
+  tail.rotation.set(0.06, 0.08, -0.17);
+  const tailMain = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.25, 0.042), scarfMat);
+  tailMain.castShadow = true;
+  const tailStripe = new THREE.Mesh(new THREE.BoxGeometry(0.094, 0.048, 0.046), goldMat);
+  tailStripe.position.y = -0.074;
+  const tailTip = new THREE.Mesh(new THREE.BoxGeometry(0.094, 0.024, 0.046), scarfMat);
+  tailTip.position.y = -0.123;
+  tail.add(tailMain, tailStripe, tailTip);
+  group.add(tail);
+
+  // top hat with red band, gold buckle, holly sprig and settled snow
+  const hat = new THREE.Group();
+  hat.name = 'SnowmanHat';
+  hat.position.set(0, 1.102, 0);
+  hat.rotation.set(0.055, 0.05, -0.095);
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.248, 0.265, 0.038, 10, 1), hatMat);
+  brim.position.y = 0.012;
+  const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.158, 0.192, 0.235, 9, 1), hatMat);
+  crown.position.y = 0.143;
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.181, 0.198, 0.060, 9, 1), scarfMat);
+  band.position.y = 0.048;
+  const buckle = new THREE.Mesh(new THREE.BoxGeometry(0.076, 0.066, 0.018), goldMat);
+  buckle.position.set(0, 0.048, 0.196);
+  const buckleIn = new THREE.Mesh(new THREE.BoxGeometry(0.043, 0.036, 0.024), hatMat);
+  buckleIn.position.set(0, 0.048, 0.201);
+  const hatSnow = new THREE.Mesh(ico1, snowHeadMat);
+  hatSnow.name = 'SnowmanHatSnow';
+  hatSnow.position.set(0.004, 0.263, -0.004);
+  hatSnow.scale.set(0.158, 0.042, 0.150);
+  hatSnow.rotation.y = 0.3;
+  [brim, crown, band, buckle, buckleIn, hatSnow].forEach((m) => { m.castShadow = m !== hatSnow; m.receiveShadow = m === hatSnow; hat.add(m); });
+  // holly sprig on the band, left/front side
+  for (const [x, y, z, rz, ry] of [[-0.112, 0.095, 0.15, 0.7, 0.25], [-0.075, 0.105, 0.158, -0.55, 0.15]]) {
+    const leaf = new THREE.Mesh(ico1, hollyMat);
+    leaf.position.set(x, y, z);
+    leaf.scale.set(0.064, 0.021, 0.032);
+    leaf.rotation.set(0.1, ry, rz);
+    hat.add(leaf);
+  }
+  [[-0.095, 0.075, 0.165], [-0.072, 0.072, 0.176], [-0.096, 0.061, 0.169]].forEach(([x, y, z]) => {
+    const berry = new THREE.Mesh(ico0, berryMat);
+    berry.position.set(x, y, z);
+    berry.scale.setScalar(0.017);
+    hat.add(berry);
+  });
+  group.add(hat);
+
+  const parts = {
+    snowballs: 3, baseMound: 1, coalDots: coalDefs.length, eyes: 2, mouthDots: mouthCount, buttons: 3,
+    cheeks: 2, carrotNose: 1, twigs: twigDefs.length, scarfWrap: 1, scarfTrim: 1, scarfTail: 3,
+    hat: 1, hatSnow: 1, hollyLeaves: 2, hollyBerries: 3,
+  };
+  return { group, parts, height: +(1.415 * S.scale).toFixed(2), scale: S.scale };
+}
+
 /* ── Winter factory ─────────────────────────────────────────────────────── */
 export function createWinter({
   scene, forestGroup, groundMat, renderer = null, conifers = [], deciduous = [], rocks = [], pineTiers = [],
@@ -901,6 +1106,10 @@ export function createWinter({
   // ── the small tree by the campfire ──────────────────────────────────────
   const tree = buildTree();
   forestGroup.add(tree.group);
+
+  // ── the snowman standing beside the tree (winter only) ─────────────────
+  const snowman = buildSnowman();
+  forestGroup.add(snowman.group);
 
   // ── snow caps on the conifer tiers (instanced, 4 draw calls) ────────────
   forestGroup.updateMatrixWorld(true);
@@ -1350,6 +1559,7 @@ export function createWinter({
     tree.treeLight.intensity = enabled ? 1.85 : 0;
     tree.tierMats.forEach((m) => m.color.setHex(enabled ? m.userData.winterColor : m.userData.summerColor));
     tree.starGlow.visible = enabled;
+    snowman.group.visible = enabled;
 
     capGroup.visible = enabled;
     if (bareBranches) bareBranches.visible = enabled;
@@ -1414,6 +1624,18 @@ export function createWinter({
         lightsOn: enabled,
         lightIntensity: +tree.treeLight.intensity.toFixed(2),
       },
+      snowman: (() => {
+        snowman.group.updateWorldMatrix(true, true);
+        const b = new THREE.Box3().setFromObject(snowman.group);
+        const r = (n) => +n.toFixed(2);
+        return {
+          x: SNOWMAN_POS.x, z: SNOWMAN_POS.z, rot: SNOWMAN_POS.rot, scale: SNOWMAN_POS.scale,
+          height: snowman.height,
+          visible: !!(enabled && snowman.group.visible && (!snowman.group.parent || snowman.group.parent.visible)),
+          parts: snowman.parts,
+          bounds: { min: [r(b.min.x), r(b.min.y), r(b.min.z)], max: [r(b.max.x), r(b.max.y), r(b.max.z)] },
+        };
+      })(),
       snow: {
         falling: enabled && snowflakes.visible,
         flakes: FLAKES + NEAR,
@@ -1491,6 +1713,7 @@ export function createWinter({
     setEnabled, update, debug, screenBounds,
     driftObstacles,
     _tree: tree, _treePos: TREE_POS,
+    _snowman: snowman.group,
     _bare: bareBranches,
     _bareSnow: bareSnow,
     _snow: { flakes: snowflakes, near: nearFlakes, flakeGeo, nearGeo, capGroup, groundSnowGroup, stumpSnow, rockCaps, pileInst, driftObstacles },
