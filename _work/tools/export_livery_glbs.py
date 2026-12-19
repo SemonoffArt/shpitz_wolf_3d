@@ -1,12 +1,18 @@
-"""Bake all eight livery concepts (all four sides) into GLBs for the web viewer.
+"""Bake the livery concepts (all four sides) into GLBs for the web viewer.
 
 Run:  blender -b deliverables/Shpitz_Wolf.blend -P _work/tools/export_livery_glbs.py
-Output: deliverables/web/assets/models/livery_{key}.glb (8 schemes) + livery_white.glb
-(copied from the Camp Shpitz_Wolf.glb; every GLB includes the GKA L500 drawbar box).
+Output: deliverables/web/assets/models/livery_{key}.glb (14 schemes: 01..08 + six
+poster themes 09..14) + livery_white.glb (copied from the Camp Shpitz_Wolf.glb;
+every GLB includes the GKA L500 drawbar box).
 The main deliverables/Shpitz_Wolf.blend is NOT saved/modified.
+
+Set LIVERY_ONLY to a comma separated list of scheme keys (e.g. LIVERY_ONLY=09_sunset,
+10_sail) to re-export only those GLBs without touching the others.  The white GLB
+is refreshed from deliverables/Shpitz_Wolf.glb in every run.
 """
 from __future__ import annotations
 
+import os
 import shutil
 import sys
 import time
@@ -71,7 +77,15 @@ def main():
         scene.timeline_markers.remove(m)
     root = bpy.data.objects["Shpitz_Wolf"]
     skip = studio_objects()
+    only = {k.strip() for k in os.environ.get("LIVERY_ONLY", "").split(",") if k.strip()}
+    if only:
+        known = {s["key"] for s in RL.SCHEMES}
+        missing = sorted(only - known)
+        if missing:
+            raise SystemExit("Unknown livery keys: " + ", ".join(missing))
     for s in RL.SCHEMES:
+        if only and s["key"] not in only:
+            continue
         RL.apply_scheme(s)
         # parent decals to the model root (identity transform) for a clean hierarchy
         for ov in RL.overlay_objs:

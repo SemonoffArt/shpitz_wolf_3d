@@ -1,9 +1,11 @@
-"""Render four minimalist paint/livery concepts for Shpitz WOLF / PETSUN.
+"""Render the minimalist paint/livery concepts for Shpitz WOLF / PETSUN.
 
-All four sides are painted per concept: right flank, left flank, rear wall and
+Four sides are painted per concept: right flank, left flank, rear wall and
 front nose (Side_Right, Side_Left, Rear_Elevation, Front_Elevation cameras).
-Inspired by the sunset-dune reference palette:
-  ivory sky, ochre sun, peach dune, taupe ridge, sand foreground.
+SCHEMES below holds the four original concepts (01..04, sunset-dune palette),
+the four extended palettes (05..08) and, via poster_livery_art.POSTER_SCHEMES,
+six poster-derived concepts (09..14).  export_livery_glbs.py reuses the same
+definitions to bake each concept into its web GLB.
 The main deliverable model stays white; this script only renders concepts and
 never saves the .blend.
 
@@ -345,6 +347,14 @@ SCHEMES = [
     ),
 ]
 
+# Six poster-inspired web concepts live in their own module so the original
+# four plus four extended schemes above stay untouched.
+try:
+    from poster_livery_art import POSTER_SCHEMES
+    SCHEMES.extend(POSTER_SCHEMES)
+except Exception as _poster_exc:  # pragma: no cover - only during local probing
+    print("WARN poster themes unavailable:", _poster_exc)
+
 # right-flank stripe pieces; the middle piece rides on top of the door face
 STRIPE_SEGS_R = [(0.055, 1.730, -1.006), (1.740, 2.365, -1.034), (2.372, 2.895, -1.006)]
 STRIPE_SEGS_R_SHORT = [(0.055, 1.730, -1.006), (1.740, 2.365, -1.034), (2.372, 2.875, -1.006)]
@@ -586,6 +596,11 @@ def apply_scheme(s):
             surf_grid(f"Livery_Bordeaux_Band_{nm}", surf, out, FY[0], FY[1], zpin[0], zpin[1], m_ochre)
             surf_grid(f"Livery_Bordeaux_Hair_{nm}", surf, out, FY[0], FY[1], zhair[0], zhair[1], m_ivory)
         surf_sun("Livery_Bordeaux_Sun_Rear", x_rear_prof, -1, 0.000, 1.160, 0.075, m_ochre)
+
+    elif key in {s["key"] for s in POSTER_SCHEMES}:
+        # Six poster minimalism themes (09..14): flat matte decal illustrations
+        from poster_livery_art import apply_poster
+        apply_poster(key, s, globals(), COL)
 
 
 # ---------------------------------------------------------------------------
