@@ -1308,10 +1308,9 @@ export function createWinter({
   const piles = [
     // [x, z, radiusX, height, radiusZ, yaw]
     [5.00, 4.15, 0.56, 0.17, 0.80, 0.35],   // front-right foreground
-    // rear-left of the camper: kept well clear of the camper corner (moved
-    // from -3.55,2.65, which pinched against the corner and snagged hares)
-    [-4.35, 3.10, 0.46, 0.13, 0.66, -0.40],
-    [-4.35, -3.25, 0.54, 0.15, 0.72, 0.15], // left-rear meadow edge
+    // The two small left-side drifts that used to sit behind and in front of
+    // the camper (-4.35, 3.10 and -4.35, -3.25) were removed on request: the
+    // whole left flank stays open now.  The larger outer snowbanks remain.
     [4.55, -3.85, 0.50, 0.14, 0.76, -0.25], // right of the bird glade
     [-2.25, 4.80, 0.48, 0.13, 0.68, 0.20],  // near foreground, left of centre
     [6.35, 4.10, 0.54, 0.16, 0.78, -0.30],  // right foreground edge
