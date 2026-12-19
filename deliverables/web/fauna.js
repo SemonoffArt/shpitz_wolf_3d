@@ -1329,7 +1329,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
   // Any ground animal that comes this close to a pecking/landed bird lifts the
   // whole flock (not only the goose and not only a direct click).
   const BIRD_FLUSH_RADIUS = 1.75;
-  const BIRD_LAND_CLEAR = 2.3;
+  const BIRD_LAND_SEP = 0.95; // hard minimum spacing between landing points
   let birdFlushCooldown = 0;
   let birdFlushCount = 0;
   const birdFlushes = [];
@@ -1497,12 +1497,114 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     }
   }
 
+  // Is a ground point at (x,z) visible from the CURRENT camera, on screen in
+  // the clear central area and not hidden behind the caravan?  Uses the same
+  // camper occluders as pick(); landing slots outside this test hid the flock
+  // behind the caravan (click/hover failed).  Restores camera matrices itself.
+  function birdLandingVisible(x, z) {
+    camera.updateMatrixWorld();
+    const w = canvas.clientWidth || window.innerWidth;
+    const h = canvas.clientHeight || window.innerHeight;
+    _center.set(x, 0.24, z); // ~body centre on the ground (hitLift 0.20 + hop)
+    _v.copy(_center).project(camera);
+    if (_v.z > 1 || Math.abs(_v.x) > 0.9 || Math.abs(_v.y) > 0.86) return false;
+    const sx = (_v.x * 0.5 + 0.5) * w, sy = (-_v.y * 0.5 + 0.5) * h;
+    if (sx < 40 || sx > w - 40 || sy < 170 || sy > h - 80) return false;
+    _ray.origin.copy(camera.position);
+    _ray.direction.copy(_center).sub(camera.position).normalize();
+    const camDist = camera.position.distanceTo(_center);
+    for (const box of _occluders) {
+      if (_ray.intersectBox(box, _hit) && _hit.distanceTo(camera.position) < camDist - 0.35) return false;
+    }
+    return true;
+  }
+
   function startBirdFlight() {
     const birds = animals.filter((a) => a.kind === 'birds');
     if (birds.some((b) => b.flyT > 0)) return false;
     flightCount += 1;
     const cx = birds.reduce((s, b) => s + b.homeX, 0) / birds.length;
     const cz = birds.reduce((s, b) => s + b.homeZ, 0) / birds.length;
+    // Plan THREE DIFFERENT landing places before assigning them to birds.
+    // The old per-bird "first clear-enough LAND_SPOT" let all three pick the
+    // same point when the glade was crowded, so they landed in a pile on top
+    // of each other.  Instead sample a small safe grid on the visible front-
+    // left glade (1.40..3.08 x -6.9..-4.5), keep only points that are safe at
+    // 0.30 m AND visible from the CURRENT camera (not behind the caravan, on
+    // screen clear of the HUD), then evaluate every 3-point combination.
+    // Pairwise landing distance is the hard requirement: spaced triples (minimum
+    // separation >= 0.95 m) always beat overlapping ones; extra separation up
+    // to 1.30 m and an all-visible triple earn a bonus; animal clearance/closeness to the
+    // flock centre only break ties.  Result: three birds land ~1.2-1.6 m
+    // apart, never overlapping, and remain clickable/hoverable where they sit.
+    const cands = [];
+    // The full safe grid is kept even where the current camera hides a point:
+    // in a narrow view (or a tight crop) the visible subset alone may not
+    // contain three visible spots >=0.95 m apart, and spacing must win over hiding a
+    // bird.  Each candidate is tagged `vis` (visible from the current camera);
+    // a visibility bonus makes an all-visible spaced triple preferred whenever
+    // one exists, while the wider pool guarantees no overlapping landings.
+    for (let xi = 0; xi <= 6; xi++) {
+      const x = +(1.0 + xi * 0.35).toFixed(2);
+      for (let zi = 0; zi <= 8; zi++) {
+        const z = +(-6.9 + zi * 0.30).toFixed(2);
+        if (!nav.safe(x, z, 0.30)) continue;
+        let clear = Infinity;
+        for (const o of animals) {
+          if (o.kind === 'birds') continue;
+          clear = Math.min(clear, Math.hypot(o.x - x, o.z - z));
+        }
+        cands.push({ idx: 100 + xi * 10 + zi, x, z, clear, vis: birdLandingVisible(x, z) });
+      }
+    }
+    // Fallback for unusual camera angles / tiny viewports with <3 visible grid
+    // points: the visible LAND_SPOTS pool, settled safe and deduplicated.
+    if (cands.length < 3) {
+      for (const idx of [1, 3, 5, 8, 9]) {
+        const p = settle(LAND_SPOTS[idx][0], LAND_SPOTS[idx][1], 0.28);
+        if (cands.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 0.05)) continue;
+        let clear = Infinity;
+        for (const o of animals) {
+          if (o.kind === 'birds') continue;
+          clear = Math.min(clear, Math.hypot(o.x - p.x, o.z - p.z));
+        }
+        cands.push({ idx, x: p.x, z: p.z, clear, vis: birdLandingVisible(p.x, p.z) });
+      }
+    }
+    let plan = null;
+    for (let a = 0; a < cands.length - 2; a++) {
+      for (let b = a + 1; b < cands.length - 1; b++) {
+        for (let c = b + 1; c < cands.length; c++) {
+          const combo = [cands[a], cands[b], cands[c]];
+          let minSep = Infinity;
+          for (let u = 0; u < 3; u++) for (let v = u + 1; v < 3; v++) {
+            minSep = Math.min(minSep, Math.hypot(combo[u].x - combo[v].x, combo[u].z - combo[v].z));
+          }
+          const minClear = Math.min(...combo.map((q) => q.clear));
+          const avgClear = combo.reduce((s, q) => s + q.clear, 0) / 3;
+          const centerD = combo.reduce((s, q) => s + Math.hypot(q.x - cx, q.z - cz), 0);
+          // Lexicographic priorities encoded in one score:
+          //   1) a hard minimum spacing >= 0.95 m between landing points (no
+          //      overlapping pile, ever);
+          //   2) among spaced triples, as many birds as possible visible and
+          //      pickable from the current camera (at 1440 px all three are
+          //      visible; a tight mobile/tiny view may hide one rather than
+          //      squeezing the flock together);
+          //   3) a little extra pairwise distance up to 1.30 m;
+          //   4) animal clearance and closeness to the flock centre as small
+          //      tie-breakers (landing near a roaming hare is fine — they can
+          //      simply re-flush, whereas an overlapping pile is not).
+          const visCount = combo.reduce((s, q) => s + (q.vis ? 1 : 0), 0);
+          const spaced = minSep >= BIRD_LAND_SEP;
+          const score = (spaced ? 1000 : Math.min(minSep, BIRD_LAND_SEP) * 500)
+            + 100 * visCount + 10 * Math.min(minSep, 1.3)
+            + 0.10 * Math.min(minClear, 2.3) + 0.03 * Math.min(avgClear, 3) - 0.01 * centerD;
+          if (!plan || score > plan.score) plan = { score, combo, minSep: +minSep.toFixed(3), minClear: +minClear.toFixed(2) };
+        }
+      }
+    }
+    const slots = plan ? plan.combo : cands.slice(0, 3);
+
     birds.forEach((b, i) => {
       b.takeoffX = b.x; b.takeoffZ = b.z;
       b.flockX = cx; b.flockZ = cz;
@@ -1511,35 +1613,13 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       b.flightStartA = 1.2 + i * 2.1 + flightCount * 0.55;
       b.flyDur = 3.6;
       b.flyT = b.flyDur;
-      const spotIdx = (4 + flightCount * 3 + i * 3) % LAND_SPOTS.length;
-      // Choose a safe landing point so birds never land inside a snowdrift,
-      // rock, bush or the camper (nav includes the winter drifts as
-      // obstacles).  The rear-glade spots are hidden behind the caravan from
-      // the home orbit, so after a flush/click the flock lands on its visible
-      // rear-left/glade spots: LAND_SPOTS 1, 3, 5, 8 and 9 (brute-force
-      // pickAt from the orbit used by the bird QA; spots 0,2,4 hide behind
-      // the caravan and 6,7 behind its nose).  Within that pool take a spot
-      // >= 2.3 m from every other animal when possible; if the pocket is
-      // crowded, pick the candidate with the most clearance.
-      const pool = [1, 3, 5, 8, 9];
-      pool.sort((a, b) => Math.hypot(LAND_SPOTS[a][0] - cx, LAND_SPOTS[a][1] - cz) - Math.hypot(LAND_SPOTS[b][0] - cx, LAND_SPOTS[b][1] - cz));
-      const startAt = (i + flightCount) % pool.length;
-      const ordered = pool.slice(startAt).concat(pool.slice(0, startAt));
-      let land = null, bestClear = -Infinity, chosenIdx = spotIdx;
-      for (const idx of ordered) {
-        const cand = settle(LAND_SPOTS[idx][0], LAND_SPOTS[idx][1], 0.28);
-        let clear = Infinity;
-        for (const o of animals) {
-          if (o.kind === 'birds') continue;
-          clear = Math.min(clear, Math.hypot(o.x - cand.x, o.z - cand.z));
-        }
-        if (clear > bestClear) { bestClear = clear; land = cand; chosenIdx = idx; }
-        if (clear >= BIRD_LAND_CLEAR) break;
-      }
-      b.spotIndex = chosenIdx;
-      b.landingClear = +bestClear.toFixed(2);
-      b.landX = land.x;
-      b.landZ = land.z;
+      // Rotate the assignment with flightCount so every bird gets a different
+      // slot and consecutive flights vary which bird goes where.
+      const slot = slots[(i + flightCount) % slots.length];
+      b.spotIndex = slot.idx;
+      b.landingClear = +slot.clear.toFixed(2);
+      b.landX = slot.x;
+      b.landZ = slot.z;
       b.landYaw = angleTo(b.landX, b.landZ, camera.position.x, camera.position.z) * 0.55 + (i - 1) * 0.35;
     });
     return true;
@@ -1931,6 +2011,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       homeX: +a.homeX.toFixed(3), homeZ: +a.homeZ.toFixed(3),
       flyT: +a.flyT.toFixed(2), reactT: +(a.reactT || 0).toFixed(2),
       landX: +a.landX.toFixed(3), landZ: +a.landZ.toFixed(3),
+      spotIndex: a.spotIndex, landingClear: a.landingClear == null ? null : a.landingClear,
       flying: a.flyT > 0, y: +a.group.position.y.toFixed(2),
     }));
   }
@@ -1977,7 +2058,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     gooseLoop: () => GOOSE_LOOP.map((p) => [+p[0].toFixed(2), +p[1].toFixed(2)]),
     birdFlushes: () => birdFlushes.slice(),
     birdFlushInfo: () => ({
-      count: birdFlushCount, radius: BIRD_FLUSH_RADIUS, landClear: BIRD_LAND_CLEAR,
+      count: birdFlushCount, radius: BIRD_FLUSH_RADIUS, landSep: BIRD_LAND_SEP,
       cooldown: +birdFlushCooldown.toFixed(2),
       last: birdFlushes.length ? birdFlushes[birdFlushes.length - 1] : null,
     }),
