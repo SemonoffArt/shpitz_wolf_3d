@@ -1295,6 +1295,7 @@ setWinter(true, { initial: true });
 // strip is rendered (goose chases, hops, bows and matings only animate, with
 // the hover ring/tooltip).  Debug hooks in fauna.js still return messages.
 let photoHold = false;
+let qaFaunaT = 0;
 // test/staging helper: freeze the simulation for slow software-rendered
 // QA/preview screenshots.
 function faunaPhotoHold(on) {
@@ -1362,6 +1363,16 @@ window.__fauna = {
   pickAt: (x, y) => fauna.pickAt(x, y),
   events: () => fauna.events(),
   hold: (on) => { faunaPhotoHold(on); return photoHold; },
+  // deterministic software-only stepping while the page is frozen with hold(true)
+  step: (dt = 1 / 60, n = 1) => {
+    for (let i = 0; i < n; i++) { qaFaunaT += dt; fauna.update(qaFaunaT, dt); }
+    return +qaFaunaT.toFixed(3);
+  },
+  hareDebug: () => fauna.hareDebug(),
+  birdDebug: () => fauna.birdDebug(),
+  birdFlushes: () => fauna.birdFlushes(),
+  birdFlushInfo: () => fauna.birdFlushInfo(),
+  placeAnimal: (id, x, z) => fauna.placeAnimal(id, x, z),
   view: () => ({
     cam: camera.position.toArray().map((n) => +n.toFixed(2)),
     target: controls.target.toArray().map((n) => +n.toFixed(2)),

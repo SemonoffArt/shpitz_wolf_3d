@@ -1308,10 +1308,12 @@ export function createWinter({
   const piles = [
     // [x, z, radiusX, height, radiusZ, yaw]
     [5.00, 4.15, 0.56, 0.17, 0.80, 0.35],   // front-right foreground
-    // The two small left-side drifts that used to sit behind and in front of
-    // the camper (-4.35, 3.10 and -4.35, -3.25) were removed on request: the
-    // whole left flank stays open now.  The larger outer snowbanks remain.
-    [4.55, -3.85, 0.50, 0.14, 0.76, -0.25], // right of the bird glade
+    // Camper axes in this scene: +x is the nose, the LEFT (no-door) flank is
+    // -z.  The two small drifts on the left flank were removed on request:
+    // rear-left (-4.35, -3.25) and front-left (4.55, -3.85).  The left flank
+    // and nose stay open; the small rear-right drift below and the larger
+    // outer snowbanks remain.
+    [-4.35, 3.10, 0.46, 0.13, 0.66, -0.40], // small rear-right bank behind the camper
     [-2.25, 4.80, 0.48, 0.13, 0.68, 0.20],  // near foreground, left of centre
     [6.35, 4.10, 0.54, 0.16, 0.78, -0.30],  // right foreground edge
     [8.10, 1.35, 0.76, 0.22, 1.05, 0.25],   // outer right snowbank

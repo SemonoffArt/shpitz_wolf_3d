@@ -162,6 +162,8 @@ function makeHare(opts) {
     roamTarget: null, roamPause: 0.35 + rng() * 0.7, roamSpeed: 0.64 + rng() * 0.24,
     roamStuck: 0, hopPhase: rng() * Math.PI * 2,
     route: null, routeGoal: null, routeIdx: 1, replanT: 0,
+    roamRescues: 0, roamAnchorX: opts.x, roamAnchorZ: opts.z, roamAnchorT: 0, roamAnchorTarget: null,
+    fleeTarget: null, fleePlanT: 0, fleeAnchorX: opts.x, fleeAnchorZ: opts.z, fleeAnchorT: 0, fleeRescues: 0,
     pairT: 0, pairDur: 1.9, pairWith: null, pairRole: null, pairCool: 2.2 + rng() * 3.0,
     pairStartX: opts.x, pairStartZ: opts.z, pairStartYaw: 0,
     pairMountX: opts.x, pairMountZ: opts.z, pairExitX: opts.x, pairExitZ: opts.z,
@@ -215,11 +217,17 @@ function updateHare(a, t, dt, camera, nav, hares) {
   const fleeing = a.fleeT > 0 && a.fleeSource && a.fleeSource.target === a && a.fleeSource.mode === 'chase';
   if (fleeing) {
     if (a.reactT > 0) a.reactT = 0;
+    if (!a.wasFleeing) {
+      // A fresh chase: escape routing owns a.route/a.routeGoal now.
+      a.roamTarget = null; a.route = null; a.routeGoal = null; a.replanT = 0;
+      a.fleeTarget = null; a.fleePlanT = 0;
+      a.fleeAnchorX = a.x; a.fleeAnchorZ = a.z; a.fleeAnchorT = 0;
+    }
     a.wasFleeing = true;
-    a.roamTarget = null; a.route = null; a.routeGoal = null;
-    // keep the same generous 0.30 clearance while fleeing as when roaming,
-    // so a chased hare never slips into a narrow corner between drift and camper
-    const step = nav.away(a.x, a.z, a.fleeSource.x, a.fleeSource.z, a.fleeSpeed, dt, 0.30, a.seed);
+    // Path-planned escape at the same generous 0.30 clearance as roaming,
+    // so a chased hare rounds the camper corners and snowdrifts instead of
+    // freezing in a corner when the goose blocks the only opening.
+    const step = nav.escape(a, a.fleeSource, a.fleeSpeed, dt, 0.30);
     a.x = step.x; a.z = step.z;
     a.homeX = a.x; a.homeZ = a.z;
     a.fleePhase += dt * 11.2;
@@ -241,6 +249,8 @@ function updateHare(a, t, dt, camera, nav, hares) {
     a.wasFleeing = false;
     a.homeX = a.x; a.homeZ = a.z;
     a.roamTarget = null; a.roamPause = 0.15; a.route = null; a.routeGoal = null;
+    a.roamAnchorTarget = null; a.roamAnchorT = 0;
+    a.fleeTarget = null; a.fleeAnchorT = 0;
   }
   // ── Brief mating: one hare mounts the other from behind, quick bucking,
   //    little hearts above the pair; both are stationary for ~1.9 s. ──────
@@ -312,9 +322,14 @@ function updateHare(a, t, dt, camera, nav, hares) {
       ear.g.rotation.z = -0.50 + 0.12 * air;
     }
   } else if (a.roamTarget) {
+    if (a.roamAnchorTarget !== a.roamTarget) {
+      a.roamAnchorTarget = a.roamTarget;
+      a.roamAnchorX = a.x; a.roamAnchorZ = a.z; a.roamAnchorT = 0;
+    }
+    const px = a.x, pz = a.z;
     // hopping walk to the next roaming point (route avoids camper, rocks, bushes)
     const step = nav.follow(a, a.roamTarget.x, a.roamTarget.z, a.roamSpeed, dt, 0.12, 0.30, 0.05, 999);
-    if (step.moved) {
+    if (step.moved && Math.hypot(a.x - px, a.z - pz) > 1e-5) {
       a.roamStuck = 0;
       a.hopPhase += dt * (7.0 + a.roamSpeed * 4.2);
       const air = Math.abs(Math.sin(a.hopPhase));
@@ -334,7 +349,28 @@ function updateHare(a, t, dt, camera, nav, hares) {
       a.group.position.set(a.x, 0, a.z);
       if (arrived || a.roamStuck > 1.1) {
         a.roamTarget = null; a.route = null; a.routeGoal = null; a.roamStuck = 0;
+        a.roamAnchorTarget = null; a.roamAnchorT = 0;
         a.roamPause = 0.35 + a.rng() * 0.85;
+      }
+    }
+    // Watchdog on REAL displacement, not just `moved`: a corner oscillation
+    // moves a few millimetres every frame (so step.moved stayed true and
+    // roamStuck stayed 0) while the hare hovered at the camper corner for
+    // minutes.  If it has not covered 0.16 m in 0.9 s, replace the route with
+    // a direct, line-clear hop to a nearby safe point.
+    if (a.roamTarget) {
+      a.roamAnchorT = (a.roamAnchorT || 0) + dt;
+      if (a.roamAnchorT >= 0.9) {
+        const net = Math.hypot(a.x - a.roamAnchorX, a.z - a.roamAnchorZ);
+        if (!step.arrived && net < 0.16) {
+          a.roamRescues = (a.roamRescues || 0) + 1;
+          a.roamStuck = Math.max(a.roamStuck || 0, 1.11);
+          a.route = null; a.routeGoal = null; a.replanT = 0;
+          const nt = pickHareTarget(a, nav);
+          a.roamTarget = { x: nt.x, z: nt.z };
+          a.roamAnchorTarget = a.roamTarget;
+        }
+        a.roamAnchorX = a.x; a.roamAnchorZ = a.z; a.roamAnchorT = 0;
       }
     }
   } else {
@@ -751,17 +787,20 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     // ── Obstacle-aware routing (A* on a small grid) ─────────────────────
     // The goose and the roaming hares follow these routes, so a rock, bush,
     // tree trunk or the camper never becomes a dead end they keep bumping into.
-    _buildPathGrid() {
-      if (this._grid) return this._grid;
+    _buildPathGrid(pad = 0.28) {
+      if (!this._pathGrids) this._pathGrids = new Map();
+      const key = pad.toFixed(3);
+      if (this._pathGrids.has(key)) return this._pathGrids.get(key);
       const R = 8.65, step = 0.25, n = Math.ceil((R * 2) / step) + 1;
       const free = new Uint8Array(n * n);
       for (let j = 0; j < n; j++) {
         for (let i = 0; i < n; i++) {
-          if (this.safe(-R + i * step, -R + j * step, 0.28)) free[j * n + i] = 1;
+          if (this.safe(-R + i * step, -R + j * step, pad)) free[j * n + i] = 1;
         }
       }
-      this._grid = { R, step, n, free };
-      return this._grid;
+      const grid = { R, step, n, free, pad };
+      this._pathGrids.set(key, grid);
+      return grid;
     },
     lineClear(ax, az, bx, bz, pad = 0.28) {
       const d = Math.hypot(bx - ax, bz - az);
@@ -772,8 +811,14 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       }
       return true;
     },
-    nearestCell(x, z) {
-      const g = this._buildPathGrid();
+    // The grid is built with the SAME pad as the route follower.  Previously a
+    // single 0.28 grid was reused for the hares' 0.30 follow steps: shortcuts
+    // could shave a corner at 0.28..0.30 m, the follower rejected them, and at
+    // the camper's rear-left / front-left corners it fell into a replan loop
+    // (the old 0.14 m waypoint switch also let hares cut across the inflated
+    // corner).  Separate grids + tighter waypoint switching keep paths legal.
+    nearestCell(x, z, pad = 0.28) {
+      const g = this._buildPathGrid(pad);
       const { n, R, step, free } = g;
       const ci = Math.min(n - 1, Math.max(0, Math.round((x + R) / step)));
       const cj = Math.min(n - 1, Math.max(0, Math.round((z + R) / step)));
@@ -806,11 +851,11 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       return out;
     },
     planRoute(sx, sz, tx, tz, pad = 0.28) {
-      const directGoal = this.safe(tx, tz, pad - 0.02);
+      const directGoal = this.safe(tx, tz, pad);
       if (this.lineClear(sx, sz, tx, tz, pad)) return [{ x: sx, z: sz }, { x: tx, z: tz }];
-      const g = this._buildPathGrid();
+      const g = this._buildPathGrid(pad);
       const { n, R, step, free } = g;
-      const sc = this.nearestCell(sx, sz), gc = this.nearestCell(tx, tz);
+      const sc = this.nearestCell(sx, sz, pad), gc = this.nearestCell(tx, tz, pad);
       if (!sc || !gc) return null;
       const si = sc[0] + sc[1] * n, gi = gc[0] + gc[1] * n;
       const N = n * n;
@@ -883,7 +928,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
         const p = { x: -R + (idx % n) * step, z: -R + ((idx / n) | 0) * step };
         if (Math.hypot(p.x - lastX, p.z - lastZ) > 0.06) { pts.push(p); lastX = p.x; lastZ = p.z; }
       }
-      if (directGoal && this.lineClear(lastX, lastZ, tx, tz, pad - 0.02)) {
+      if (directGoal && this.lineClear(lastX, lastZ, tx, tz, pad)) {
         if (Math.hypot(tx - lastX, tz - lastZ) > 0.06) pts.push({ x: tx, z: tz });
       }
       return this.simplifyPath(pts, pad);
@@ -906,9 +951,17 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     }
     let target = ent.route[ent.routeIdx] || ent.route[ent.route.length - 1];
     let guard = 0;
-    while (ent.routeIdx < ent.route.length - 1 && Math.hypot(target.x - ent.x, target.z - ent.z) < 0.14 && guard++ < 24) {
-      ent.routeIdx += 1;
-      target = ent.route[ent.routeIdx];
+    // Only switch to the next waypoint when we are close AND the direct line
+    // to it is clear with the actual follow pad.  The old fixed 0.14 m switch
+    // let a hare cut a corner cell early, step into the inflated camper corner,
+    // then bounce between replan and the greedy fallback forever.
+    while (ent.routeIdx < ent.route.length - 1 && guard++ < 32) {
+      const nxt = ent.route[ent.routeIdx + 1];
+      const dCur = Math.hypot(target.x - ent.x, target.z - ent.z);
+      if (dCur < 0.055 || (dCur < 0.34 && nav.lineClear(ent.x, ent.z, nxt.x, nxt.z, pad))) {
+        ent.routeIdx += 1;
+        target = nxt;
+      } else break;
     }
     let dx = target.x - ent.x, dz = target.z - ent.z;
     const d = Math.hypot(dx, dz);
@@ -919,8 +972,14 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     if (stepLen <= 1e-4) return { moved: false, dx: 0, dz: 0, arrived: dGoal <= stopDist + 0.02 };
     const nx = ent.x + dx * stepLen, nz = ent.z + dz * stepLen;
     if (!nav.safe(nx, nz, pad)) {
-      ent.route = null; ent.replanT = 0;
-      const st = nav.toward(ent.x, ent.z, goalX, goalZ, Math.min(speed, 0.7), Math.min(dt, 0.12), pad, stopDist);
+      // First slide toward the current waypoint (keeps the route context);
+      // only if that is impossible drop the route and try the goal directly.
+      ent.replanT = 0;
+      let st = nav.toward(ent.x, ent.z, target.x, target.z, Math.min(speed, 0.7), Math.min(dt, 0.12), pad, 0);
+      if (!st.moved) {
+        ent.route = null;
+        st = nav.toward(ent.x, ent.z, goalX, goalZ, Math.min(speed, 0.7), Math.min(dt, 0.12), pad, stopDist);
+      }
       if (st.moved) { ent.x = st.x; ent.z = st.z; return { moved: true, dx: st.dx, dz: st.dz }; }
       return { moved: false, dx: 0, dz: 0 };
     }
@@ -928,6 +987,99 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     return { moved: true, dx, dz };
   }
   nav.follow = followRoute;
+
+  // ── Hare escape routing ──────────────────────────────────────────────────
+  // Fleeing used to be a purely greedy "step directly away from the goose"
+  // (14 local headings).  In a pocket formed by the camper nose, the fir and
+  // the left-side snowdrifts all those headings hit an obstacle while the
+  // goose stood in the only opening, so the hare froze in the corner.  Pick a
+  // reachable safe point FURTHER from the goose and follow an A* path to it,
+  // keeping the greedy step only as a last-resort fallback.
+  nav.chooseEscape = function (ent, threat, pad = 0.30) {
+    const bx = ent.x, bz = ent.z;
+    const away = Math.atan2(bz - threat.z, bx - threat.x);
+    const curD = Math.hypot(bx - threat.x, bz - threat.z);
+    const radii = [2.4, 1.7, 1.1];
+    const offs = [0, 0.38, -0.38, 0.76, -0.76, 1.15, -1.15, 1.55, -1.55, 2.0, -2.0, 2.6, -2.6, Math.PI];
+    let best = null;
+    for (const r of radii) {
+      for (const off of offs) {
+        const a = away + off;
+        const tx = bx + Math.cos(a) * r, tz = bz + Math.sin(a) * r;
+        if (!nav.safe(tx, tz, 0.34) || Math.hypot(tx, tz) > 8.55) continue;
+        const dtg = Math.hypot(tx - threat.x, tz - threat.z);
+        if (dtg < curD + 0.30) continue; // the goal must really gain ground
+        const route = nav.planRoute(bx, bz, tx, tz, pad);
+        if (!route || route.length < 2) continue;
+        let near = Infinity, len = 0, px = bx, pz = bz;
+        for (const p of route) {
+          near = Math.min(near, Math.hypot(p.x - threat.x, p.z - threat.z));
+          len += Math.hypot(p.x - px, p.z - pz); px = p.x; pz = p.z;
+        }
+        const score = dtg - 0.30 * len + 0.55 * Math.min(near, 1.6) + 0.10 * r;
+        if (!best || score > best.score) best = { x: tx, z: tz, route, score, threatDist: dtg, near: +near.toFixed(2), len: +len.toFixed(2) };
+        // A direct escape away from the goose is already ideal — no need to
+        // plan 40 more routes on this frame.
+        if (off === 0 && r === radii[0] && near > 1.3) return best;
+      }
+    }
+    return best;
+  };
+
+  nav.escape = function (ent, threat, speed, dt, pad = 0.30) {
+    ent.fleePlanT = (ent.fleePlanT == null ? 0 : ent.fleePlanT) - dt;
+    const ft = ent.fleeTarget;
+    const targetBad = !ft || !nav.safe(ft.x, ft.z, 0.34)
+      || Math.hypot(ft.x - threat.x, ft.z - threat.z) < 1.25
+      || Math.hypot(ft.x - ent.x, ft.z - ent.z) < 0.30;
+    // Commit to the chosen escape target until it is reached, becomes unsafe,
+    // or the goose gets within 1.25 m of it.  Re-picking whenever the goose
+    // closed 0.15 m made a hare flip between left/right targets in the open
+    // and jitter in place; the old 0.55 s replan did the same.
+    if (targetBad || !ent.route || !ent.route.length) {
+      const pick = nav.chooseEscape(ent, threat, pad);
+      if (pick) {
+        ent.fleeTarget = { x: pick.x, z: pick.z };
+        ent.fleePlanT = 0.9;
+        ent.route = pick.route; ent.routeIdx = 1;
+        ent.routeGoal = { x: pick.x, z: pick.z }; ent.replanT = 0.45;
+      } else {
+        ent.fleeTarget = null; ent.fleePlanT = 0.22;
+        ent.route = null; ent.routeGoal = null;
+      }
+    }
+    let step = { x: ent.x, z: ent.z, dx: 0, dz: 0, moved: false };
+    if (ent.fleeTarget) {
+      step = followRoute(ent, ent.fleeTarget.x, ent.fleeTarget.z, speed, dt, 0.05, pad, 0.6, 0.45);
+      // followRoute updates ent.x/z in place and returns only the direction;
+      // expose the new position too, since updateHare writes step.x/step.z.
+      if (step.moved && step.x === undefined) step = { x: ent.x, z: ent.z, dx: step.dx, dz: step.dz, moved: true };
+      if (!step.moved) {
+        // Last resort (no route / reached target): jump away greedily for a
+        // frame, then let the next frame plan a fresh escape route.
+        const g = nav.away(ent.x, ent.z, threat.x, threat.z, speed, dt, pad, ent.seed || 0);
+        if (g.moved) { ent.x = g.x; ent.z = g.z; step = g; }
+        ent.fleeTarget = null; ent.fleePlanT = 0.2;
+        ent.route = null; ent.routeGoal = null;
+      }
+    } else {
+      const g = nav.away(ent.x, ent.z, threat.x, threat.z, speed, dt, pad, ent.seed || 0);
+      if (g.moved) { ent.x = g.x; ent.z = g.z; step = g; }
+    }
+    // Real-displacement watchdog: `moved` alone can hide an oscillation, so
+    // drop the plan if the hare has not actually travelled 0.14 m in 0.75 s.
+    ent.fleeAnchorT = (ent.fleeAnchorT == null ? 0 : ent.fleeAnchorT) + dt;
+    if (ent.fleeAnchorT >= 0.75) {
+      const net = Math.hypot(ent.x - (ent.fleeAnchorX == null ? ent.x : ent.fleeAnchorX), ent.z - (ent.fleeAnchorZ == null ? ent.z : ent.fleeAnchorZ));
+      if (ent.fleeAnchorX != null && net < 0.14) {
+        ent.fleeRescues = (ent.fleeRescues || 0) + 1;
+        ent.fleeTarget = null; ent.route = null; ent.routeGoal = null;
+        ent.fleePlanT = 0; ent.replanT = 0;
+      }
+      ent.fleeAnchorX = ent.x; ent.fleeAnchorZ = ent.z; ent.fleeAnchorT = 0;
+    }
+    return step;
+  };
 
   function settle(x, z, pad = 0.3) {
     if (nav.safe(x, z, pad)) return { x, z };
@@ -1174,6 +1326,13 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
   let hoverAnimal = null;
   let focusAnimal = null;
   let flightCount = 0;
+  // Any ground animal that comes this close to a pecking/landed bird lifts the
+  // whole flock (not only the goose and not only a direct click).
+  const BIRD_FLUSH_RADIUS = 1.75;
+  const BIRD_LAND_CLEAR = 2.3;
+  let birdFlushCooldown = 0;
+  let birdFlushCount = 0;
+  const birdFlushes = [];
   let dragInfo = null;
   const _v = new THREE.Vector3();
   const _center = new THREE.Vector3();
@@ -1353,16 +1512,66 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       b.flyDur = 3.6;
       b.flyT = b.flyDur;
       const spotIdx = (4 + flightCount * 3 + i * 3) % LAND_SPOTS.length;
-      b.spotIndex = spotIdx;
-      // Choose a safe landing point around the nominal spot so birds never
-      // land inside a snowdrift, rock, bush or the camper (nav includes the
-      // winter drifts as obstacles).
-      const land = settle(LAND_SPOTS[spotIdx][0], LAND_SPOTS[spotIdx][1], 0.28);
+      // Choose a safe landing point so birds never land inside a snowdrift,
+      // rock, bush or the camper (nav includes the winter drifts as
+      // obstacles).  The rear-glade spots are hidden behind the caravan from
+      // the home orbit, so after a flush/click the flock lands on its visible
+      // rear-left/glade spots: LAND_SPOTS 1, 3, 5, 8 and 9 (brute-force
+      // pickAt from the orbit used by the bird QA; spots 0,2,4 hide behind
+      // the caravan and 6,7 behind its nose).  Within that pool take a spot
+      // >= 2.3 m from every other animal when possible; if the pocket is
+      // crowded, pick the candidate with the most clearance.
+      const pool = [1, 3, 5, 8, 9];
+      pool.sort((a, b) => Math.hypot(LAND_SPOTS[a][0] - cx, LAND_SPOTS[a][1] - cz) - Math.hypot(LAND_SPOTS[b][0] - cx, LAND_SPOTS[b][1] - cz));
+      const startAt = (i + flightCount) % pool.length;
+      const ordered = pool.slice(startAt).concat(pool.slice(0, startAt));
+      let land = null, bestClear = -Infinity, chosenIdx = spotIdx;
+      for (const idx of ordered) {
+        const cand = settle(LAND_SPOTS[idx][0], LAND_SPOTS[idx][1], 0.28);
+        let clear = Infinity;
+        for (const o of animals) {
+          if (o.kind === 'birds') continue;
+          clear = Math.min(clear, Math.hypot(o.x - cand.x, o.z - cand.z));
+        }
+        if (clear > bestClear) { bestClear = clear; land = cand; chosenIdx = idx; }
+        if (clear >= BIRD_LAND_CLEAR) break;
+      }
+      b.spotIndex = chosenIdx;
+      b.landingClear = +bestClear.toFixed(2);
       b.landX = land.x;
       b.landZ = land.z;
       b.landYaw = angleTo(b.landX, b.landZ, camera.position.x, camera.position.z) * 0.55 + (i - 1) * 0.35;
     });
     return true;
+  }
+
+  // Every bird is a sentinel for the whole flock: if ANY other animal (hare,
+  // goose, penguin — not just the goose that chases birds) comes within
+  // BIRD_FLUSH_RADIUS of any grounded bird, the flock takes off together.
+  // Driven by autoSense, so manual/photo QA with setAuto(false) keeps birds
+  // calm and clickable.  A short take-off cooldown prevents double triggers.
+  function updateBirdFlush(dt) {
+    if (birdFlushCooldown > 0) birdFlushCooldown = Math.max(0, birdFlushCooldown - dt);
+    if (!autoSense || birdFlushCooldown > 0) return;
+    const birds = animals.filter((a) => a.kind === 'birds');
+    if (!birds.length || birds.some((b) => b.flyT > 0)) return;
+    let hit = null;
+    for (const b of birds) {
+      for (const a of animals) {
+        if (a === b || a.kind === 'birds') continue;
+        const d = Math.hypot(a.x - b.x, a.z - b.z);
+        if (d <= BIRD_FLUSH_RADIUS && (!hit || d < hit.dist)) hit = { a, b, dist: d };
+      }
+    }
+    if (!hit) return;
+    if (!startBirdFlight()) return;
+    birdFlushCooldown = 0.9;
+    birdFlushCount += 1;
+    birdFlushes.push({
+      by: hit.a.kind, id: hit.a.id, dist: +hit.dist.toFixed(2), radius: BIRD_FLUSH_RADIUS,
+      birds: birds.map((b) => b.id), at: Date.now(),
+    });
+    if (birdFlushes.length > 60) birdFlushes.shift();
   }
 
   /* ── Goose AI: patrol → spot animal → alert → chase → cool down ─────── */
@@ -1646,6 +1855,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
           a.flyT = 0; a.reactT = 0;
         }
       }
+      birdFlushCooldown = 0;
       hoverAnimal = null; focusAnimal = null;
       return;
     }
@@ -1660,6 +1870,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     updateHarePairs(dt);
     updateHearts(dt, t);
     updateGoose(goose, t, dt);
+    updateBirdFlush(dt);
     let focus = null;
     if (hoverAnimal) focus = hoverAnimal;
     else if (focusAnimal && (focusAnimal.reactT > 0 || focusAnimal.flyT > 0 || focusAnimal.fleeT > 0)) focus = focusAnimal;
@@ -1692,8 +1903,60 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     });
   }
 
+  // QA / debugging helpers: a fixed-step deterministic runner (the page can be
+  // frozen with __fauna.hold(true), then advanced in software-only steps) and
+  // readable copies of the routing state.  They do not affect normal play.
+  function hareDebug() {
+    const r = (n) => +n.toFixed(3);
+    const pt = (p) => (p ? { x: r(p.x), z: r(p.z) } : null);
+    const pts = (arr) => (arr ? arr.map(pt) : null);
+    return hares.map((a) => ({
+      id: a.id, x: r(a.x), z: r(a.z), yaw: +a.yaw.toFixed(2),
+      safe: nav.safe(a.x, a.z, 0.30),
+      roam: !!a.roamTarget, roamStuck: +(a.roamStuck || 0).toFixed(2),
+      roamPause: +(a.roamPause || 0).toFixed(2), roamSpeed: +a.roamSpeed.toFixed(2),
+      target: pt(a.roamTarget), route: pts(a.route), routeIdx: a.routeIdx,
+      routeGoal: pt(a.routeGoal), replanT: +(a.replanT || 0).toFixed(2),
+      pairT: +(a.pairT || 0).toFixed(2), reactT: +(a.reactT || 0).toFixed(2),
+      fleeT: +(a.fleeT || 0).toFixed(2), wasFleeing: !!a.wasFleeing,
+      fleeTarget: pt(a.fleeTarget), fleeRoute: pts(a.fleeRoute),
+      fleeSource: a.fleeSource ? a.fleeSource.id : null,
+      roamRescues: a.roamRescues || 0, fleeRescues: a.fleeRescues || 0,
+    }));
+  }
+
+  function birdDebug() {
+    return animals.filter((a) => a.kind === 'birds').map((a) => ({
+      id: a.id, x: +a.x.toFixed(3), z: +a.z.toFixed(3),
+      homeX: +a.homeX.toFixed(3), homeZ: +a.homeZ.toFixed(3),
+      flyT: +a.flyT.toFixed(2), reactT: +(a.reactT || 0).toFixed(2),
+      landX: +a.landX.toFixed(3), landZ: +a.landZ.toFixed(3),
+      flying: a.flyT > 0, y: +a.group.position.y.toFixed(2),
+    }));
+  }
+
+  // Test-only placement: move a named animal to a safe arbitrary point without
+  // touching its species' animation.  Used by deterministic QA probes.
+  function placeAnimal(id, x, z) {
+    const a = animals.find((q) => q.id === id);
+    if (!a) return null;
+    a.x = x; a.z = z; a.homeX = x; a.homeZ = z;
+    if (a.kind === 'hare') {
+      a.roamTarget = null; a.route = null; a.routeGoal = null; a.replanT = 0;
+      a.fleeT = 0; a.fleeSource = null; a.fleeTarget = null; a.fleeRoute = null;
+      a.pairT = 0; a.reactT = 0; a.roamStuck = 0; a.wasFleeing = false;
+    } else if (a.kind === 'birds') {
+      a.flyT = 0; a.reactT = 0; a.landX = x; a.landZ = z;
+    } else if (a.kind === 'goose') {
+      a.route = null; a.routeGoal = null; a.stuck = 0; a.senseTimer = 0.16;
+    }
+    a.group.position.x = x; a.group.position.z = z;
+    return { id: a.id, x, z };
+  }
+
   return {
     group, animals, counts, interact, update, screenPositions, clearHover,
+    hareDebug, birdDebug, placeAnimal,
     // winter = white Arctic hare coats (default), summer = brown coats
     setWinter: (on) => { applyHareCoat(on); return hareWinter; },
     harePalette: () => ({
@@ -1704,12 +1967,20 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     gooseInfo: () => ({
       mode: goose.mode, x: +goose.x.toFixed(2), z: +goose.z.toFixed(2),
       target: goose.target ? goose.target.id : null, alertT: +goose.alertT.toFixed(2),
+      targetX: goose.target && Number.isFinite(goose.target.x) ? +goose.target.x.toFixed(2) : null,
+      targetKind: goose.target ? String(goose.target.kind) : null,
       chaseT: +goose.chaseT.toFixed(2), honkT: +goose.honkT.toFixed(2), cooldown: +goose.cooldown.toFixed(2),
       wp: goose.wpIdx, stuck: +goose.stuck.toFixed(2), routeLen: goose.route ? goose.route.length : 0,
     }),
     navSafe: (x, z) => nav.safe(x, z, 0.2),
     routeTo: (sx, sz, tx, tz, pad = 0.28) => nav.planRoute(sx, sz, tx, tz, pad),
     gooseLoop: () => GOOSE_LOOP.map((p) => [+p[0].toFixed(2), +p[1].toFixed(2)]),
+    birdFlushes: () => birdFlushes.slice(),
+    birdFlushInfo: () => ({
+      count: birdFlushCount, radius: BIRD_FLUSH_RADIUS, landClear: BIRD_LAND_CLEAR,
+      cooldown: +birdFlushCooldown.toFixed(2),
+      last: birdFlushes.length ? birdFlushes[birdFlushes.length - 1] : null,
+    }),
     pickAt: (x, y) => { const a = pick(x, y); return a ? a.id : null; },
     events: () => gooseEvents.slice(),
     pairs: () => ({
