@@ -198,7 +198,15 @@ function footprintShapes() {
     const bx = 0, by = 0.004, w = 0.010, len = 0.078;
     bird.push([[bx - px * w, by - py * w], [bx + px * w, by + py * w], [dx * len, dy * len]]);
   }
-  return { hare, goose, bird };
+  // Goat: a cloven hoof — two pointed toe pads split by a clear V-gap, with
+  // two small dewclaw marks behind.  Local x = lateral, y = forward.
+  const goat = [
+    ...ellipse(-0.037, 0.018, 0.027, 0.081, 0.16, 8),
+    ...ellipse(0.037, 0.018, 0.027, 0.081, -0.16, 8),
+    ...ellipse(-0.040, -0.071, 0.017, 0.030, 0.38, 6),
+    ...ellipse(0.040, -0.071, 0.017, 0.030, -0.38, 6),
+  ];
+  return { hare, goose, bird, goat };
 }
 
 /* ── Snow lying on the camper's surfaces (web-only winter layer) ──────────
@@ -1440,8 +1448,30 @@ export function createWinter({
   trackMesh.renderOrder = 3;
   trackMesh.visible = false;
   forestGroup.add(trackMesh);
+  // Persistent cloven-hoof prints of the roof goat, pressed into the snow
+  // blanket on the camper roof (world x/z/y supplied by the goat).  They do
+  // not fade; they hide in summer (no snow), with «Лес выкл.» and reappear
+  // with winter / the forest.
+  const MAX_ROOF_MARKS = 24;
+  const ROOF_TRIS = 28; // 8 + 8 + 6 + 6 triangles in the cloven-hoof shape
+  const roofPos = new Float32Array(MAX_ROOF_MARKS * ROOF_TRIS * 3 * 3);
+  const roofCol = new Float32Array(MAX_ROOF_MARKS * ROOF_TRIS * 3 * 4);
+  const roofGeo = new THREE.BufferGeometry();
+  const roofPosAttr = new THREE.BufferAttribute(roofPos, 3).setUsage(THREE.DynamicDrawUsage);
+  const roofColAttr = new THREE.BufferAttribute(roofCol, 4).setUsage(THREE.DynamicDrawUsage);
+  roofGeo.setAttribute('position', roofPosAttr);
+  roofGeo.setAttribute('color', roofColAttr);
+  roofGeo.setDrawRange(0, 0);
+  const roofMesh = new THREE.Mesh(roofGeo, trackMat);
+  roofMesh.name = 'GoatHoofprints';
+  roofMesh.frustumCulled = false;
+  roofMesh.renderOrder = 4;
+  roofMesh.visible = false;
+  forestGroup.add(roofMesh);
   const TRACK_RGB = new THREE.Color(0x2f4359);
   let trackMarks = [];
+  let roofMarks = [];
+  let roofActive = false;
   const trackState = new Map();
   let trackClock = 0;
   let trackActive = true;
@@ -1456,13 +1486,57 @@ export function createWinter({
     trackState.clear();
     trackGeo.setDrawRange(0, 0);
     trackMesh.visible = false;
+    roofMesh.visible = false;
+    roofActive = false;
     trackActive = false;
+  }
+  function collectRoofMarks(animals) {
+    if (!animals) return [];
+    for (const a of animals) {
+      if (a.kind === 'goat' && a.hoofprints && a.hoofprints.length) return a.hoofprints;
+    }
+    return [];
+  }
+  function updateRoofTracks(animals, active) {
+    roofMarks = collectRoofMarks(animals);
+    roofActive = !!(enabled && active && roofMarks.length);
+    if (!roofActive) { roofMesh.visible = false; return; }
+    let vt = 0;
+    const maxVerts = roofPos.length / 3;
+    const tris = trackShapes.goat;
+    for (const m of roofMarks) {
+      const c = Math.cos(m.yaw), s = Math.sin(m.yaw);
+      for (const tri of tris) {
+        for (const pt of tri) {
+          if (vt >= maxVerts) break;
+          const lx = pt[0], ly = pt[1];
+          roofPos[vt * 3] = m.x + (lx * c + ly * s) * m.size;
+          roofPos[vt * 3 + 1] = m.y;
+          roofPos[vt * 3 + 2] = m.z + (-lx * s + ly * c) * m.size;
+          roofCol[vt * 4] = TRACK_RGB.r;
+          roofCol[vt * 4 + 1] = TRACK_RGB.g;
+          roofCol[vt * 4 + 2] = TRACK_RGB.b;
+          roofCol[vt * 4 + 3] = m.alpha;
+          vt++;
+        }
+      }
+    }
+    if (vt > 0) {
+      roofGeo.setDrawRange(0, vt);
+      roofPosAttr.needsUpdate = true;
+      roofColAttr.needsUpdate = true;
+      roofMesh.visible = true;
+    } else {
+      roofMesh.visible = false;
+    }
   }
   function updateTracks(dt, animals, active) {
     trackActive = !!active;
+    updateRoofTracks(animals, active);
     if (!enabled || !active || !animals || !animals.length) {
       if (trackMarks.length || trackState.size) clearTracks();
       trackMesh.visible = false;
+      roofMesh.visible = false;
       return;
     }
     trackClock += dt;
@@ -1656,7 +1730,8 @@ export function createWinter({
         trees: deciduous.length,
       },
       tracks: (() => {
-        const kinds = { hare: 0, goose: 0, penguin: 0, birds: 0 };
+        const roofCount = roofActive ? roofMarks.length : 0;
+        const kinds = { hare: 0, goose: 0, penguin: 0, birds: 0, goat: roofCount };
         let oldest = 0;
         for (const m of trackMarks) { kinds[m.kind] = (kinds[m.kind] || 0) + 1; oldest = Math.max(oldest, trackClock - m.born); }
         const samples = trackMarks.slice(-4).map((m) => {
@@ -1669,8 +1744,21 @@ export function createWinter({
         return {
           active: trackMarks.length, max: MAX_TRACKS, meshVisible: trackMesh.visible,
           kinds, oldestAge: +oldest.toFixed(2), maxLife: 12,
-          lifetimes: { hare: 9.5, goose: 12, penguin: 11, birds: 6.5 },
+          lifetimes: { hare: 9.5, goose: 12, penguin: 11, birds: 6.5, goat: 'persistent' },
           auto: trackActive, samples,
+          hoofprints: {
+            marks: roofCount, meshVisible: roofMesh.visible, persistent: true,
+            roof: roofMarks.filter((m) => m.place !== 'ground').length,
+            ground: roofMarks.filter((m) => m.place === 'ground').length,
+            trail: roofMarks.filter((m) => m.place === 'trail').length,
+            hoof: roofMarks.filter((m) => m.place === 'hoof').length,
+            groundTrail: roofMarks.filter((m) => m.place === 'ground').length,
+            samples: roofMarks.slice(0, 3).map((m) => ({
+              id: m.id, x: +m.x.toFixed(3), z: +m.z.toFixed(3), y: +m.y.toFixed(3),
+              yaw: +m.yaw.toFixed(3), place: m.place, alpha: +m.alpha.toFixed(2),
+              surfaceY: +(m.y - (m.place === 'ground' ? 0.006 : 0.045)).toFixed(3),
+            })),
+          },
         };
       })(),
     };
@@ -1721,6 +1809,7 @@ export function createWinter({
     _tracks: {
       mesh: trackMesh, getMarks: () => trackMarks, getClock: () => trackClock,
       getActive: () => trackActive, alphaOf: (m) => trackFade(m, trackClock - m.born),
+      roofMesh, getRoofMarks: () => roofMarks, getRoofActive: () => roofActive,
     },
   };
 }

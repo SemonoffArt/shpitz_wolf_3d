@@ -724,14 +724,19 @@ function makeGoose(opts) {
 }
 
 /* ── Factory ──────────────────────────────────────────────────────────── */
-/* ── Goat on the lid of the GKA L500 trunk (рундук) ─────────────────────
+/* ── Goat on the snowy roof of the camper ───────────────────────────────
    A stocky low-poly brown goat with a pale beard and two ridged horns that
-   curl up and back.  It lives on the box lid in front of the camper, stays
-   put on the lid and alternates between two idle tricks: threatening
-   head/horn swings (also triggered by clicking it) and quick hops in place. */
+   curl up and back.  It is 25% larger than the first lid version (scale
+   1.125), stands on the roof snow near the rear-centre of the camper and
+   faces the decorated New Year fir: calm breathing, tail sway and ear flicks
+   while looking at the tree; every ~7-11.5 s it makes the same three little
+   hops it used to make on the trunk lid; once a minute it paws the roof snow
+   with its front-right hoof and gold coins fly out and land on the snow in
+   front of the camper; clicking it makes its horned head swing threateningly
+   for a moment. */
 function buildGoat() {
   const root = new THREE.Group();
-  root.name = 'GoatOnTrunk';
+  root.name = 'GoatOnRoof';
   const bob = new THREE.Group();
   bob.position.y = 0.50;
   root.add(bob);
@@ -825,52 +830,230 @@ function buildGoat() {
   return { root, bob, headPivot, legs, tail, ears };
 }
 
+// The decorated New Year fir (must match TREE_POS in winter.js) and the goat's
+// stance on the snow blanket of the camper roof.  The goat stands near the
+// rear-centre of the roof (x≈-1.00, z≈-0.12), turned to look at the fir; the
+// rearward spot keeps it clear of the top action buttons on 1024-wide screens.
+const XMAS_TREE = { x: 3.30, z: 0.46 };
+const GOAT_ROOF = { x: -1.00, z: -0.12, scale: 1.125, baseYWinter: 2.664, baseYSummer: 2.471 };
+const GOAT_TREE_YAW = Math.atan2(-(XMAS_TREE.z - GOAT_ROOF.z), XMAS_TREE.x - GOAT_ROOF.x);
+
+// Persistent cloven-hoof prints left by the goat in the snow.  Coordinates
+// are world x/z.  Roof prints: y is the measured CamperSnowRoof surface at
+// that point + a ~4.5 cm decal lift (the snow cap is faceted, so prints sit
+// clearly on top of facets when viewed from above).  Prints 1-3 form the
+// short trail across the rear roof to the stance; prints 4-7 sit under the
+// four hooves.  Ground prints (8-13) form a cloven trail on the open snow in
+// front of the camper, clearly readable from the home view at y≈0.024.
+// winter.js renders all of them as dark persistent decals (hidden in summer /
+// when the forest is off).
+function makeGoatHoofprints(yaw) {
+  // footprint convention: local x = lateral, local y = forward (toward fir)
+  const heading = Math.atan2(Math.cos(yaw), -Math.sin(yaw));
+  // ground trail walks toward the fir side (+x, slightly -z)
+  const groundHeading = Math.atan2(1, -0.09);
+  const raw = [
+    { p: [-1.92, 0.00], y: 2.608, size: 1.38, alpha: 0.88, brush: 0.07, place: 'trail' },
+    { p: [-1.68, -0.21], y: 2.687, size: 1.40, alpha: 0.90, brush: -0.07, place: 'trail' },
+    { p: [-1.44, 0.02], y: 2.673, size: 1.40, alpha: 0.90, brush: 0.07, place: 'trail' },
+    { p: [-1.226, -0.043], y: 2.692, size: 1.46, alpha: 0.94, brush: 0.05, place: 'hoof' },
+    { p: [-1.198, -0.255], y: 2.707, size: 1.46, alpha: 0.94, brush: -0.05, place: 'hoof' },
+    { p: [-0.803, 0.015], y: 2.717, size: 1.46, alpha: 0.94, brush: 0.03, place: 'hoof' },
+    { p: [-0.774, -0.197], y: 2.708, size: 1.46, alpha: 0.94, brush: -0.03, place: 'hoof' },
+    // cloven trail on the foreground snow in front of the camper (home view)
+    { p: [0.34, 1.68], y: 0.024, size: 1.34, alpha: 0.90, brush: 0.06, place: 'ground' },
+    { p: [0.66, 1.89], y: 0.024, size: 1.38, alpha: 0.90, brush: -0.06, place: 'ground' },
+    { p: [1.00, 1.69], y: 0.024, size: 1.40, alpha: 0.90, brush: 0.06, place: 'ground' },
+    { p: [1.34, 1.90], y: 0.024, size: 1.40, alpha: 0.90, brush: -0.06, place: 'ground' },
+    { p: [1.68, 1.70], y: 0.024, size: 1.36, alpha: 0.90, brush: 0.06, place: 'ground' },
+    { p: [2.02, 1.89], y: 0.024, size: 1.34, alpha: 0.90, brush: -0.06, place: 'ground' },
+  ];
+  return raw.map((r, i) => ({
+    id: `goat-print-${i + 1}`, kind: 'goat', shape: 'goat', x: r.p[0], z: r.p[1], y: r.y,
+    yaw: (r.place === 'ground' ? groundHeading : heading) + r.brush,
+    size: r.size, alpha: r.alpha, place: r.place, persistent: true,
+  }));
+}
+
 function makeGoat(opts = {}) {
   const rig = buildGoat();
-  rig.root.scale.setScalar(opts.scale || 0.9);
+  const scale = opts.scale || GOAT_ROOF.scale;
+  rig.root.scale.setScalar(scale);
   const seed = opts.seed == null ? 0.58 : opts.seed;
   const rng = rand(seed * 9973 + 17);
+  const gx = opts.x == null ? GOAT_ROOF.x : opts.x, gz = opts.z == null ? GOAT_ROOF.z : opts.z;
+  // face the decorated fir: model +x is forward, yaw = atan2(-dz, dx)
+  const yaw = opts.yaw == null ? Math.atan2(-(XMAS_TREE.z - gz), XMAS_TREE.x - gx) : opts.yaw;
+  // world position under the front-right hoof (model +z = goat's right side):
+  // strikes land here and the coins burst out from under this hoof.
+  const fx = 0.19 * scale, fz = 0.095 * scale;
+  const kick = {
+    x: gx + fx * Math.cos(yaw) + fz * Math.sin(yaw),
+    z: gz - fx * Math.sin(yaw) + fz * Math.cos(yaw),
+  };
   const a = {
     id: opts.id || 'goat-1', kind: 'goat', tipName: 'Коза', group: rig.root, rig,
-    homeX: opts.x, homeZ: opts.z, x: opts.x, z: opts.z,
-    // hoof level: GKA lid ribs top ≈0.85 m (winter snow cap rises to ≈0.94 m)
-    baseY: opts.baseY == null ? 0.86 : opts.baseY, yaw: opts.yaw || 0, seed, rng,
-    buttT: 0, buttDur: 1.10, buttSeed: 0, jumpT: 0, jumpDur: 1.15, hops: 3,
-    autoKind: 'butt', nextActionT: 1.35 + rng() * 1.0,
-    autoButts: 0, autoJumps: 0, clickButts: 0, reactCount: 0, buttSource: null,
-    headYaw: 0, headPitch: 0.03, jumpY: 0, y: 0.86,
-    hitLift: 0.42, hitRadius: 0.46, ringRadius: 0.34,
+    homeX: gx, homeZ: gz, x: gx, z: gz, scale, tree: { x: XMAS_TREE.x, z: XMAS_TREE.z },
+    // hoof line: snowy roof cap ≈2.67 m in winter; bare roof ≈2.47 m in summer
+    baseY: opts.baseY == null ? GOAT_ROOF.baseYSummer : opts.baseY, yaw, seed, rng: rng,
+    buttT: 0, buttDur: 1.10, buttSeed: 0, clickButts: 0, reactCount: 0, buttSource: null,
+    headYaw: 0, headPitch: 0.055, y: opts.baseY == null ? GOAT_ROOF.baseYSummer : opts.baseY,
+    hitLift: 0.56, hitRadius: 0.52, ringRadius: 0.34,
+    hoofprints: makeGoatHoofprints(yaw),
+    kick: { x: +kick.x.toFixed(3), z: +kick.z.toFixed(3) },
+    coinRoot: new THREE.Group(), coins: [],
+    coinDur: 1.55, coinImpacts: [0.24, 0.60, 0.96, 1.32],
+    coinPeriod: GOAT_COIN_PERIOD, coinT: 0, coinNext: 0,
+    coinWaitT: GOAT_COIN_FIRST_MIN + rng() * GOAT_COIN_FIRST_SPAN,
+    coinEvents: 0, coinStrikes: 0, coinTotal: 0, kickLift: 0,
+    // calm periodic hops (same three-hop jump as on the trunk lid)
+    jumpT: 0, jumpDur: 1.15, hops: 3, jumpY: 0, autoJumps: 0, jumpWaitT: 2.2 + rng() * 1.6,
   };
+  a.coinRoot.name = 'GoatCoins';
   a.y = a.baseY;
   a.group.position.set(a.x, a.baseY, a.z);
   a.group.rotation.y = a.yaw;
   return a;
 }
 
-// Click (or the idle scheduler) starts a short threatening horn/threat display.
-function triggerGoatButt(a, source = 'auto') {
+// Clicking the goat briefly makes it swing its horned head threateningly; it
+// stays planted on the roof.  Clicking also cancels a coin-pawing burst that
+// is still in progress (coins already in the air finish their arc).
+function triggerGoatButt(a, source = 'click') {
   if (!a || !a.group || !a.group.visible) return false;
-  a.jumpT = 0; a.jumpY = 0;
-  a.y = a.baseY; a.group.position.set(a.x, a.baseY, a.z);
+  if (a.coinT > 0) {
+    a.coinT = 0;
+    a.coinWaitT = a.coinPeriod - a.coinDur;
+  }
+  if (a.jumpT > 0) {
+    // clicking a hopping goat stops the hop and puts its hooves back on the roof
+    a.jumpT = 0; a.jumpY = 0; a.y = a.baseY;
+    a.group.position.set(a.x, a.baseY, a.z);
+    a.jumpWaitT = 6.0 + a.rng() * 3.0;
+  }
   a.buttT = a.buttDur;
   a.buttSeed = a.rng() * Math.PI * 2;
   a.buttSource = source;
   a.reactCount += 1;
-  if (source === 'click') a.clickButts += 1; else a.autoButts += 1;
-  a.autoKind = 'jump'; // next idle trick alternates to hopping in place
-  a.nextActionT = 1.35 + a.rng() * 1.7;
+  if (source === 'click') a.clickButts += 1;
   return true;
 }
 
-function triggerGoatJump(a) {
-  if (!a || !a.group || !a.group.visible) return false;
-  a.buttT = 0;
-  a.jumpT = a.jumpDur;
-  a.jumpSeed = a.rng() * Math.PI * 2;
-  a.autoJumps += 1;
-  a.autoKind = 'butt';
-  a.nextActionT = 1.35 + a.rng() * 1.7;
-  return true;
+/* ── Gold coins kicked out by the goat's front-right hoof ────────────────
+   Once a minute (first burst 8-12 s after load, then one burst every 60 s
+   measured from burst start) the goat paws the roof snow four times with its
+   front-right hoof; each strike releases 1-2 low-poly gold
+   coins (a ridged rim, a brighter face and an embossed five-point star on
+   both sides).  The coins arc up from under the hoof, fly forward off the
+   roof and land on the open snow in front of the camper (screen-visible
+   above the paint dock), lie flat, hold for a moment and then fade out
+   smoothly.  Livery-only: no HUD/currency state is changed. */
+const GOAT_COIN_PERIOD = 60; // one coin-pawing burst per minute
+const GOAT_COIN_FIRST_MIN = 8.0, GOAT_COIN_FIRST_SPAN = 4.0;
+let _goatCoinKit = null;
+function goatCoinKit() {
+  if (_goatCoinKit) return _goatCoinKit;
+  const gold = new THREE.MeshStandardMaterial({
+    color: 0xf2bf4f, metalness: 0.72, roughness: 0.30, emissive: 0x5c3a05, emissiveIntensity: 0.32,
+    flatShading: true, transparent: true,
+  });
+  const face = new THREE.MeshStandardMaterial({
+    color: 0xffe193, metalness: 0.55, roughness: 0.28, emissive: 0x6b4b0e, emissiveIntensity: 0.34,
+    flatShading: true, transparent: true,
+  });
+  const dark = new THREE.MeshStandardMaterial({
+    color: 0xb37a1d, metalness: 0.68, roughness: 0.36, emissive: 0x3f2803, emissiveIntensity: 0.28,
+    flatShading: true, transparent: true,
+  });
+  const outer = new THREE.CylinderGeometry(0.070, 0.070, 0.012, 16, 1);
+  const inner = new THREE.CylinderGeometry(0.055, 0.055, 0.026, 14, 1);
+  const starShape = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const ang = -Math.PI / 2 + i * Math.PI / 5;
+    const r = (i % 2 === 0) ? 0.036 : 0.015;
+    const x = Math.cos(ang) * r, y = Math.sin(ang) * r;
+    if (i === 0) starShape.moveTo(x, y); else starShape.lineTo(x, y);
+  }
+  starShape.closePath();
+  const star = new THREE.ExtrudeGeometry(starShape, { depth: 0.006, bevelEnabled: false, curveSegments: 1 });
+  star.translate(0, 0, -0.003);
+  _goatCoinKit = { gold, face, dark, outer, inner, star };
+  return _goatCoinKit;
+}
+
+function spawnGoatCoin(a) {
+  const root = a.coinRoot;
+  if (!root) return null;
+  const K = goatCoinKit(), rng = a.rng;
+  // per-coin material clones so each coin can fade independently after landing
+  const gm = K.gold.clone(), fm = K.face.clone(), dm = K.dark.clone();
+  const g = new THREE.Group();
+  const rim = new THREE.Mesh(K.outer, gm); rim.rotation.x = Math.PI / 2; g.add(rim);
+  const core = new THREE.Mesh(K.inner, fm); core.rotation.x = Math.PI / 2; g.add(core);
+  for (const s of [-1, 1]) {
+    const st = new THREE.Mesh(K.star, dm);
+    st.position.z = s * 0.017;
+    if (s < 0) st.rotation.y = Math.PI;
+    g.add(st);
+  }
+  root.add(g);
+  const r1 = rng(), r2 = rng(), r3 = rng(), r4 = rng(), r5 = rng(), r6 = rng();
+  // burst from the snow directly under the front-right hoof
+  const sx = a.kick.x + (r1 - 0.5) * 0.06;
+  const sz = a.kick.z + (r2 - 0.5) * 0.06;
+  const sy = a.baseY + 0.035 + r3 * 0.03;
+  g.position.set(sx, sy, sz);
+  // target: open snow in front of the camper, visible above the paint dock
+  const tx = 0.40 + rng() * 1.55, tz = 1.42 + rng() * 0.60;
+  const gy = 0.062; // lying flat on the snow
+  const T = 1.28 + r4 * 0.30; // flight time
+  const G = 6.1;
+  const vx = (tx - sx) / T, vz = (tz - sz) / T;
+  const vy = (gy - sy + 0.5 * G * T * T) / T;
+  const coin = {
+    g, mats: [gm, fm, dm], x: sx, y: sy, z: sz, sx, sy, sz, vx, vy0: vy, vz, gy, G,
+    age: 0, T, landed: false, landAge: 0, hold: 1.05, fadeDur: 3.3,
+    rotY: r5 * Math.PI * 2, spinY: 8.5 + r6 * 6.5, tilt: (rng() - 0.5) * 0.5,
+    landedYaw: rng() * Math.PI * 2, scale: 0.92 + rng() * 0.16, tx, tz,
+  };
+  g.scale.setScalar(coin.scale);
+  g.rotation.set(coin.tilt, coin.rotY, 0);
+  a.coins.push(coin);
+  a.coinTotal += 1;
+  return coin;
+}
+
+function updateGoatCoins(a, dt) {
+  for (let i = a.coins.length - 1; i >= 0; i--) {
+    const c = a.coins[i];
+    if (!c.landed) {
+      c.age += dt;
+      // analytic ballistic arc (stable even when a software-WebGL frame runs long)
+      const t = Math.min(c.age, c.T);
+      c.x = c.sx + c.vx * t;
+      c.z = c.sz + c.vz * t;
+      c.y = c.sy + c.vy0 * t - 0.5 * c.G * t * t;
+      c.g.position.set(c.x, c.y, c.z);
+      // tumbling upright coin: spins around its vertical axis, wobbling sideways
+      c.g.rotation.set(c.tilt * Math.cos(c.age * 4.2), c.rotY + c.spinY * c.age, c.tilt * Math.sin(c.age * 3.4));
+      if (c.age >= c.T) {
+        // touch down on the snow exactly at the ballistic target; lie flat
+        c.landed = true; c.landAge = 0;
+        c.x = c.tx; c.z = c.tz; c.y = c.gy;
+        c.g.position.set(c.x, c.y, c.z);
+        c.g.rotation.set(-Math.PI / 2, c.landedYaw, 0);
+      }
+    } else {
+      c.landAge += dt;
+      const op = clamp01(1 - (c.landAge - c.hold) / c.fadeDur);
+      for (const m of c.mats) m.opacity = op;
+      if (op <= 0) {
+        a.coinRoot.remove(c.g);
+        for (const m of c.mats) m.dispose();
+        a.coins.splice(i, 1);
+      }
+    }
+  }
 }
 
 function updateGoat(a, t, dt) {
@@ -878,51 +1061,108 @@ function updateGoat(a, t, dt) {
   const r = a.rig;
   if (a.buttT > 0) a.buttT = Math.max(0, a.buttT - dt);
   if (a.jumpT > 0) a.jumpT = Math.max(0, a.jumpT - dt);
-  if (a.buttT <= 0 && a.jumpT <= 0) {
-    a.nextActionT -= dt;
-    if (a.nextActionT <= 0) {
-      if (a.autoKind === 'jump') triggerGoatJump(a); else triggerGoatButt(a, 'auto');
+
+  // Coin-pawing scheduler: one burst per minute (60 s between burst starts;
+  // the first burst comes 8-12 s after load so visitors get to see it).
+  if (a.buttT > 0) {
+    if (a.coinT > 0) { a.coinT = 0; a.coinWaitT = a.coinPeriod - a.coinDur; }
+  } else if (a.coinT > 0) {
+    a.coinT = Math.max(0, a.coinT - dt);
+    const el = a.coinDur - a.coinT;
+    while (a.coinNext < a.coinImpacts.length && el >= a.coinImpacts[a.coinNext]) {
+      a.coinNext += 1;
+      a.coinStrikes += 1;
+      const n = a.coinStrikes === 1 ? 1 : 2; // 1 + 2 + 2 + 2 = 7 coins per burst
+      for (let j = 0; j < n; j++) spawnGoatCoin(a);
+    }
+    if (a.coinT <= 0) a.coinWaitT = a.coinPeriod - a.coinDur;
+  } else {
+    a.coinWaitT -= dt;
+    // do not start pawing in the middle of a hop; it begins right after landing
+    if (a.coinWaitT <= 0 && a.jumpT <= 0) {
+      a.coinT = a.coinDur; a.coinNext = 0; a.coinStrikes = 0; a.coinEvents += 1;
     }
   }
-  let jumpY = 0, env = 0, hop = 0, lift = 0;
-  let hy = 0, hz = 0.03, bz = 0, bx = 0, by = 0, ty = 0, tz = 0.12;
+  updateGoatCoins(a, dt);
+
+  // Periodic hops: the same three little hops the goat used to make on the
+  // trunk lid, now on the roof; it returns to looking at the fir between hops.
+  if (a.buttT <= 0 && a.coinT <= 0 && a.jumpT <= 0) {
+    a.jumpWaitT -= dt;
+    if (a.jumpWaitT <= 0) {
+      a.jumpT = a.jumpDur;
+      a.jumpY = 0;
+      a.autoJumps += 1;
+      a.jumpWaitT = 7.0 + a.rng() * 4.5;
+    }
+  }
+
+  // Envelope + lift curve of the pawing front-right hoof for the active burst.
+  let coinEnv = 0, coinRaise = 0;
+  if (a.coinT > 0 && a.buttT <= 0) {
+    const el = a.coinDur - a.coinT;
+    coinEnv = Math.min(1, el / 0.10) * Math.min(1, (a.coinDur - el) / 0.14);
+    for (const tk of a.coinImpacts) {
+      let rr = 0;
+      if (el >= tk - 0.30 && el < tk - 0.15) rr = (el - (tk - 0.30)) / 0.15;
+      else if (el >= tk - 0.15 && el < tk - 0.045) rr = 1;
+      else if (el >= tk - 0.045 && el < tk) rr = 1 - (el - (tk - 0.045)) / 0.045;
+      else if (el >= tk && el < tk + 0.10) rr = 0.12 * (1 - (el - tk) / 0.10);
+      if (rr > coinRaise) coinRaise = rr;
+    }
+  }
+  a.kickLift = coinRaise;
+
+  // Hop curve (three sine arcs, 0.383 s each, 1.15 s total).
+  let hop = 0, jumpY = 0, jumpK = 0, jumpFrac = 0;
+  if (a.jumpT > 0 && a.buttT <= 0) {
+    jumpK = clamp01(1 - a.jumpT / a.jumpDur);
+    const cyc = jumpK * (a.hops || 3);
+    jumpFrac = cyc % 1;
+    hop = Math.sin(Math.PI * jumpFrac);
+    jumpY = 0.17 * hop;
+  }
+
+  let env = 0, lift = 0;
+  let hy = 0, hz = 0.055, bz = 0, bx = 0, by = 0, ty = 0, tz = 0.10;
   if (a.buttT > 0) {
     const k = clamp01(1 - a.buttT / a.buttDur);
     env = Math.min(1, k * 9) * Math.min(1, (1 - k) * 4.5);
     const ph = t * 25 + a.buttSeed;
     // violent side-to-side horn swings with a downward threatening lunge
     hy = Math.sin(ph) * 0.72 * env * (0.72 + 0.28 * Math.sin(ph * 0.47));
-    hz = (0.03 - 0.34 * env) + Math.sin(ph * 0.82 + 0.6) * 0.20 * env;
+    hz = (0.055 - 0.34 * env) + Math.sin(ph * 0.82 + 0.6) * 0.20 * env;
     bz = (-0.045 + 0.10 * Math.sin(ph * 0.72 + 1.1)) * env;
     by = -0.015 * env + 0.012 * Math.sin(ph * 0.9) * env;
     bx = 0.04 * Math.sin(ph * 0.5 + 0.4) * env;
     ty = Math.sin(ph * 1.8) * 0.55 * env;
-    tz = 0.12 + 0.30 * env;
+    tz = 0.10 + 0.30 * env;
     lift = Math.max(0, Math.sin(ph * 1.0)) * env;
   } else if (a.jumpT > 0) {
-    const k = clamp01(1 - a.jumpT / a.jumpDur);
-    const hops = a.hops || 3;
-    const cyc = k * hops, frac = cyc % 1;
-    hop = Math.sin(Math.PI * frac);
-    jumpY = 0.17 * hop;
-    bx = 0.10 * Math.sin(Math.PI * 2 * frac) * hop;
-    bz = 0.10 * Math.cos(Math.PI * 2 * frac) * hop;
-    by = 0.012 * hop;
-    hy = Math.sin(k * Math.PI * 2) * 0.12;
+    // same hop body/head/tail language as the trunk-lid goat
+    hy = Math.sin(jumpK * Math.PI * 2) * 0.12;
     hz = 0.03 + 0.16 * hop;
-    ty = Math.sin(k * Math.PI * 8) * 0.45 * hop;
+    bx = 0.10 * Math.sin(Math.PI * 2 * jumpFrac) * hop;
+    bz = 0.10 * Math.cos(Math.PI * 2 * jumpFrac) * hop;
+    by = 0.012 * hop;
+    ty = Math.sin(jumpK * Math.PI * 8) * 0.45 * hop;
     tz = 0.14 + 0.35 * hop;
     for (const L of r.legs) {
       L.g.rotation.z = (L.front ? -1 : 1) * 0.62 * hop;
       L.g.rotation.x = (L.s > 0 ? -1 : 1) * 0.08 * hop;
     }
   } else {
-    const idle = t * 1.65 + a.seed * 1.7;
-    hy = Math.sin(idle) * 0.14;
-    hz = 0.03 + Math.sin(idle * 0.83 + 0.5) * 0.045;
-    by = 0.006 * Math.sin(idle * 0.9);
-    ty = Math.sin(t * 2.1 + a.seed) * 0.28;
-    tz = 0.12 + 0.12 * Math.sin(t * 1.3);
+    // calm stance, gazing at the decorated fir: breathing, soft head sway,
+    // occasional ear flicks and a slow tail wag; feet stay planted on the roof,
+    // except the front-right hoof during a coin-pawing burst.
+    const idle = t * 1.15 + a.seed * 1.7;
+    hy = Math.sin(idle) * 0.055 - 0.11 * coinEnv;
+    hz = 0.055 + Math.sin(idle * 0.73 + 0.4) * 0.025 + 0.075 * coinEnv;
+    bz = 0.008 * Math.sin(t * 0.55 + a.seed) - 0.028 * coinEnv;
+    bx = 0.016 * coinEnv;
+    by = 0.006 * Math.sin(idle * 0.85) - 0.008 * coinEnv;
+    ty = Math.sin(t * 1.55 + a.seed) * 0.22 + 0.24 * coinEnv;
+    tz = 0.10 + 0.10 * Math.sin(t * 1.05) + 0.05 * coinEnv;
     for (const L of r.legs) { L.g.rotation.z = 0; L.g.rotation.x = 0; }
   }
   if (a.buttT > 0) {
@@ -931,6 +1171,16 @@ function updateGoat(a, t, dt) {
       else L.g.rotation.z = 0.05 * Math.sin(t * 17 + L.s) * env;
       L.g.rotation.x = 0;
     }
+  } else if (a.jumpT > 0) {
+    // leg tuck is applied in the hop branch above
+  } else if (coinRaise > 0 || coinEnv > 0) {
+    // ONLY the front-right hoof (front leg, s = +1) paws the roof snow
+    for (const L of r.legs) {
+      if (L.front && L.s > 0) {
+        L.g.rotation.z = 0.72 * coinRaise;
+        L.g.rotation.x = -0.22 * coinRaise;
+      }
+    }
   }
   const kd = damp(22, dt);
   a.headYaw += (hy - a.headYaw) * kd;
@@ -938,17 +1188,18 @@ function updateGoat(a, t, dt) {
   r.headPivot.rotation.y = a.headYaw;
   r.headPivot.rotation.z = a.headPitch;
   r.bob.rotation.z = bz; r.bob.rotation.x = bx;
-  r.bob.rotation.y = 0.02 * Math.sin(t * 0.8 + a.seed) * (a.jumpT > 0 ? 0 : 1);
+  r.bob.rotation.y = 0.012 * Math.sin(t * 0.5 + a.seed) * (a.buttT > 0 || a.jumpT > 0 ? 0 : 1);
   r.bob.position.y = 0.50 + by;
   r.tail.rotation.x = ty; r.tail.rotation.z = tz;
   for (const e of r.ears) {
-    e.g.rotation.x = e.restX + (a.buttT > 0 ? 0.34 * env : a.jumpT > 0 ? -0.35 * hop : 0.05 * Math.sin(t * 2.4 + a.seed * 2 + e.s));
-    e.g.rotation.z = e.restZ + (a.buttT > 0 ? -0.35 * env : 0.06 * Math.sin(t * 1.9 + e.s));
+    const flick = Math.pow(Math.max(0, Math.sin(t * 0.85 + a.seed * 2 + e.s * 1.9)), 14);
+    e.g.rotation.x = e.restX + (a.buttT > 0 ? 0.34 * env : a.jumpT > 0 ? -0.35 * hop : 0.05 * Math.sin(t * 2.2 + a.seed * 2 + e.s) + 0.26 * flick);
+    e.g.rotation.z = e.restZ + (a.buttT > 0 ? -0.35 * env : 0.04 * Math.sin(t * 1.4 + e.s) + 0.09 * flick);
   }
   a.jumpY = jumpY;
   a.y = a.baseY + jumpY;
   a.group.position.set(a.x, a.y, a.z);
-  a.group.rotation.y = a.yaw + (a.buttT > 0 ? 0.06 * env * Math.sin(t * 25 + a.buttSeed * 0.5) : 0);
+  a.group.rotation.y = a.yaw + (a.buttT > 0 ? 0.05 * env * Math.sin(t * 25 + a.buttSeed * 0.5) : 0);
 }
 
 export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, obstacles = [], tipEl, tipNameEl }) {
@@ -1370,11 +1621,18 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
   }
   const goose = makeGoose({ x: g0.x, z: g0.z, wpIdx: 1, seed: 0.42 });
   animals.push(goose);
-  // Goat on the lid of the GKA L500 trunk (рундук) on the drawbar in front of
-  // the camper.  Hoof level 0.86 m sits on the lid ribs; in winter the lid snow
-  // cap rises to ≈0.94 m, so setWinter() lifts the hoof line to 0.93 m.
-  const goat = makeGoat({ id: 'goat-1', x: 1.30, z: -0.12, baseY: hareWinter ? 0.93 : 0.86, yaw: -0.45, seed: 0.58, scale: 0.9 });
+  // Goat on the snowy roof of the camper, 25% larger than the first lid
+  // version (scale 1.125): stands looking toward the decorated New Year fir
+  // at (3.30; 0.46), hoof line 2.668 m on the winter roof snow / 2.475 m on
+  // the bare roof in summer; its persistent cloven prints are rendered by
+  // winter.js across the roof snow.
+  const goat = makeGoat({
+    id: 'goat-1', x: GOAT_ROOF.x, z: GOAT_ROOF.z,
+    baseY: hareWinter ? GOAT_ROOF.baseYWinter : GOAT_ROOF.baseYSummer,
+    seed: 0.58, scale: GOAT_ROOF.scale,
+  });
   animals.push(goat);
+  group.add(goat.coinRoot); // gold coins animate in forest space, hide with the forest
   for (const a of animals) { group.add(a.group); a.reactCount = 0; }
 
   const counts = { hare: 0, penguin: 0, birds: 0, goose: 0, goat: 0 };
@@ -1397,7 +1655,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
   // ── Hare roaming & brief mating (mount + little hearts), then roam on ──
   const hares = animals.filter((a) => a.kind === 'hare');
   const goats = animals.filter((a) => a.kind === 'goat');
-  let boxVisible = true; // goat lives on the trunk lid and hides with the box
+  let boxVisible = true; // trunk toggle state (debug only; roof goat is independent)
   const PAIR_DUR = 1.9;
   let pairCount = 0;
   // «Love» (web UI switch, ON by default = green chip with a red heart):
@@ -1529,25 +1787,11 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     return love;
   }
 
-  // «Кофр» (boxParts) hides the GKA trunk; the goat standing on its lid must
-  // hide and become non-pickable with it (and resume its idle tricks when
-  // shown again).  The forest toggle hides the whole ForestFauna parent.
+  // «Кофр» (boxParts) hides the GKA trunk on the drawbar.  The goat now stands
+  // on the camper roof, so the trunk toggle no longer hides it; only the
+  // debug flag follows the box state (hoofprints stay in the roof snow).
   function setBoxVisible(on) {
     boxVisible = !!on;
-    for (const g of goats) {
-      g.group.visible = boxVisible;
-      if (!boxVisible) {
-        g.buttT = 0; g.jumpT = 0; g.jumpY = 0; g.nextActionT = 1.2 + g.rng() * 0.9;
-        g.headYaw = 0; g.headPitch = 0.03; g.autoKind = 'butt';
-        g.rig.bob.position.y = 0.50; g.rig.bob.rotation.set(0, 0, 0);
-        g.rig.headPivot.rotation.set(0, 0.03, 0);
-        g.rig.legs.forEach((L) => { L.g.rotation.x = 0; L.g.rotation.z = 0; });
-        g.group.position.set(g.x, g.baseY, g.z);
-        g.group.rotation.y = g.yaw;
-        if (typeof hoverAnimal !== 'undefined' && hoverAnimal === g) setHover(null);
-        if (typeof focusAnimal !== 'undefined' && focusAnimal === g) focusAnimal = null;
-      }
-    }
     return boxVisible;
   }
 
@@ -1690,10 +1934,10 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       _ray.origin.copy(camera.position);
       _ray.direction.copy(_center).sub(camera.position).normalize();
       if (a.kind === 'goat') {
-        // The goat stands on the trunk lid outside the front wall; the broad
-        // camper occluder envelope includes the trunk region and would always
-        // reject it.  Allow picking from the front hemisphere only (home and
-        // front-side views); from behind the camper it stays unreachable.
+        // The goat stands on the roof snow above the camper silhouette; the
+        // broad camper occluder envelope includes the roof region and would
+        // always reject it.  Allow picking from the front hemisphere only
+        // (home and front-side views); from behind the camper it stays hidden.
         if (camera.position.x <= 0.20) continue;
       } else {
         let blocked = false;
@@ -1926,8 +2170,8 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     let hit = null;
     for (const b of birds) {
       for (const a of animals) {
-        // The goat stays up on the trunk lid; only ground animals (hare,
-        // goose, penguin) approaching a sitting bird lift the flock.
+          // The goat stays up on the camper roof; only ground animals (hare,
+          // goose, penguin) approaching a sitting bird lift the flock.
         if (a === b || a.kind === 'birds' || a.kind === 'goat') continue;
         const d = Math.hypot(a.x - b.x, a.z - b.z);
         if (d <= BIRD_FLUSH_RADIUS && (!hit || d < hit.dist)) hit = { a, b, dist: d };
@@ -2223,11 +2467,15 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
         h.route = null; h.routeGoal = null; h.roamTarget = null; h.roamStuck = 0; h.roamPause = 0;
       }
       for (const g of goats) {
-        g.buttT = 0; g.jumpT = 0; g.jumpY = 0; g.headYaw = 0; g.headPitch = 0.03;
-        g.autoKind = 'butt'; g.nextActionT = 1.2 + g.rng() * 0.9;
+        g.buttT = 0; g.headYaw = 0; g.headPitch = 0.055;
+        g.jumpT = 0; g.jumpY = 0; g.autoJumps = 0; g.jumpWaitT = 2.2 + g.rng() * 1.6;
+        g.coinT = 0; g.coinNext = 0; g.kickLift = 0; g.coinWaitT = 8.0 + g.rng() * 4.0;
+        for (const c of g.coins) { g.coinRoot.remove(c.g); for (const m of c.mats) m.dispose(); }
+        g.coins.length = 0;
         g.rig.bob.position.y = 0.50; g.rig.bob.rotation.set(0, 0, 0);
-        g.rig.headPivot.rotation.set(0, 0.03, 0);
+        g.rig.headPivot.rotation.set(0, 0.055, 0);
         g.rig.legs.forEach((L) => { L.g.rotation.x = 0; L.g.rotation.z = 0; });
+        g.y = g.baseY;
         g.group.position.set(g.x, g.baseY, g.z);
         g.group.rotation.y = g.yaw;
       }
@@ -2285,7 +2533,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       return {
         id: a.id, kind: a.kind, name: a.tipName, x, y,
         onScreen: _v.z < 1 && Math.abs(_v.x) < 0.96 && Math.abs(_v.y) < 0.92,
-        reacting: a.kind === 'goat' ? (a.buttT > 0 || a.jumpT > 0) : (a.reactT > 0 || a.flyT > 0 || a.fleeT > 0 || a.pairT > 0),
+        reacting: a.kind === 'goat' ? a.buttT > 0 : (a.reactT > 0 || a.flyT > 0 || a.fleeT > 0 || a.pairT > 0),
         pairing: a.pairT > 0,
       };
     });
@@ -2325,15 +2573,40 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
   }
 
   function goatDebug() {
-    return goats.map((a) => ({
-      id: a.id, x: +a.x.toFixed(3), z: +a.z.toFixed(3), y: +a.y.toFixed(3),
-      baseY: +a.baseY.toFixed(3), yaw: +a.yaw.toFixed(2), visible: a.group.visible, boxVisible,
-      buttT: +a.buttT.toFixed(2), jumpT: +a.jumpT.toFixed(2), jumpY: +a.jumpY.toFixed(3),
-      autoKind: a.autoKind, nextActionT: +a.nextActionT.toFixed(2),
-      autoButts: a.autoButts, autoJumps: a.autoJumps, clickButts: a.clickButts, reactCount: a.reactCount,
-      headYaw: +a.headYaw.toFixed(3), headPitch: +a.headPitch.toFixed(3),
-      hitLift: a.hitLift, hitRadius: a.hitRadius,
-    }));
+    return goats.map((a) => {
+      const want = Math.atan2(-(a.tree.z - a.z), a.tree.x - a.x);
+      const err = Math.atan2(Math.sin(a.yaw - want), Math.cos(a.yaw - want));
+      return {
+        id: a.id, x: +a.x.toFixed(3), z: +a.z.toFixed(3), y: +a.y.toFixed(3),
+        baseY: +a.baseY.toFixed(3), yaw: +a.yaw.toFixed(4), yawToTree: +want.toFixed(4),
+        facingError: +err.toFixed(4), tree: { ...a.tree }, scale: a.scale,
+        visible: a.group.visible, boxVisible, standing: true,
+        buttT: +a.buttT.toFixed(2), clickButts: a.clickButts, reactCount: a.reactCount,
+        autoButts: 0, autoJumps: a.autoJumps, jumpT: +a.jumpT.toFixed(3), jumpY: +a.jumpY.toFixed(3),
+        jumpDur: a.jumpDur, hops: a.hops, jumpWaitT: +a.jumpWaitT.toFixed(2),
+        headYaw: +a.headYaw.toFixed(3), headPitch: +a.headPitch.toFixed(3),
+        hitLift: a.hitLift, hitRadius: a.hitRadius,
+        kickFoot: { ...a.kick },
+        coinPeriod: a.coinPeriod, coinWaitT: +a.coinWaitT.toFixed(2), coinT: +a.coinT.toFixed(2), coinEvents: a.coinEvents,
+        coinStrikes: a.coinStrikes, coinTotal: a.coinTotal, coinsAlive: a.coins.length,
+        coinImpacts: [...a.coinImpacts], kickLift: +a.kickLift.toFixed(3),
+        legs: a.rig.legs.map((L) => ({ front: L.front, s: L.s, z: +L.g.rotation.z.toFixed(3), x: +L.g.rotation.x.toFixed(4) })),
+        coins: a.coins.map((c) => ({
+          x: +c.x.toFixed(3), y: +c.y.toFixed(3), z: +c.z.toFixed(3), age: +c.age.toFixed(2),
+          landed: c.landed, landAge: c.landAge ? +c.landAge.toFixed(2) : 0,
+          opacity: c.landed ? +(clamp01(1 - (c.landAge - c.hold) / c.fadeDur)).toFixed(3) : 1,
+          tx: +c.tx.toFixed(3), tz: +c.tz.toFixed(3), gy: c.gy,
+          vx: +c.vx.toFixed(2), vy0: +c.vy0.toFixed(2), vz: +c.vz.toFixed(2), T: +c.T.toFixed(2),
+        })),
+        hoofprints: {
+          count: a.hoofprints.length,
+          trail: a.hoofprints.filter((p) => p.place === 'trail').length,
+          hoof: a.hoofprints.filter((p) => p.place === 'hoof').length,
+          ground: a.hoofprints.filter((p) => p.place === 'ground').length,
+          marks: a.hoofprints.map((p) => ({ id: p.id, x: p.x, z: p.z, y: p.y, yaw: +p.yaw.toFixed(3), place: p.place })),
+        },
+      };
+    });
   }
 
   // Test-only placement: move a named animal to a safe arbitrary point without
@@ -2361,12 +2634,13 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     // winter = white Arctic hare coats (default), summer = brown coats
     setWinter: (on) => {
       applyHareCoat(on);
-      // The goat stands on the trunk lid: winter snow cap top ≈0.94 m, summer
-      // bare lid ribs ≈0.85 m; lift its hoof line with the snow.
+      // The goat stands on the camper roof: winter snow blanket surface
+      // ≈2.67 m, summer bare roof ≈2.47 m; lift its hoof line with the snow.
       for (const g of goats) {
-        g.baseY = on ? 0.93 : 0.86;
-        g.y = g.baseY + (g.jumpY || 0);
-        g.group.position.y = g.y;
+        g.baseY = on ? GOAT_ROOF.baseYWinter : GOAT_ROOF.baseYSummer;
+        g.jumpT = 0; g.jumpY = 0;
+        g.y = g.baseY;
+        g.group.position.set(g.x, g.baseY, g.z);
       }
       return hareWinter;
     },

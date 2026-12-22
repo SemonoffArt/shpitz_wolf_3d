@@ -232,7 +232,9 @@ function responsiveCam() {
   if (a < 0.72) return { fov: 86, dist: 8.8, offset: [0.60, -0.15, -0.90], maxDist: 10.2 };
   if (a < 1.0) return { fov: 66, dist: 9.2, offset: [0.60, -0.10, -0.90], maxDist: 10.8 };
   if (a < 1.35) return { fov: 41, dist: 8.1 };
-  return { fov: 36, dist: 7.78 };
+  // Landscape home framing backs off a little so the larger goat standing on
+  // the snow-covered roof (horns at ≈3.72 m) fits in full above the roofline.
+  return { fov: 36, dist: 9.55 };
 }
 
 const _homeTarget = new THREE.Vector3();
@@ -258,7 +260,7 @@ function setHomeCamera() {
   controls.update();
   updateHorizonCss(fov);
 }
-camera.position.copy(HOME_TARGET).addScaledVector(HOME_DIR, 7.78);
+camera.position.copy(HOME_TARGET).addScaledVector(HOME_DIR, 9.55);
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.copy(HOME_TARGET);
