@@ -347,6 +347,13 @@ html[data-season="winter"] .atmosphere {
 .chip[aria-pressed="true"] svg { color: #f0c98f; }
 .chip#musicToggle.is-off { color: var(--muted); }
 .chip#musicToggle.is-off svg { color: var(--muted); opacity: 0.72; }
+/* No Love: default OFF = intact rose heart; enabled = heart crossed out */
+#noLoveToggle .heart-shape { fill: #e07a88; stroke: #b95363; stroke-width: 1.5; transition: fill 0.22s ease, stroke 0.22s ease; }
+#noLoveToggle .heart-slash { display: none; stroke: #fff3df; stroke-width: 2.2; }
+#noLoveToggle:hover .heart-shape { fill: #ea8a97; }
+#noLoveToggle[aria-pressed="true"] .heart-shape { fill: rgba(255, 255, 255, 0.06); stroke: #ffd0d2; stroke-width: 1.8; }
+#noLoveToggle[aria-pressed="true"]:hover .heart-shape { fill: rgba(255, 255, 255, 0.12); }
+#noLoveToggle[aria-pressed="true"] .heart-slash { display: block; }
 
 /* ── Livery info card ────────────────────────────────────────────── */
 .livery-info {

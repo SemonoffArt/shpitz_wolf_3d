@@ -165,6 +165,7 @@ const spinToggle = $('spinToggle');
 const resetView = $('resetView');
 const sceneCaptionText = $('sceneCaptionText');
 const musicToggle = $('musicToggle');
+const noLoveToggle = $('noLoveToggle');
 const seasonWinterBtn = $('seasonWinter');
 const seasonSummerBtn = $('seasonSummer');
 const themeMeta = document.querySelector('meta[name="theme-color"]');
@@ -1222,6 +1223,7 @@ let forestOn = true;
 let spinOn = true;
 let boxOn = true;
 let winterOn = true;
+let noLoveOn = false; // «No Love» is OFF by default: hares may mate as before
 let fauna = null;
 const boxToggle = $('boxToggle');
 
@@ -1284,9 +1286,23 @@ function setBox(on) {
   document.documentElement.dataset.boxShown = String(shown);
 }
 
+function setNoLove(on) {
+  noLoveOn = !!on;
+  if (noLoveToggle) {
+    noLoveToggle.setAttribute('aria-pressed', String(noLoveOn));
+    noLoveToggle.title = noLoveOn
+      ? 'No Love включён — зайцы не занимаются любовью; нажмите, чтобы выключить'
+      : 'No Love выключен — зайцы могут заниматься любовью; нажмите, чтобы включить';
+  }
+  document.documentElement.dataset.noLove = noLoveOn ? 'on' : 'off';
+  if (fauna) fauna.setNoLove(noLoveOn);
+  return noLoveOn;
+}
+
 forestToggle.addEventListener('click', () => setForest(!forestOn));
 spinToggle.addEventListener('click', () => setSpin(!spinOn));
 boxToggle.addEventListener('click', () => setBox(!boxOn));
+if (noLoveToggle) noLoveToggle.addEventListener('click', () => setNoLove(!noLoveOn));
 if (seasonWinterBtn) seasonWinterBtn.addEventListener('click', () => setWinter(true));
 if (seasonSummerBtn) seasonSummerBtn.addEventListener('click', () => setWinter(false));
 setBox(boxOn);
@@ -1322,6 +1338,7 @@ fauna = createFauna({
   tipNameEl: faunaTipName,
 });
 fauna.setWinter(winterOn);
+setNoLove(noLoveOn); // OFF by default; syncs aria/dataset/fauna flag
 
 // ── Calm ambient music (Web Audio, no files) ───────────────────────────────
 // The music is enabled by default and AUTO-STARTS at page load: music.js calls
@@ -1388,6 +1405,13 @@ window.__fauna = {
   }),
   obstacles: () => navObstacles.map((o) => ({ x: +o.x.toFixed(2), z: +o.z.toFixed(2), r: +o.r.toFixed(2), kind: o.kind })),
   music: () => (window.__music ? window.__music.debug() : null),
+  noLoveInfo: () => ({
+    on: noLoveOn,
+    pressed: noLoveToggle ? noLoveToggle.getAttribute('aria-pressed') : null,
+    title: noLoveToggle ? noLoveToggle.title : null,
+    dataset: document.documentElement.dataset.noLove,
+    pairs: fauna.pairs(),
+  }),
   // test/staging helper: finish the damped orbit immediately (no visual change in normal use)
   settleView: () => {
     const damp = controls.enableDamping;
