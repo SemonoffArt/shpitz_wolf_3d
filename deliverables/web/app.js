@@ -263,7 +263,9 @@ const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.copy(HOME_TARGET);
 controls.enableDamping = true;
 controls.dampingFactor = 0.065;
-controls.rotateSpeed = 0.72;
+// Gentle manual orbit; the automatic orbit below is slower still so the
+// meadow reads calmly and manual rotation does not feel rushed.
+controls.rotateSpeed = 0.64;
 controls.zoomSpeed = 0.8;
 controls.enablePan = false;
 controls.minDistance = 4.2;
@@ -271,7 +273,7 @@ controls.maxDistance = 9.6;
 controls.minPolarAngle = 0.22;
 controls.maxPolarAngle = 1.49;
 controls.autoRotate = true;
-controls.autoRotateSpeed = 0.62;
+controls.autoRotateSpeed = 0.48;
 controls.update();
 setHomeCamera();
 
@@ -1322,8 +1324,10 @@ fauna = createFauna({
 fauna.setWinter(winterOn);
 
 // ── Calm ambient music (Web Audio, no files) ───────────────────────────────
-// The music is enabled by default and starts on the first pointer/key gesture
-// (autoplay policy).  The top-bar «Музыка» button or M / Ь turns it off/on.
+// The music is enabled by default and AUTO-STARTS at page load: music.js calls
+// wake() immediately (no click needed whenever the browser permits autoplay).
+// If a browser blocks sound before any user activation, the same graph resumes
+// on the first pointer/key gesture; the «Музыка» button or M / Ь toggles it.
 let musicOn = true;
 let music = null;
 function setMusic(on, opts = {}) {
@@ -1377,6 +1381,8 @@ window.__fauna = {
     cam: camera.position.toArray().map((n) => +n.toFixed(2)),
     target: controls.target.toArray().map((n) => +n.toFixed(2)),
     fov: camera.fov, max: controls.maxDistance, min: controls.minDistance,
+    spinOn, autoRotate: controls.autoRotate,
+    autoRotateSpeed: controls.autoRotateSpeed, rotateSpeed: controls.rotateSpeed,
     calls: renderer.info.render.calls, tris: renderer.info.render.triangles,
     size: renderer.getSize(new THREE.Vector2()).toArray(),
   }),
@@ -1642,17 +1648,15 @@ resetView.addEventListener('click', () => {
   setHomeCamera();
 });
 
-// user takes over: pause auto-rotation when dragging or zooming the scene
+// Manual orbiting/zooming must NOT switch off the automatic «Вращение»:
+// only its toggle (button, or Space on the switch) changes spinOn/autoRotate.
+// We only remember that the visitor has taken over the camera, so a window
+// resize keeps their view instead of snapping back to the home framing.
 let userInteracted = false;
-const takeOver = () => {
-  if (!userInteracted) {
-    userInteracted = true;
-    if (spinOn) setSpin(false);
-  }
-};
-canvas.addEventListener('pointerdown', takeOver, { passive: true });
-canvas.addEventListener('wheel', takeOver, { passive: true });
-canvas.addEventListener('touchstart', takeOver, { passive: true });
+const noteManualCamera = () => { userInteracted = true; };
+canvas.addEventListener('pointerdown', noteManualCamera, { passive: true });
+canvas.addEventListener('wheel', noteManualCamera, { passive: true });
+canvas.addEventListener('touchstart', noteManualCamera, { passive: true });
 
 window.addEventListener('keydown', (e) => {
   const tag = (e.target && e.target.tagName) || '';
@@ -1708,7 +1712,9 @@ function animate() {
   lastFrameT = t;
   const now = performance.now();
 
-  controls.update();
+  // Pass dt so OrbitControls' automatic orbit advances at a stable angular
+  // rate (autoRotateSpeed = 0.48 here) regardless of display refresh / GPU fps.
+  controls.update(dt);
 
   // livery switch pop
   if (currentWrapper && switchAnimStart) {

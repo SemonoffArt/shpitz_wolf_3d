@@ -5,9 +5,14 @@
    bell melody in D major pentatonic through a procedural reverb, and a
    quiet sub bass.  No audio files, no network, no external libraries.
 
-   Audio starts on the first pointer / key gesture (browser autoplay policy)
-   unless the visitor turns music off first.  The top-bar «Музыка» button or
-   the M / Ь key toggles it at any time; the preference lives for the session.
+   The music AUTO-STARTS with the page: createAmbientMusic() calls wake()
+   immediately, so no click on the page is needed whenever the browser allows
+   sound at load (e.g. after the visitor has interacted with the site before or
+   when autoplay is permitted).  If a browser blocks audio before any user
+   activation, the already-created graph resumes on the first pointer / key
+   gesture — still without a click on «Музыка».  The top-bar «Музыка» button or
+   the M / Ь key toggles the music at any time; the preference lives for the
+   session.
    ========================================================================== */
 
 const midiHz = (m) => 440 * Math.pow(2, (m - 69) / 12);
@@ -125,6 +130,22 @@ export function createAmbientMusic({ onState = () => {} } = {}) {
     wet.connect(master);
 
     rmsBuf = new Float32Array(analyser.fftSize);
+    // A resume() before the first user gesture may stay pending in browsers
+    // with a strict autoplay policy.  When the context is finally allowed to
+    // run (pending resume resolving or the first pointer/key fallback), start
+    // the clock once and report the audible state.
+    ctx.addEventListener('statechange', () => {
+      if (ctx.state === 'running' && enabled) {
+        const firstStart = !started;
+        started = true;
+        if (!timer) timer = setInterval(tick, 240);
+        fadeTo(ACTIVE_GAIN, firstStart ? 2.4 : 1.6);
+        tick();
+        setState('running');
+      } else if (ctx.state === 'suspended' && enabled) {
+        setState('armed');
+      }
+    });
     return true;
   }
 
@@ -292,8 +313,11 @@ export function createAmbientMusic({ onState = () => {} } = {}) {
     }
   }
 
-  // The first pointer / key gesture starts the music (unless it is the music
+  // Fallback for browsers that block sound before user activation: the first
+  // pointer / key gesture resumes the music graph (unless it is the music
   // button itself or the M key — those are handled as a toggle by the app).
+  // When autoplay was permitted at load the graph is already running and this
+  // listener is a no-op.
   function firstGesture(e) {
     if (!enabled) return;
     if (e && e.target && e.target.closest && e.target.closest('#musicToggle')) return;
@@ -316,7 +340,10 @@ export function createAmbientMusic({ onState = () => {} } = {}) {
     return Math.sqrt(sum / rmsBuf.length);
   }
 
-  setState('armed');
+  // Auto-start from page load, without waiting for a click on the page.
+  setState('starting');
+  wake();
+  if (ctx && ctx.state !== 'running') setState('armed');
   return {
     setEnabled,
     isEnabled: () => enabled,
