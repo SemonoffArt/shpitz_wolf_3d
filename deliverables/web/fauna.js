@@ -59,6 +59,11 @@ const M = {
   penguinDark: std(0x1c252d), penguinBlue: std(0x2a3742), penguinWhite: std(0xf4eee0),
   penguinCream: std(0xe6ddc9), penguinGold: std(0xf2c14e), penguinOrange: std(0xf29a34),
   penguinOrangeDark: std(0xc97824),
+  // goat standing on the GKA L500 box lid (warm brown coat, pale horns/beard)
+  goatCoat: std(0xa27d58), goatCoatDark: std(0x7b5a3d), goatCream: std(0xeadcc2),
+  goatLeg: std(0x5d4635), goatHoof: std(0x2f2721),
+  goatHorn: std(0xc8b28b), goatHornRidge: std(0xa38a66), goatHornTip: std(0x725d46),
+  goatNose: std(0x3d302a), goatEar: std(0xd19d8c),
 };
 
 // Seasonal hare coats: warm brown/tan in summer, Arctic white in winter (the
@@ -719,6 +724,233 @@ function makeGoose(opts) {
 }
 
 /* ── Factory ──────────────────────────────────────────────────────────── */
+/* ── Goat on the lid of the GKA L500 trunk (рундук) ─────────────────────
+   A stocky low-poly brown goat with a pale beard and two ridged horns that
+   curl up and back.  It lives on the box lid in front of the camper, stays
+   put on the lid and alternates between two idle tricks: threatening
+   head/horn swings (also triggered by clicking it) and quick hops in place. */
+function buildGoat() {
+  const root = new THREE.Group();
+  root.name = 'GoatOnTrunk';
+  const bob = new THREE.Group();
+  bob.position.y = 0.50;
+  root.add(bob);
+
+  // barrel + chest/rump: warm brown coat, dark dorsal saddle, pale belly
+  part(bob, GEO.ico, M.goatCoat, -0.01, 0.035, 0, 0.30, 0.185, 0.165);
+  part(bob, GEO.ico, M.goatCoat, 0.155, 0.045, 0, 0.185, 0.168, 0.154);
+  part(bob, GEO.ico, M.goatCoat, -0.175, 0.045, 0, 0.18, 0.168, 0.148);
+  part(bob, GEO.ico, M.goatCoatDark, -0.01, 0.132, 0, 0.225, 0.075, 0.105);
+  part(bob, GEO.ico, M.goatCream, 0.025, -0.065, 0, 0.235, 0.095, 0.118, 0, 0, 0, false);
+  part(bob, GEO.ico, M.goatCoatDark, 0.19, 0.04, 0, 0.115, 0.14, 0.148); // dark shoulder shawl
+  part(bob, GEO.ico, M.goatCream, 0.235, 0.015, 0, 0.085, 0.115, 0.095, 0, 0, -0.2, false); // chest ruff
+
+  // four low-poly legs pivoted at the hips so they can tuck in a jump/stomp
+  const legs = [];
+  for (const [x, z, front, s] of [[0.19, 0.095, true, 1], [0.19, -0.095, true, -1], [-0.19, 0.095, false, 1], [-0.19, -0.095, false, -1]]) {
+    const g = new THREE.Group();
+    g.position.set(x, 0.40, z);
+    root.add(g);
+    part(g, GEO.ico, M.goatCoat, 0, -0.085, 0, 0.072, 0.15, 0.062);
+    part(g, GEO.cyl, M.goatLeg, 0, -0.245, 0, 0.044, 0.21, 0.042);
+    part(g, GEO.ico, M.goatHoof, 0.012, -0.36, 0, 0.058, 0.042, 0.056);
+    legs.push({ g, front, s });
+  }
+
+  // tail: short upright tuft with a pale tip, wagged with the head-butt
+  const tail = new THREE.Group();
+  tail.position.set(-0.305, 0.105, 0);
+  bob.add(tail);
+  part(tail, GEO.ico, M.goatCoat, -0.015, -0.02, 0, 0.05, 0.105, 0.048);
+  part(tail, GEO.ico, M.goatCream, -0.025, -0.085, 0, 0.042, 0.055, 0.04, 0, 0, 0, false);
+
+  // head pivot at the top of the neck; all threatening head/horn swings rotate here
+  const headPivot = new THREE.Group();
+  headPivot.position.set(0.24, 0.16, 0);
+  bob.add(headPivot);
+  part(headPivot, GEO.ico, M.goatCoat, -0.025, -0.055, 0, 0.105, 0.155, 0.10, 0, 0, 0.28);
+  part(headPivot, GEO.ico, M.goatCoat, 0.075, 0.065, 0, 0.14, 0.125, 0.108);
+  part(headPivot, GEO.ico, M.goatCoatDark, 0.095, 0.135, 0, 0.085, 0.062, 0.078);
+  part(headPivot, GEO.ico, M.goatCream, 0.195, 0.01, 0, 0.098, 0.078, 0.076);
+  part(headPivot, GEO.ico, M.goatCream, 0.125, 0.105, 0, 0.052, 0.048, 0.03, 0, 0, 0, false); // blaze
+  part(headPivot, GEO.ico, M.goatNose, 0.282, 0.008, 0, 0.034, 0.028, 0.043);
+  part(headPivot, GEO.ico, M.goatLeg, 0.235, -0.048, 0, 0.05, 0.026, 0.055, 0, 0, 0.15, false);
+  // beard hanging from the chin
+  part(headPivot, GEO.cone4, M.goatCream, 0.198, -0.108, 0, 0.052, 0.135, 0.048, 0, 0, Math.PI, true);
+  part(headPivot, GEO.ico, M.goatCream, 0.198, -0.055, 0, 0.045, 0.048, 0.042, 0, 0, 0, false);
+  // eyes + glints on both sides of the head
+  for (const s of [-1, 1]) {
+    part(headPivot, GEO.sph, M.eye, 0.145, 0.082, s * 0.089, 0.025, 0.029, 0.021, 0, 0, 0, false);
+    part(headPivot, GEO.sph, M.glint, 0.132, 0.094, s * 0.104, 0.008, 0.009, 0.006, 0, 0, 0, false);
+  }
+  // ears: drooping leaf shapes that flick sideways
+  const ears = [];
+  for (const s of [-1, 1]) {
+    const g = new THREE.Group();
+    g.position.set(0.035, 0.09, s * 0.085);
+    g.rotation.x = s * 0.42;
+    g.rotation.z = -0.18;
+    headPivot.add(g);
+    part(g, GEO.ico, M.goatCoat, 0.01, 0.005, s * 0.06, 0.044, 0.038, 0.095);
+    part(g, GEO.ico, M.goatEar, 0.018, 0.008, s * 0.07, 0.03, 0.026, 0.07, 0, 0, 0, false);
+    ears.push({ g, s, restX: s * 0.42, restZ: -0.18 });
+  }
+  // pair of pale ridged horns curling up and back; butting swings them hard
+  for (const s of [-1, 1]) {
+    const A = new THREE.Vector3(0.03, 0.135, s * 0.064);
+    const B = new THREE.Vector3(0.125, 0.405, s * 0.205);
+    const C = new THREE.Vector3(-0.295, 0.155, s * 0.12);
+    const N = 7;
+    let prev = A.clone();
+    for (let i = 1; i <= N; i++) {
+      const u = i / N, w = 1 - u;
+      const p = new THREE.Vector3(
+        w * w * A.x + 2 * w * u * B.x + u * u * C.x,
+        w * w * A.y + 2 * w * u * B.y + u * u * C.y,
+        w * w * A.z + 2 * w * u * B.z + u * u * C.z,
+      );
+      const r0 = lerp(0.05, 0.011, (i - 1) / N), r1 = lerp(0.05, 0.011, i / N);
+      const dir = new THREE.Vector3().subVectors(p, prev);
+      const len = dir.length();
+      const mat = i === N ? M.goatHornTip : (i % 2 === 0 ? M.goatHorn : M.goatHornRidge);
+      const seg = new THREE.Mesh(new THREE.CylinderGeometry(r1 * 1.06, r0, len * 1.08, 5, 1), mat);
+      seg.position.copy(prev).addScaledVector(dir, 0.5);
+      seg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
+      seg.castShadow = true;
+      seg.receiveShadow = false;
+      headPivot.add(seg);
+      prev = p;
+    }
+  }
+  return { root, bob, headPivot, legs, tail, ears };
+}
+
+function makeGoat(opts = {}) {
+  const rig = buildGoat();
+  rig.root.scale.setScalar(opts.scale || 0.9);
+  const seed = opts.seed == null ? 0.58 : opts.seed;
+  const rng = rand(seed * 9973 + 17);
+  const a = {
+    id: opts.id || 'goat-1', kind: 'goat', tipName: 'Коза', group: rig.root, rig,
+    homeX: opts.x, homeZ: opts.z, x: opts.x, z: opts.z,
+    // hoof level: GKA lid ribs top ≈0.85 m (winter snow cap rises to ≈0.94 m)
+    baseY: opts.baseY == null ? 0.86 : opts.baseY, yaw: opts.yaw || 0, seed, rng,
+    buttT: 0, buttDur: 1.10, buttSeed: 0, jumpT: 0, jumpDur: 1.15, hops: 3,
+    autoKind: 'butt', nextActionT: 1.35 + rng() * 1.0,
+    autoButts: 0, autoJumps: 0, clickButts: 0, reactCount: 0, buttSource: null,
+    headYaw: 0, headPitch: 0.03, jumpY: 0, y: 0.86,
+    hitLift: 0.42, hitRadius: 0.46, ringRadius: 0.34,
+  };
+  a.y = a.baseY;
+  a.group.position.set(a.x, a.baseY, a.z);
+  a.group.rotation.y = a.yaw;
+  return a;
+}
+
+// Click (or the idle scheduler) starts a short threatening horn/threat display.
+function triggerGoatButt(a, source = 'auto') {
+  if (!a || !a.group || !a.group.visible) return false;
+  a.jumpT = 0; a.jumpY = 0;
+  a.y = a.baseY; a.group.position.set(a.x, a.baseY, a.z);
+  a.buttT = a.buttDur;
+  a.buttSeed = a.rng() * Math.PI * 2;
+  a.buttSource = source;
+  a.reactCount += 1;
+  if (source === 'click') a.clickButts += 1; else a.autoButts += 1;
+  a.autoKind = 'jump'; // next idle trick alternates to hopping in place
+  a.nextActionT = 1.35 + a.rng() * 1.7;
+  return true;
+}
+
+function triggerGoatJump(a) {
+  if (!a || !a.group || !a.group.visible) return false;
+  a.buttT = 0;
+  a.jumpT = a.jumpDur;
+  a.jumpSeed = a.rng() * Math.PI * 2;
+  a.autoJumps += 1;
+  a.autoKind = 'butt';
+  a.nextActionT = 1.35 + a.rng() * 1.7;
+  return true;
+}
+
+function updateGoat(a, t, dt) {
+  if (!a.group.visible) return;
+  const r = a.rig;
+  if (a.buttT > 0) a.buttT = Math.max(0, a.buttT - dt);
+  if (a.jumpT > 0) a.jumpT = Math.max(0, a.jumpT - dt);
+  if (a.buttT <= 0 && a.jumpT <= 0) {
+    a.nextActionT -= dt;
+    if (a.nextActionT <= 0) {
+      if (a.autoKind === 'jump') triggerGoatJump(a); else triggerGoatButt(a, 'auto');
+    }
+  }
+  let jumpY = 0, env = 0, hop = 0, lift = 0;
+  let hy = 0, hz = 0.03, bz = 0, bx = 0, by = 0, ty = 0, tz = 0.12;
+  if (a.buttT > 0) {
+    const k = clamp01(1 - a.buttT / a.buttDur);
+    env = Math.min(1, k * 9) * Math.min(1, (1 - k) * 4.5);
+    const ph = t * 25 + a.buttSeed;
+    // violent side-to-side horn swings with a downward threatening lunge
+    hy = Math.sin(ph) * 0.72 * env * (0.72 + 0.28 * Math.sin(ph * 0.47));
+    hz = (0.03 - 0.34 * env) + Math.sin(ph * 0.82 + 0.6) * 0.20 * env;
+    bz = (-0.045 + 0.10 * Math.sin(ph * 0.72 + 1.1)) * env;
+    by = -0.015 * env + 0.012 * Math.sin(ph * 0.9) * env;
+    bx = 0.04 * Math.sin(ph * 0.5 + 0.4) * env;
+    ty = Math.sin(ph * 1.8) * 0.55 * env;
+    tz = 0.12 + 0.30 * env;
+    lift = Math.max(0, Math.sin(ph * 1.0)) * env;
+  } else if (a.jumpT > 0) {
+    const k = clamp01(1 - a.jumpT / a.jumpDur);
+    const hops = a.hops || 3;
+    const cyc = k * hops, frac = cyc % 1;
+    hop = Math.sin(Math.PI * frac);
+    jumpY = 0.17 * hop;
+    bx = 0.10 * Math.sin(Math.PI * 2 * frac) * hop;
+    bz = 0.10 * Math.cos(Math.PI * 2 * frac) * hop;
+    by = 0.012 * hop;
+    hy = Math.sin(k * Math.PI * 2) * 0.12;
+    hz = 0.03 + 0.16 * hop;
+    ty = Math.sin(k * Math.PI * 8) * 0.45 * hop;
+    tz = 0.14 + 0.35 * hop;
+    for (const L of r.legs) {
+      L.g.rotation.z = (L.front ? -1 : 1) * 0.62 * hop;
+      L.g.rotation.x = (L.s > 0 ? -1 : 1) * 0.08 * hop;
+    }
+  } else {
+    const idle = t * 1.65 + a.seed * 1.7;
+    hy = Math.sin(idle) * 0.14;
+    hz = 0.03 + Math.sin(idle * 0.83 + 0.5) * 0.045;
+    by = 0.006 * Math.sin(idle * 0.9);
+    ty = Math.sin(t * 2.1 + a.seed) * 0.28;
+    tz = 0.12 + 0.12 * Math.sin(t * 1.3);
+    for (const L of r.legs) { L.g.rotation.z = 0; L.g.rotation.x = 0; }
+  }
+  if (a.buttT > 0) {
+    for (const L of r.legs) {
+      if (L.front) L.g.rotation.z = -0.38 * lift * (L.s > 0 ? 1 : -0.55) + 0.012 * Math.sin(t * 19 + L.s) * env;
+      else L.g.rotation.z = 0.05 * Math.sin(t * 17 + L.s) * env;
+      L.g.rotation.x = 0;
+    }
+  }
+  const kd = damp(22, dt);
+  a.headYaw += (hy - a.headYaw) * kd;
+  a.headPitch += (hz - a.headPitch) * kd;
+  r.headPivot.rotation.y = a.headYaw;
+  r.headPivot.rotation.z = a.headPitch;
+  r.bob.rotation.z = bz; r.bob.rotation.x = bx;
+  r.bob.rotation.y = 0.02 * Math.sin(t * 0.8 + a.seed) * (a.jumpT > 0 ? 0 : 1);
+  r.bob.position.y = 0.50 + by;
+  r.tail.rotation.x = ty; r.tail.rotation.z = tz;
+  for (const e of r.ears) {
+    e.g.rotation.x = e.restX + (a.buttT > 0 ? 0.34 * env : a.jumpT > 0 ? -0.35 * hop : 0.05 * Math.sin(t * 2.4 + a.seed * 2 + e.s));
+    e.g.rotation.z = e.restZ + (a.buttT > 0 ? -0.35 * env : 0.06 * Math.sin(t * 1.9 + e.s));
+  }
+  a.jumpY = jumpY;
+  a.y = a.baseY + jumpY;
+  a.group.position.set(a.x, a.y, a.z);
+  a.group.rotation.y = a.yaw + (a.buttT > 0 ? 0.06 * env * Math.sin(t * 25 + a.buttSeed * 0.5) : 0);
+}
+
 export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, obstacles = [], tipEl, tipNameEl }) {
   const group = new THREE.Group();
   group.name = 'ForestFauna';
@@ -1138,9 +1370,14 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
   }
   const goose = makeGoose({ x: g0.x, z: g0.z, wpIdx: 1, seed: 0.42 });
   animals.push(goose);
+  // Goat on the lid of the GKA L500 trunk (рундук) on the drawbar in front of
+  // the camper.  Hoof level 0.86 m sits on the lid ribs; in winter the lid snow
+  // cap rises to ≈0.94 m, so setWinter() lifts the hoof line to 0.93 m.
+  const goat = makeGoat({ id: 'goat-1', x: 1.30, z: -0.12, baseY: hareWinter ? 0.93 : 0.86, yaw: -0.45, seed: 0.58, scale: 0.9 });
+  animals.push(goat);
   for (const a of animals) { group.add(a.group); a.reactCount = 0; }
 
-  const counts = { hare: 0, penguin: 0, birds: 0, goose: 0 };
+  const counts = { hare: 0, penguin: 0, birds: 0, goose: 0, goat: 0 };
   for (const a of animals) counts[a.kind] += 1;
 
   // hover marker: warm ring on the grass beneath the greeted / hovered animal
@@ -1159,6 +1396,8 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
 
   // ── Hare roaming & brief mating (mount + little hearts), then roam on ──
   const hares = animals.filter((a) => a.kind === 'hare');
+  const goats = animals.filter((a) => a.kind === 'goat');
+  let boxVisible = true; // goat lives on the trunk lid and hides with the box
   const PAIR_DUR = 1.9;
   let pairCount = 0;
   // «No Love» (web UI switch, OFF by default): while true hares never start a
@@ -1287,6 +1526,28 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       clearHearts();
     }
     return noLove;
+  }
+
+  // «Кофр» (boxParts) hides the GKA trunk; the goat standing on its lid must
+  // hide and become non-pickable with it (and resume its idle tricks when
+  // shown again).  The forest toggle hides the whole ForestFauna parent.
+  function setBoxVisible(on) {
+    boxVisible = !!on;
+    for (const g of goats) {
+      g.group.visible = boxVisible;
+      if (!boxVisible) {
+        g.buttT = 0; g.jumpT = 0; g.jumpY = 0; g.nextActionT = 1.2 + g.rng() * 0.9;
+        g.headYaw = 0; g.headPitch = 0.03; g.autoKind = 'butt';
+        g.rig.bob.position.y = 0.50; g.rig.bob.rotation.set(0, 0, 0);
+        g.rig.headPivot.rotation.set(0, 0.03, 0);
+        g.rig.legs.forEach((L) => { L.g.rotation.x = 0; L.g.rotation.z = 0; });
+        g.group.position.set(g.x, g.baseY, g.z);
+        g.group.rotation.y = g.yaw;
+        if (typeof hoverAnimal !== 'undefined' && hoverAnimal === g) setHover(null);
+        if (typeof focusAnimal !== 'undefined' && focusAnimal === g) focusAnimal = null;
+      }
+    }
+    return boxVisible;
   }
 
   function updateHarePairs(dt) {
@@ -1427,14 +1688,22 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       const camDist = _center.distanceTo(camera.position);
       _ray.origin.copy(camera.position);
       _ray.direction.copy(_center).sub(camera.position).normalize();
-      let blocked = false;
-      for (const box of _occluders) {
-        if (_ray.intersectsBox(box)) {
-          const bh = _ray.intersectBox(box, _hit);
-          if (bh && _hit.distanceTo(camera.position) < camDist - a.hitRadius * 0.4) { blocked = true; break; }
+      if (a.kind === 'goat') {
+        // The goat stands on the trunk lid outside the front wall; the broad
+        // camper occluder envelope includes the trunk region and would always
+        // reject it.  Allow picking from the front hemisphere only (home and
+        // front-side views); from behind the camper it stays unreachable.
+        if (camera.position.x <= 0.20) continue;
+      } else {
+        let blocked = false;
+        for (const box of _occluders) {
+          if (_ray.intersectsBox(box)) {
+            const bh = _ray.intersectBox(box, _hit);
+            if (bh && _hit.distanceTo(camera.position) < camDist - a.hitRadius * 0.4) { blocked = true; break; }
+          }
         }
+        if (blocked) continue;
       }
-      if (blocked) continue;
       _view.copy(_center).applyMatrix4(camera.matrixWorldInverse);
       const depth = -_view.z;
       if (depth <= 0.1) continue;
@@ -1656,7 +1925,9 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     let hit = null;
     for (const b of birds) {
       for (const a of animals) {
-        if (a === b || a.kind === 'birds') continue;
+        // The goat stays up on the trunk lid; only ground animals (hare,
+        // goose, penguin) approaching a sitting bird lift the flock.
+        if (a === b || a.kind === 'birds' || a.kind === 'goat') continue;
         const d = Math.hypot(a.x - b.x, a.z - b.z);
         if (d <= BIRD_FLUSH_RADIUS && (!hit || d < hit.dist)) hit = { a, b, dist: d };
       }
@@ -1910,6 +2181,14 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       const started = startBirdFlight();
       return { message: started ? 'Птицы вспорхнули и закружили над поляной' : 'Птицы уже кружат над поляной', started };
     }
+    if (kind === 'goat') {
+      // Clicking the goat (or debug interact('goat')) makes it shake its
+      // horned head threateningly; the box-toggle hides it completely.
+      const target = source || list[0];
+      const triggered = triggerGoatButt(target, 'click');
+      focusAnimal = target;
+      return { message: triggered ? 'Коза угрожающе мотает рогатой головой' : 'Коза не в настроении бодаться', triggered };
+    }
     if (kind === 'hare') {
       if (source && source.pairT > 0) return { message: 'Зайцы заняты друг другом — не мешайте!' };
       // A direct click greets exactly that hare; the debug `interact('hare')`
@@ -1942,6 +2221,15 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
         h.reactT = 0; h.fleeT = 0; h.fleeSource = null;
         h.route = null; h.routeGoal = null; h.roamTarget = null; h.roamStuck = 0; h.roamPause = 0;
       }
+      for (const g of goats) {
+        g.buttT = 0; g.jumpT = 0; g.jumpY = 0; g.headYaw = 0; g.headPitch = 0.03;
+        g.autoKind = 'butt'; g.nextActionT = 1.2 + g.rng() * 0.9;
+        g.rig.bob.position.y = 0.50; g.rig.bob.rotation.set(0, 0, 0);
+        g.rig.headPivot.rotation.set(0, 0.03, 0);
+        g.rig.legs.forEach((L) => { L.g.rotation.x = 0; L.g.rotation.z = 0; });
+        g.group.position.set(g.x, g.baseY, g.z);
+        g.group.rotation.y = g.yaw;
+      }
       for (const a of animals) {
         if (a.kind === 'penguin') a.reactT = 0;
         if (a.kind === 'birds') {
@@ -1961,7 +2249,8 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       if (a.kind === 'goose') continue;
       if (a.reactT > 0) a.reactT = Math.max(0, a.reactT - dt);
       if (a.fleeT > 0) a.fleeT = Math.max(0, a.fleeT - dt);
-      if (a.kind === 'hare') updateHare(a, t, dt, camera, nav, hares);
+      if (a.kind === 'goat') updateGoat(a, t, dt);
+      else if (a.kind === 'hare') updateHare(a, t, dt, camera, nav, hares);
       else if (a.kind === 'penguin') updatePenguin(a, t, dt, camera);
       else updateBird(a, t, dt, camera);
     }
@@ -1988,14 +2277,14 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     camera.updateMatrixWorld();
     const w = canvas.clientWidth || window.innerWidth;
     const h = canvas.clientHeight || window.innerHeight;
-    return animals.map((a) => {
+    return animals.filter((a) => a.group.visible).map((a) => {
       _v.set(a.group.position.x, a.group.position.y + a.hitLift, a.group.position.z).project(camera);
       const x = Math.round((_v.x * 0.5 + 0.5) * w);
       const y = Math.round((-_v.y * 0.5 + 0.5) * h);
       return {
         id: a.id, kind: a.kind, name: a.tipName, x, y,
         onScreen: _v.z < 1 && Math.abs(_v.x) < 0.96 && Math.abs(_v.y) < 0.92,
-        reacting: a.reactT > 0 || a.flyT > 0 || a.fleeT > 0 || a.pairT > 0,
+        reacting: a.kind === 'goat' ? (a.buttT > 0 || a.jumpT > 0) : (a.reactT > 0 || a.flyT > 0 || a.fleeT > 0 || a.pairT > 0),
         pairing: a.pairT > 0,
       };
     });
@@ -2034,6 +2323,18 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     }));
   }
 
+  function goatDebug() {
+    return goats.map((a) => ({
+      id: a.id, x: +a.x.toFixed(3), z: +a.z.toFixed(3), y: +a.y.toFixed(3),
+      baseY: +a.baseY.toFixed(3), yaw: +a.yaw.toFixed(2), visible: a.group.visible, boxVisible,
+      buttT: +a.buttT.toFixed(2), jumpT: +a.jumpT.toFixed(2), jumpY: +a.jumpY.toFixed(3),
+      autoKind: a.autoKind, nextActionT: +a.nextActionT.toFixed(2),
+      autoButts: a.autoButts, autoJumps: a.autoJumps, clickButts: a.clickButts, reactCount: a.reactCount,
+      headYaw: +a.headYaw.toFixed(3), headPitch: +a.headPitch.toFixed(3),
+      hitLift: a.hitLift, hitRadius: a.hitRadius,
+    }));
+  }
+
   // Test-only placement: move a named animal to a safe arbitrary point without
   // touching its species' animation.  Used by deterministic QA probes.
   function placeAnimal(id, x, z) {
@@ -2055,9 +2356,19 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
 
   return {
     group, animals, counts, interact, update, screenPositions, clearHover,
-    hareDebug, birdDebug, placeAnimal, setNoLove,
+    hareDebug, birdDebug, goatDebug, placeAnimal, setNoLove, setBoxVisible,
     // winter = white Arctic hare coats (default), summer = brown coats
-    setWinter: (on) => { applyHareCoat(on); return hareWinter; },
+    setWinter: (on) => {
+      applyHareCoat(on);
+      // The goat stands on the trunk lid: winter snow cap top ≈0.94 m, summer
+      // bare lid ribs ≈0.85 m; lift its hoof line with the snow.
+      for (const g of goats) {
+        g.baseY = on ? 0.93 : 0.86;
+        g.y = g.baseY + (g.jumpY || 0);
+        g.group.position.y = g.y;
+      }
+      return hareWinter;
+    },
     harePalette: () => ({
       winter: hareWinter,
       colors: Object.fromEntries(Object.keys(HARE_COAT.winter).map((k) => [k, '#' + M[k].color.getHexString()])),

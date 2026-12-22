@@ -1281,6 +1281,12 @@ function setBox(on) {
     parts.forEach((o) => { o.visible = on; total += 1; if (o.visible) shown += 1; });
     if (wrapper.userData.camperSnow) wrapper.userData.camperSnow.setBoxVisible(on);
   }
+  // The goat stands on the trunk lid: it hides together with the GKA box and
+  // returns when the box does (the box toggle is its visibility switch).
+  if (fauna) {
+    fauna.setBoxVisible(on);
+    if (!on) fauna.clearHover();
+  }
   // tiny diagnostic hook for the automated checks (not used by the UI)
   document.documentElement.dataset.boxParts = String(total);
   document.documentElement.dataset.boxShown = String(shown);
@@ -1338,6 +1344,7 @@ fauna = createFauna({
   tipNameEl: faunaTipName,
 });
 fauna.setWinter(winterOn);
+fauna.setBoxVisible(boxOn);
 setNoLove(noLoveOn); // OFF by default; syncs aria/dataset/fauna flag
 
 // ── Calm ambient music (Web Audio, no files) ───────────────────────────────
@@ -1391,6 +1398,7 @@ window.__fauna = {
   },
   hareDebug: () => fauna.hareDebug(),
   birdDebug: () => fauna.birdDebug(),
+  goatDebug: () => fauna.goatDebug(),
   birdFlushes: () => fauna.birdFlushes(),
   birdFlushInfo: () => fauna.birdFlushInfo(),
   placeAnimal: (id, x, z) => fauna.placeAnimal(id, x, z),
