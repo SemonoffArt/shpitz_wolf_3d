@@ -1400,11 +1400,12 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
   let boxVisible = true; // goat lives on the trunk lid and hides with the box
   const PAIR_DUR = 1.9;
   let pairCount = 0;
-  // «No Love» (web UI switch, OFF by default): while true hares never start a
-  // mating scene, any scene already in progress is cancelled immediately and
-  // the floating hearts are removed; roaming, hopping and the goose chase are
-  // untouched.
-  let noLove = false;
+  // «Love» (web UI switch, ON by default = green chip with a red heart):
+  // while true hares may mate as before; when switched OFF (white chip with a
+  // crossed-out heart) no new mating scene starts, any scene in progress is
+  // cancelled immediately and the floating hearts are removed; roaming,
+  // hopping and the goose chase are untouched.
+  let love = true;
   const heartFx = [];
   const heartShape = new THREE.Shape();
   heartShape.moveTo(0, 0.28);
@@ -1470,7 +1471,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
   }
 
   function startHarePair(a, b) {
-    if (noLove || a.pairT > 0 || b.pairT > 0) return false;
+    if (!love || a.pairT > 0 || b.pairT > 0) return false;
     let mount = a, mountee = b;
     let setup = mountSetup(mountee);
     if (!setup) { mount = b; mountee = a; setup = mountSetup(mountee); }
@@ -1515,9 +1516,9 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     if (mount) mount.group.position.y = 0;
   }
 
-  function setNoLove(on) {
-    noLove = !!on;
-    if (noLove) {
+  function setLove(on) {
+    love = !!on;
+    if (!love) {
       // Cancel every active scene at once (the loop is safe: endHarePair
       // clears pairWith on both partners) and drop all little hearts.
       for (const h of hares) {
@@ -1525,7 +1526,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       }
       clearHearts();
     }
-    return noLove;
+    return love;
   }
 
   // «Кофр» (boxParts) hides the GKA trunk; the goat standing on its lid must
@@ -1568,7 +1569,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       if (h.pairWith && h.pairT <= 0) endHarePair(h);
     }
     for (const h of hares) {
-      if (!noLove && h.pairT > 0 && h.pairRole === 'mount' && h.pairWith) {
+      if (love && h.pairT > 0 && h.pairRole === 'mount' && h.pairWith) {
         h.pairHeartT -= dt;
         if (h.pairHeartT <= 0) {
           h.pairHeartT = 0.25;
@@ -1579,7 +1580,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     }
     // New encounters: swept relative motion, so a fast frame step can't skip
     // two hares meeting head-on.  Only free, cooled-down hares pair up.
-    if (!noLove && goose.mode === 'patrol') {
+    if (love && goose.mode === 'patrol') {
       outer: for (let i = 0; i < hares.length; i++) {
         const a = hares[i];
         if (a.pairT > 0 || a.reactT > 0 || a.fleeT > 0 || a.pairCool > 0) continue;
@@ -2356,7 +2357,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
 
   return {
     group, animals, counts, interact, update, screenPositions, clearHover,
-    hareDebug, birdDebug, goatDebug, placeAnimal, setNoLove, setBoxVisible,
+    hareDebug, birdDebug, goatDebug, placeAnimal, setLove, setBoxVisible,
     // winter = white Arctic hare coats (default), summer = brown coats
     setWinter: (on) => {
       applyHareCoat(on);
@@ -2394,7 +2395,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     pickAt: (x, y) => { const a = pick(x, y); return a ? a.id : null; },
     events: () => gooseEvents.slice(),
     pairs: () => ({
-      noLove,
+      love,
       count: pairCount,
       hearts: heartFx.length,
       active: hares.filter((a) => a.pairT > 0).map((a) => ({

@@ -165,7 +165,7 @@ const spinToggle = $('spinToggle');
 const resetView = $('resetView');
 const sceneCaptionText = $('sceneCaptionText');
 const musicToggle = $('musicToggle');
-const noLoveToggle = $('noLoveToggle');
+const loveToggle = $('loveToggle');
 const seasonWinterBtn = $('seasonWinter');
 const seasonSummerBtn = $('seasonSummer');
 const themeMeta = document.querySelector('meta[name="theme-color"]');
@@ -1223,7 +1223,7 @@ let forestOn = true;
 let spinOn = true;
 let boxOn = true;
 let winterOn = true;
-let noLoveOn = false; // «No Love» is OFF by default: hares may mate as before
+let loveOn = true; // «Love» is ON by default: green chip + red heart, hares mate
 let fauna = null;
 const boxToggle = $('boxToggle');
 
@@ -1292,23 +1292,24 @@ function setBox(on) {
   document.documentElement.dataset.boxShown = String(shown);
 }
 
-function setNoLove(on) {
-  noLoveOn = !!on;
-  if (noLoveToggle) {
-    noLoveToggle.setAttribute('aria-pressed', String(noLoveOn));
-    noLoveToggle.title = noLoveOn
-      ? 'No Love включён — зайцы не занимаются любовью; нажмите, чтобы выключить'
-      : 'No Love выключен — зайцы могут заниматься любовью; нажмите, чтобы включить';
+function setLove(on) {
+  loveOn = !!on;
+  if (loveToggle) {
+    loveToggle.setAttribute('aria-pressed', String(loveOn));
+    loveToggle.setAttribute('aria-label', loveOn ? 'Love — зайцы занимаются любовью' : 'Love — зайцы не занимаются любовью');
+    loveToggle.title = loveOn
+      ? 'Love включён — зайцы занимаются любовью; нажмите, чтобы запретить'
+      : 'Love выключен — зайцы не занимаются любовью; нажмите, чтобы включить';
   }
-  document.documentElement.dataset.noLove = noLoveOn ? 'on' : 'off';
-  if (fauna) fauna.setNoLove(noLoveOn);
-  return noLoveOn;
+  document.documentElement.dataset.love = loveOn ? 'on' : 'off';
+  if (fauna) fauna.setLove(loveOn);
+  return loveOn;
 }
 
 forestToggle.addEventListener('click', () => setForest(!forestOn));
 spinToggle.addEventListener('click', () => setSpin(!spinOn));
 boxToggle.addEventListener('click', () => setBox(!boxOn));
-if (noLoveToggle) noLoveToggle.addEventListener('click', () => setNoLove(!noLoveOn));
+if (loveToggle) loveToggle.addEventListener('click', () => setLove(!loveOn));
 if (seasonWinterBtn) seasonWinterBtn.addEventListener('click', () => setWinter(true));
 if (seasonSummerBtn) seasonSummerBtn.addEventListener('click', () => setWinter(false));
 setBox(boxOn);
@@ -1345,7 +1346,7 @@ fauna = createFauna({
 });
 fauna.setWinter(winterOn);
 fauna.setBoxVisible(boxOn);
-setNoLove(noLoveOn); // OFF by default; syncs aria/dataset/fauna flag
+setLove(loveOn); // ON by default; syncs aria/dataset/fauna flag
 
 // ── Calm ambient music (Web Audio, no files) ───────────────────────────────
 // The music is enabled by default and AUTO-STARTS at page load: music.js calls
@@ -1413,11 +1414,12 @@ window.__fauna = {
   }),
   obstacles: () => navObstacles.map((o) => ({ x: +o.x.toFixed(2), z: +o.z.toFixed(2), r: +o.r.toFixed(2), kind: o.kind })),
   music: () => (window.__music ? window.__music.debug() : null),
-  noLoveInfo: () => ({
-    on: noLoveOn,
-    pressed: noLoveToggle ? noLoveToggle.getAttribute('aria-pressed') : null,
-    title: noLoveToggle ? noLoveToggle.title : null,
-    dataset: document.documentElement.dataset.noLove,
+  loveInfo: () => ({
+    on: loveOn,
+    pressed: loveToggle ? loveToggle.getAttribute('aria-pressed') : null,
+    ariaLabel: loveToggle ? loveToggle.getAttribute('aria-label') : null,
+    title: loveToggle ? loveToggle.title : null,
+    dataset: document.documentElement.dataset.love,
     pairs: fauna.pairs(),
   }),
   // test/staging helper: finish the damped orbit immediately (no visual change in normal use)
