@@ -149,6 +149,21 @@ const LIVERIES = [
   },
 ];
 
+/* ── Trailer catalogue: two bodies, one shared set of livery themes ──────
+   WOLF uses the original livery_*.glb assets; GROSS uses identically named
+   gross_*.glb assets baked with the same 14 colour concepts (+ white).  The
+   selected livery id is preserved when the visitor switches the trailer. */
+const MODELS = {
+  wolf: { id: 'wolf', name: 'WOLF', brand: 'SHPITZ WOLF', title: 'Shpitz WOLF', filePrefix: 'livery_', moduleMm: 3100 },
+  gross: { id: 'gross', name: 'GROSS', brand: 'SHPITZ GROSS', title: 'Shpitz GROSS', filePrefix: 'gross_', moduleMm: 2800 },
+};
+function vehicleKey(model, id) { return model + ':' + id; }
+function modelFile(livery, model) {
+  if (model !== 'gross') return livery.file;
+  // GROSS assets: gross_white.glb + gross_livery_<theme>.glb (same 14 themes)
+  return livery.id === 'white' ? 'gross_white.glb' : 'gross_' + livery.file;
+}
+
 /* ── DOM helpers ──────────────────────────────────────────────────────── */
 const $ = (id) => document.getElementById(id);
 const appEl = $('app');
@@ -168,6 +183,10 @@ const musicToggle = $('musicToggle');
 const loveToggle = $('loveToggle');
 const seasonWinterBtn = $('seasonWinter');
 const seasonSummerBtn = $('seasonSummer');
+const modelWolfBtn = $('modelWolf');
+const modelGrossBtn = $('modelGross');
+const brandOverline = $('brandOverline');
+const brandSub = $('brandSub');
 const themeMeta = document.querySelector('meta[name="theme-color"]');
 const faunaTip = $('faunaTip');
 const faunaTipName = $('faunaTipName');
@@ -991,6 +1010,7 @@ const loadingPromises = new Map();
 const loader = new GLTFLoader();
 let currentId = null;
 let currentWrapper = null;
+let currentModel = 'wolf';
 let pendingLivery = null;
 let switchAnimStart = 0;
 
@@ -1002,9 +1022,9 @@ function loadGLB(url, onProgress) {
   });
 }
 
-function prepareVehicle(livery, gltf) {
+function prepareVehicle(livery, gltf, trailerModel = 'wolf') {
   const wrapper = new THREE.Group();
-  wrapper.name = 'Vehicle_' + livery.id;
+  wrapper.name = 'Vehicle_' + trailerModel + '_' + livery.id;
   const model = gltf.scene;
   const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   // The livery GLBs carry paint albedos tuned for Blender's AgX studio;
@@ -1064,11 +1084,12 @@ function prepareVehicle(livery, gltf) {
   model.position.z -= c.z;
   model.position.y -= box.min.y;
   wrapper.userData.livery = livery;
+  wrapper.userData.trailerModel = trailerModel;
   // GKA L500 drawbar box + its cradle: one visibility group, toggled from the UI.
   wrapper.userData.boxParts = boxParts;
   boxParts.forEach((o) => { o.visible = boxOn; });
   // winter-only snow on the camper surfaces (roof, awning, rack, box lid)
-  const camperSnow = createCamperSnow();
+  const camperSnow = createCamperSnow(trailerModel);
   camperSnow.setSeason(winterOn);
   camperSnow.setBoxVisible(boxOn);
   wrapper.userData.camperSnow = camperSnow;
@@ -1109,24 +1130,29 @@ function setBtnLoading(id, on) {
 }
 
 // Loads one livery GLB on demand, deduplicating concurrent requests (click +
-// background prefetch).  Once prepared it stays cached in `vehicles`.
-function ensureLivery(livery) {
-  if (vehicles.has(livery.id)) return Promise.resolve(vehicles.get(livery.id));
-  if (loadingPromises.has(livery.id)) return loadingPromises.get(livery.id);
+// background prefetch).  The cache key is "model:livery" so the same theme can
+// exist as a WOLF and a GROSS body at the same time; each stays cached.
+function ensureLivery(livery, model = currentModel) {
+  const key = vehicleKey(model, livery.id);
+  if (vehicles.has(key)) return Promise.resolve(vehicles.get(key));
+  if (loadingPromises.has(key)) return loadingPromises.get(key);
   setBtnLoading(livery.id, true);
-  const p = loadGLB('./assets/models/' + livery.file, null)
+  const p = loadGLB('./assets/models/' + modelFile(livery, model), null)
     .then((gltf) => {
-      const wrapper = prepareVehicle(livery, gltf);
-      vehicles.set(livery.id, wrapper);
-      const b = liveryList.querySelector(`[data-id="${livery.id}"]`);
-      if (b) b.dataset.loaded = 'true';
+      const wrapper = prepareVehicle(livery, gltf, model);
+      vehicles.set(key, wrapper);
+      if (model === 'wolf') {
+        const b = liveryList.querySelector(`[data-id="${livery.id}"]`);
+        if (b) b.dataset.loaded = 'true';
+      }
       return wrapper;
     })
     .finally(() => {
-      loadingPromises.delete(livery.id);
-      setBtnLoading(livery.id, false);
+      loadingPromises.delete(key);
+      const still = [...loadingPromises.keys()].some((k) => k.endsWith(':' + livery.id));
+      setBtnLoading(livery.id, still);
     });
-  loadingPromises.set(livery.id, p);
+  loadingPromises.set(key, p);
   return p;
 }
 
@@ -1190,34 +1216,67 @@ liveryInfo.addEventListener('keydown', (e) => {
 async function selectLivery(id, opts = {}) {
   const livery = LIVERIES.find((l) => l.id === id);
   if (!livery) return;
-  if (!vehicles.has(id)) {
+  const model = MODELS[opts.model] ? opts.model : currentModel;
+  const key = vehicleKey(model, id);
+  pendingLivery = key;
+  if (!vehicles.has(key)) {
     // A click on an unloaded variant starts (or joins) its download.  Only the
-    // most recent click wins if the visitor changes their mind mid-download.
-    if (pendingLivery === id && loadingPromises.has(id)) return;
-    pendingLivery = id;
+    // most recent click/model choice wins if the visitor changes their mind
+    // while the GLB is still downloading.
     try {
-      await ensureLivery(livery);
+      await ensureLivery(livery, model);
     } catch (err) {
-      console.warn('Livery load failed:', id, err);
-      if (pendingLivery === id) pendingLivery = null;
+      console.warn('Livery load failed:', model, id, err);
+      if (pendingLivery === key) pendingLivery = null;
       return;
     }
-    if (pendingLivery !== id) return;
-    pendingLivery = null;
-  } else {
-    // Choosing an already available variant cancels a pending download.
-    pendingLivery = null;
-    if (id === currentId) return;
+    if (pendingLivery !== key) return;
   }
-  if (id === currentId) return;
-  if (currentWrapper) vehicleGroup.remove(currentWrapper);
-  currentWrapper = vehicles.get(id);
-  vehicleGroup.add(currentWrapper);
+  pendingLivery = null;
+  // Same model + same livery already on stage: nothing to swap (but keep the
+  // model buttons/dataset in sync, e.g. when called from a deep link).
+  if (model === currentModel && id === currentId && currentWrapper === vehicles.get(key)) {
+    updateModelUI();
+    return;
+  }
+  const wrapper = vehicles.get(key);
+  if (!wrapper) return;
+  if (currentWrapper && currentWrapper !== wrapper) vehicleGroup.remove(currentWrapper);
+  currentWrapper = wrapper;
+  vehicleGroup.add(wrapper);
   currentId = id;
+  currentModel = model;
   switchAnimStart = performance.now();
-  currentWrapper.scale.setScalar(0.965);
+  wrapper.scale.setScalar(0.965);
+  updateModelUI();
   updateDock(id);
-  updateInfo(livery, !opts.initial);
+  // Apply the card text synchronously: the previous 160 ms delayed swap could
+  // lag behind the model on slow software renderers (and looked like the
+  // wrong livery name right after a click).  The visual fade is no longer
+  // needed for correctness; switching feedback stays on the 3D pop/dock.
+  updateInfo(livery, false);
+  updateSceneCaption();
+  if (!opts.initial) syncTrailerQuery();
+}
+
+// Trailer switch: WOLF <-> GROSS.  Keeps the selected livery theme; the GROSS
+// GLB for that theme is loaded on demand, the WOLF one is usually cached.
+function selectModel(model) {
+  if (!MODELS[model]) return Promise.resolve(false);
+  if (model === currentModel && currentWrapper) {
+    updateModelUI();
+    return Promise.resolve(true);
+  }
+  return selectLivery(currentId || 'white', { model }).then(() => currentModel === model);
+}
+
+function syncTrailerQuery() {
+  try {
+    const u = new URL(window.location.href);
+    if (currentModel === 'gross') u.searchParams.set('trailer', 'gross');
+    else u.searchParams.delete('trailer');
+    window.history.replaceState(null, '', u.pathname + u.search + u.hash);
+  } catch (err) { /* file:// or restricted history: the switch still works */ }
 }
 
 /* ── Toggles & controls ───────────────────────────────────────────────── */
@@ -1231,9 +1290,40 @@ const boxToggle = $('boxToggle');
 
 function updateSceneCaption() {
   let text;
-  if (winterOn) text = forestOn ? 'Camp · зимняя поляна у леса' : 'Camp · снежная поляна';
-  else text = forestOn ? 'Camp · поляна в лесу' : 'Camp · открытая поляна';
+  const camp = currentModel === 'gross' ? 'SHPITZ GROSS' : 'Camp';
+  if (winterOn) text = forestOn ? `${camp} · зимняя поляна у леса` : `${camp} · снежная поляна`;
+  else text = forestOn ? `${camp} · поляна в лесу` : `${camp} · открытая поляна`;
   sceneCaptionText.textContent = text;
+}
+
+function updateDocumentTitle() {
+  const brand = currentModel === 'gross' ? 'Shpitz GROSS / PETSUN' : 'Shpitz WOLF / PETSUN';
+  document.title = winterOn
+    ? `${brand} — зимняя поляна у леса`
+    : `${brand} — на лесной поляне`;
+}
+
+// Keeps the trailer buttons, <html data-trailer>, brand card and document
+// title in sync with the model that is actually on stage.
+function updateModelUI() {
+  for (const b of [modelWolfBtn, modelGrossBtn]) {
+    if (!b) continue;
+    const on = b.dataset.model === currentModel;
+    b.setAttribute('aria-pressed', String(on));
+  }
+  const m = MODELS[currentModel] || MODELS.wolf;
+  document.documentElement.dataset.trailer = currentModel;
+  document.documentElement.dataset.model = currentModel;
+  if (brandOverline) brandOverline.textContent = m.brand + ' / PETSUN';
+  if (brandSub) {
+    brandSub.textContent = currentModel === 'gross'
+      ? '3D-модель GROSS · вертикальная передняя стенка · Camp'
+      : '3D-модель кемпера · только экстерьер · Camp';
+  }
+  document.querySelectorAll('.model-btn').forEach((b) => {
+    b.setAttribute('aria-pressed', String(b.dataset.model === currentModel));
+  });
+  updateDocumentTitle();
 }
 
 function setForest(on) {
@@ -1260,10 +1350,9 @@ function setWinter(on, opts = {}) {
   applyForestSeason(isWinter);
   applySeasonLighting(isWinter);
   updateSceneCaption();
-  // festive description / title stays truthful for both seasons
-  document.title = isWinter
-    ? 'Shpitz WOLF / PETSUN — зимняя поляна у леса'
-    : 'Shpitz WOLF / PETSUN — на лесной поляне';
+  // festive description / title stays truthful for both seasons and models
+  updateDocumentTitle();
+  updateSceneCaption();
   return winterOn;
 }
 
@@ -1314,6 +1403,13 @@ boxToggle.addEventListener('click', () => setBox(!boxOn));
 if (loveToggle) loveToggle.addEventListener('click', () => setLove(!loveOn));
 if (seasonWinterBtn) seasonWinterBtn.addEventListener('click', () => setWinter(true));
 if (seasonSummerBtn) seasonSummerBtn.addEventListener('click', () => setWinter(false));
+if (modelWolfBtn) modelWolfBtn.addEventListener('click', () => selectModel('wolf'));
+if (modelGrossBtn) modelGrossBtn.addEventListener('click', () => selectModel('gross'));
+document.querySelectorAll('.model-btn').forEach((b) => {
+  b.setAttribute('aria-pressed', String(b.dataset.model === currentModel));
+});
+document.documentElement.dataset.trailer = currentModel;
+document.documentElement.dataset.model = currentModel;
 setBox(boxOn);
 setWinter(true, { initial: true });
 
@@ -1701,6 +1797,7 @@ window.addEventListener('keydown', (e) => {
   if (k === 'f' || k === 'ф') { e.preventDefault(); setForest(!forestOn); }
   if (!e.ctrlKey && !e.metaKey && !e.altKey && (k === 's' || k === 'ы')) { e.preventDefault(); setWinter(!winterOn); }
   if (k === 'b' || k === 'и') { e.preventDefault(); setBox(!boxOn); }
+  if (k === 'g' || k === 'п') { e.preventDefault(); selectModel(currentModel === 'wolf' ? 'gross' : 'wolf'); }
   if (k === 'm' || k === 'ь') { e.preventDefault(); setMusic(!musicOn); }
   if (k === 'r' || k === 'к') { e.preventDefault(); userInteracted = false; setHomeCamera(); }
   if (e.code === 'Space' && tag !== 'BUTTON') { e.preventDefault(); setSpin(!spinOn); }
@@ -1798,10 +1895,14 @@ function animate() {
 // first frame.  The other liveries are fetched one by one after the curtain is
 // lifted (and immediately on demand when clicked); each GLB is cached.
 async function prefetchLiveries() {
+  // Warm only the WOLF variants in the background (the original behaviour).
+  // GROSS GLBs are fetched on demand for the currently selected theme, so a
+  // visitor who never opens GROSS downloads none of the second model's ~96 MB.
   for (const l of LIVERIES.slice(1)) {
-    if (vehicles.has(l.id)) continue;
+    const key = vehicleKey('wolf', l.id);
+    if (vehicles.has(key)) continue;
     try {
-      await ensureLivery(l);
+      await ensureLivery(l, 'wolf');
     } catch (err) {
       console.warn('Livery prefetch failed:', l.id, err);
     }
@@ -1819,15 +1920,26 @@ async function boot() {
     setLoader(4, 'Собираем лес и поляну…');
     await new Promise((r) => setTimeout(r, 40));
 
-    // the factory-white model is first; it becomes interactive as soon as it is parsed
+    // the factory-white WOLF model is first; it becomes interactive as soon as it is parsed
     const white = LIVERIES[0];
-    const gltfWhite = await loadGLB('./assets/models/' + white.file, (p) => setLoader(6 + p * 82, 'Загружаем заводской белый…'));
-    vehicles.set(white.id, prepareVehicle(white, gltfWhite));
+    const gltfWhite = await loadGLB('./assets/models/' + white.file, (p) => setLoader(6 + p * 70, 'Загружаем заводской белый WOLF…'));
+    vehicles.set(vehicleKey('wolf', white.id), prepareVehicle(white, gltfWhite, 'wolf'));
     const whiteBtn = liveryList.querySelector(`[data-id="${white.id}"]`);
     if (whiteBtn) whiteBtn.dataset.loaded = 'true';
-    await selectLivery(white.id, { initial: true });
+    await selectLivery(white.id, { initial: true, model: 'wolf' });
     // all variants are now selectable; missing ones load on demand (or prefetch)
     liveryList.querySelectorAll('.livery-btn').forEach((b) => { b.disabled = false; });
+    // Deep link / QA: ?trailer=gross opens the second body straight away,
+    // keeping the same livery theme logic (the GROSS white GLB is fetched now).
+    const wantedTrailer = (() => {
+      try { return new URLSearchParams(window.location.search).get('trailer'); } catch (err) { return null; }
+    })();
+    if (wantedTrailer === 'gross') {
+      setLoader(80, 'Загружаем заводской белый GROSS…');
+      await selectModel('gross');
+    }
+    updateModelUI();
+    updateSceneCaption();
     setLoader(100, 'Готово — заходите на поляну');
 
     // warm up one frame, then lift the curtain
@@ -1848,6 +1960,110 @@ async function boot() {
     showFatal('Не удалось загрузить 3D-модель.');
   }
 }
+
+/* ── Trailer diagnostics (read-only QA hooks + programmatic switch) ───── */
+window.__trailer = {
+  models: MODELS,
+  current: () => currentModel,
+  livery: () => currentId,
+  set: (model) => selectModel(model),
+  select: (model, id) => selectLivery(id, { model }),
+  cached: () => Array.from(vehicles.keys()),
+  loaded: (model = currentModel) => LIVERIES.filter((l) => vehicles.has(vehicleKey(model, l.id))).map((l) => l.id),
+  files: (model = currentModel) => Object.fromEntries(LIVERIES.map((l) => [l.id, './assets/models/' + modelFile(l, model)])),
+  // Wrapper-local bounding boxes of named GLB parts (QA: geometry of both
+  // bodies, hatch presence, window / bike-rack positions, GROSS emboss).
+  meshBoxes: (prefixes) => {
+    const w = currentWrapper;
+    if (!w) return {};
+    w.updateWorldMatrix(true, true);
+    const inv = new THREE.Matrix4().copy(w.matrixWorld).invert();
+    const acc = {};
+    w.traverse((o) => {
+      if (!o.isMesh || !o.name) return;
+      const hit = prefixes.some((p) => o.name.startsWith(p));
+      if (!hit) return;
+      const b = new THREE.Box3().setFromObject(o).applyMatrix4(inv);
+      const key = prefixes.find((p) => o.name.startsWith(p));
+      const cur = acc[key] || (acc[key] = { count: 0, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] });
+      cur.count += 1;
+      for (let i = 0; i < 3; i += 1) {
+        cur.min[i] = Math.min(cur.min[i], b.min.getComponent(i));
+        cur.max[i] = Math.max(cur.max[i], b.max.getComponent(i));
+      }
+    });
+    const r = (n) => +n.toFixed(4);
+    for (const k of Object.keys(acc)) {
+      const a = acc[k];
+      a.min = a.min.map(r); a.max = a.max.map(r);
+      a.size = a.max.map((v, i) => +(v - a.min[i]).toFixed(4));
+      a.center = a.max.map((v, i) => +((v + a.min[i]) / 2).toFixed(4));
+    }
+    return acc;
+  },
+  // Forward x(z) of the shell skin: max local x of Body_Shell vertices in a
+  // thin z (height) band.  A vertical GROSS front wall gives one constant x
+  // for z=0.70..2.20, while the WOLF nose moves forward by ~0.4 m.
+  shellProfile: (zs = [0.40, 0.55, 0.70, 1.00, 1.40, 1.80, 2.00, 2.15, 2.25, 2.35, 2.42]) => {
+    const w = currentWrapper;
+    if (!w) return null;
+    w.updateWorldMatrix(true, true);
+    const inv = new THREE.Matrix4().copy(w.matrixWorld).invert();
+    const v = new THREE.Vector3();
+    let shell = null;
+    w.traverse((o) => { if (o.isMesh && o.name === 'Body_Shell') shell = o; });
+    if (!shell) return null;
+    const pts = [];
+    shell.traverse((o) => {
+      if (!o.isMesh) return;
+      const pos = o.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i += 1) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld).applyMatrix4(inv);
+        pts.push([v.x, v.y, v.z]); // local x = length, y = up, z = across
+      }
+    });
+    const band = 0.035;
+    return zs.map((z) => {
+      let mx = -Infinity, mn = Infinity;
+      for (const [x, y] of pts) {
+        if (Math.abs(y - z) <= band) { if (x > mx) mx = x; if (x < mn) mn = x; }
+      }
+      return { z, front: +mx.toFixed(4), rear: +mn.toFixed(4) };
+    });
+  },
+  info: () => {
+    const w = currentWrapper;
+    let bbox = null;
+    if (w) {
+      w.updateWorldMatrix(true, true);
+      const b = new THREE.Box3().setFromObject(w);
+      const r = (n) => +n.toFixed(3);
+      bbox = { min: [r(b.min.x), r(b.min.y), r(b.min.z)], max: [r(b.max.x), r(b.max.y), r(b.max.z)] };
+    }
+    const cs = w && w.userData.camperSnow;
+    return {
+      model: currentModel, livery: currentId,
+      wrapperName: w ? w.name : null,
+      wrapperModel: w ? w.userData.trailerModel : null,
+      loadedCurrentModel: LIVERIES.filter((l) => vehicles.has(vehicleKey(currentModel, l.id))).map((l) => l.id),
+      cached: Array.from(vehicles.keys()),
+      pending: pendingLivery,
+      bbox,
+      winter: winterOn, forest: forestOn, box: boxOn,
+      snowModel: cs ? cs.debug().model : null,
+      ui: {
+        wolfPressed: modelWolfBtn ? modelWolfBtn.getAttribute('aria-pressed') : null,
+        grossPressed: modelGrossBtn ? modelGrossBtn.getAttribute('aria-pressed') : null,
+        overline: brandOverline ? brandOverline.textContent : null,
+        activeDock: liveryList.querySelector('.livery-btn[aria-selected="true"]')?.dataset.id || null,
+        infoName: $('infoName') ? $('infoName').textContent : null,
+        caption: sceneCaptionText ? sceneCaptionText.textContent : null,
+        title: document.title,
+        dsTrailer: document.documentElement.dataset.trailer || null,
+      },
+    };
+  },
+};
 
 initViewCounter();
 boot();

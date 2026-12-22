@@ -229,7 +229,7 @@ function getCamperSnowAssets() {
   return camperSnowAssets;
 }
 
-export function createCamperSnow() {
+export function createCamperSnow(model = 'wolf') {
   const { ico, mats } = getCamperSnowAssets();
   const group = new THREE.Group();
   group.name = 'CamperSnow';
@@ -259,7 +259,26 @@ export function createCamperSnow() {
   // z≈-1.12..0.88), with soft overhanging lips front/rear and wind-blown
   // ridges.  The lower halves of the blobs sink into the roof, so only the
   // rounded snow cap and its edge read.
-  [
+  // SHPITZ GROSS has the same 2470 mm roof height and the same wrapper origin
+  // (rear-mounted rack + hitch dominate the bbox), but its corrected side
+  // profile has 0.50 m roof corners: the flat roof spans only local
+  // x≈-1.59..+0.22 (vs -1.01..+1.01 on WOLF).  The blanket therefore follows
+  // the flat roof and drapes over the rounded rear/front shoulders; the rear
+  // blobs are shaped so the goat stance (x=-1.0) and the three trail
+  // hoofprints at x=-1.92/-1.68/-1.44 still land on snow, as on WOLF.
+  const roofLayout = model === 'gross' ? [
+    [-0.70, 2.48, -0.14, 1.02, 0.19, 1.04, 0, 0.04],   // main cushion over the flat roof (-1.72..0.32)
+    [-1.86, 2.42, -0.10, 0.24, 0.16, 0.82, 2, 0.10],   // snow draped over the rounded rear shoulder
+    [-1.68, 2.57, -0.18, 0.32, 0.09, 0.36, 1, 0.20],   // rear mound under the goat trail prints 1-3
+    [0.24, 2.46, -0.08, 0.20, 0.13, 0.90, 1, -0.08],   // front lip over the rounded front shoulder
+    [-1.36, 2.60, -0.42, 0.48, 0.085, 0.34, 1, 0.25],  // drifts / ridges on top
+    [-0.92, 2.62, 0.22, 0.56, 0.08, 0.32, 0, -0.18],
+    [-0.46, 2.63, -0.48, 0.50, 0.085, 0.28, 2, 0.12],
+    [-0.02, 2.61, 0.16, 0.48, 0.085, 0.34, 1, -0.22],
+    [0.30, 2.54, -0.28, 0.34, 0.08, 0.32, 3, 0.30],
+    [-1.64, 2.57, 0.40, 0.32, 0.075, 0.26, 0, 0.42],
+    [-0.62, 2.55, 0.80, 1.12, 0.13, 0.24, 2, 0.05],    // door-side overhang
+  ] : [
     [-0.64, 2.48, -0.14, 1.46, 0.19, 1.04, 0, 0.04],   // main cushion
     [-1.80, 2.44, -0.12, 0.38, 0.14, 0.94, 2, 0.10],   // rear lip
     [0.58, 2.40, -0.08, 0.38, 0.13, 0.90, 1, -0.08],   // front lip
@@ -270,7 +289,8 @@ export function createCamperSnow() {
     [0.30, 2.54, -0.28, 0.34, 0.08, 0.32, 3, 0.30],
     [-1.64, 2.57, 0.40, 0.32, 0.075, 0.26, 0, 0.42],
     [-0.62, 2.55, 0.80, 1.12, 0.13, 0.24, 2, 0.05],    // door-side overhang
-  ].forEach((d) => blob(roof, 'Roof', d));
+  ];
+  roofLayout.forEach((d) => blob(roof, 'Roof', d));
 
   // Snow resting on the rolled awning on the door side (x≈-1.9..0.54, z≈0.96).
   [
@@ -286,15 +306,16 @@ export function createCamperSnow() {
     [-2.11, 2.42, -0.16, 0.09, 0.05, 0.13, 1, 0.20],
   ].forEach((d) => blob(rack, 'Rack', d));
 
-  // Snow cap on the black GKA L500 box lid (x≈1.06..1.54, z≈-0.66..0.40,
-  // lid top y≈0.81..0.85) — hidden together with the box by «Кофр» / B.
+  // Snow cap on the black GKA L500 box lid — hidden together with the box by
+  // «Кофр» / B.  WOLF: lid centre local x≈1.30.  GROSS: the box was moved
+  // 0.305 m towards the front wall (Blender x=3.085), so its snow follows.
   [
     [1.30, 0.82, -0.12, 0.27, 0.12, 0.49, 0, 0.03],
     [1.28, 0.85, -0.42, 0.20, 0.075, 0.17, 1, 0.15],
     [1.35, 0.85, -0.12, 0.20, 0.085, 0.20, 2, -0.12],
     [1.28, 0.82, 0.20, 0.21, 0.07, 0.16, 1, 0.22],
     [1.31, 0.82, 0.355, 0.18, 0.06, 0.075, 3, -0.05],
-  ].forEach((d) => blob(box, 'Box', d));
+  ].map((d) => [d[0] + (model === 'gross' ? -0.305 : 0), ...d.slice(1)]).forEach((d) => blob(box, 'Box', d));
 
   // A little snow on the two rear lamp clusters (TailLight_Left/Right:
   // housings x≈-2.154..-2.078, y≈0.862..1.054, z≈-1.085..-0.75 and
@@ -327,7 +348,7 @@ export function createCamperSnow() {
   }
   function debug() {
     return {
-      season: seasonOn, boxAllowed: boxOn,
+      season: seasonOn, boxAllowed: boxOn, model,
       visible: group.visible, roofVisible: group.visible && roof.visible,
       awningVisible: group.visible && awning.visible,
       rackVisible: group.visible && rack.visible,
@@ -344,7 +365,7 @@ export function createCamperSnow() {
     };
   }
   apply();
-  return { group, boxSnow: box, roofSnow: roof, awningSnow: awning, rackSnow: rack, setSeason, setBoxVisible, debug };
+  return { group, boxSnow: box, roofSnow: roof, awningSnow: awning, rackSnow: rack, setSeason, setBoxVisible, debug, model };
 }
 
 /* ── New Year decorations on the camper (web-only winter layer) ───────────
@@ -1472,6 +1493,15 @@ export function createWinter({
   let trackMarks = [];
   let roofMarks = [];
   let roofActive = false;
+  // Actual snow-surface height under each roof print, found by casting a ray
+  // straight down onto the current wrapper's CamperSnowRoof meshes.  The
+  // decals are drawn on this measured surface (+1.2 cm) instead of hovering
+  // at the old fixed heights above the drifts.
+  const ROOF_DECAL_LIFT = 0.012;
+  const roofDecalY = new Map();
+  const _roofRay = new THREE.Raycaster();
+  const _roofDown = new THREE.Vector3(0, -1, 0);
+  const _roofOrigin = new THREE.Vector3();
   const trackState = new Map();
   let trackClock = 0;
   let trackActive = true;
@@ -1489,6 +1519,7 @@ export function createWinter({
     roofMesh.visible = false;
     roofActive = false;
     trackActive = false;
+    roofDecalY.clear();
   }
   function collectRoofMarks(animals) {
     if (!animals) return [];
@@ -1501,17 +1532,36 @@ export function createWinter({
     roofMarks = collectRoofMarks(animals);
     roofActive = !!(enabled && active && roofMarks.length);
     if (!roofActive) { roofMesh.visible = false; return; }
+    // The active wrapper's snow roof is the only CamperSnowRoof in the scene
+    // (cached wrappers are detached).  It carries all ico-blob drifts; a
+    // downward ray per print gives the real faceted snow top under it.
+    const roofMeshes = [];
+    const snowRoof = scene.getObjectByName('CamperSnowRoof');
+    if (snowRoof) {
+      snowRoof.updateWorldMatrix(true, true);
+      snowRoof.traverse((o) => { if (o.isMesh && o.visible) roofMeshes.push(o); });
+    }
+    roofDecalY.clear();
     let vt = 0;
     const maxVerts = roofPos.length / 3;
     const tris = trackShapes.goat;
     for (const m of roofMarks) {
       const c = Math.cos(m.yaw), s = Math.sin(m.yaw);
+      let dy = m.y;
+      if (roofMeshes.length) {
+        _roofOrigin.set(m.x, 6.0, m.z);
+        _roofRay.set(_roofOrigin, _roofDown);
+        _roofRay.far = 8.0;
+        const hits = _roofRay.intersectObjects(roofMeshes, false);
+        if (hits.length) dy = hits[0].point.y + ROOF_DECAL_LIFT;
+      }
+      roofDecalY.set(m.id, dy);
       for (const tri of tris) {
         for (const pt of tri) {
           if (vt >= maxVerts) break;
           const lx = pt[0], ly = pt[1];
           roofPos[vt * 3] = m.x + (lx * c + ly * s) * m.size;
-          roofPos[vt * 3 + 1] = m.y;
+          roofPos[vt * 3 + 1] = dy;
           roofPos[vt * 3 + 2] = m.z + (-lx * s + ly * c) * m.size;
           roofCol[vt * 4] = TRACK_RGB.r;
           roofCol[vt * 4 + 1] = TRACK_RGB.g;
@@ -1757,7 +1807,12 @@ export function createWinter({
               id: m.id, x: +m.x.toFixed(3), z: +m.z.toFixed(3), y: +m.y.toFixed(3),
               yaw: +m.yaw.toFixed(3), place: m.place, alpha: +m.alpha.toFixed(2),
               surfaceY: +(m.y - (m.place === 'ground' ? 0.006 : 0.045)).toFixed(3),
+              decalY: roofDecalY.has(m.id) ? +roofDecalY.get(m.id).toFixed(3) : null,
             })),
+            decalLift: ROOF_DECAL_LIFT,
+            decalRange: roofDecalY.size
+              ? { min: +Math.min(...roofDecalY.values()).toFixed(3), max: +Math.max(...roofDecalY.values()).toFixed(3) }
+              : null,
           },
         };
       })(),

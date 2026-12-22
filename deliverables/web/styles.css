@@ -284,6 +284,56 @@ html[data-season="winter"] .atmosphere {
 .forest-toggle[aria-pressed="false"] .switch i { transform: translateX(16px); background: #fffaf0; }
 .forest-toggle[aria-pressed="false"] { border-color: rgba(125, 112, 89, 0.28); }
 
+/* ── Trailer selector: WOLF / GROSS (same look as the season switch) ── */
+.model-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 54px;
+  padding: 4px;
+  border-radius: 16px;
+  flex: 0 0 auto;
+}
+.model-label {
+  font-family: var(--display);
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0.15em;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--ochre-deep);
+  white-space: nowrap;
+  padding: 0 6px 0 8px;
+}
+.model-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 44px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-family: var(--text);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  cursor: pointer;
+  transition: background 0.22s ease, color 0.22s ease, box-shadow 0.22s ease;
+}
+.model-btn svg { width: 21px; height: 21px; flex: 0 0 auto; }
+.model-btn:hover { background: rgba(255, 255, 255, 0.55); color: var(--ink); }
+.model-btn[aria-pressed="true"] {
+  background: linear-gradient(180deg, #3b5a45 0%, #273d30 100%);
+  color: #f7f3e8;
+  box-shadow: 0 5px 12px rgba(24, 35, 27, 0.28), inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+.model-btn[aria-pressed="true"] svg { color: #f0c98f; }
+.model-btn[aria-pressed="false"] svg { color: #6e8068; }
+.model-btn:focus-visible { outline: 2px solid var(--ochre-deep); outline-offset: 2px; }
+
 /* ── Season switch: winter (default) / summer ───────────────────── */
 .season-toggle {
   display: inline-flex;
@@ -753,6 +803,8 @@ html[data-season="winter"] .scene-caption .dot { background: #ffe3ad; box-shadow
 /* ── Responsive ──────────────────────────────────────────────────── */
 @media (max-width: 1180px) {
   .hint-right { display: none; }
+  .model-label { display: none; }
+  .model-btn { padding: 0 9px; gap: 4px; }
   .livery-info { bottom: 160px; width: 320px; }
   .scene-caption { bottom: 152px; }
 }
@@ -817,6 +869,9 @@ html[data-season="winter"] .scene-caption .dot { background: #ffe3ad; box-shadow
   .brand-link .link-short { display: inline; }
   .top-actions { top: 16px; right: 12px; flex-direction: column; align-items: flex-end; gap: 6px; }
   .top-row { gap: 6px; }
+  .model-toggle { height: 46px; padding: 4px; border-radius: 14px; }
+  .model-btn { height: 36px; padding: 0 7px; border-radius: 10px; gap: 3px; font-size: 10.5px; letter-spacing: 0.05em; }
+  .model-btn svg { width: 17px; height: 17px; }
   .season-toggle { height: 46px; padding: 4px; border-radius: 14px; }
   .season-btn { height: 36px; padding: 0 9px; border-radius: 10px; font-size: 11.5px; gap: 4px; }
   .season-btn svg { width: 14px; height: 14px; }
@@ -847,6 +902,13 @@ html[data-season="winter"] .scene-caption .dot { background: #ffe3ad; box-shadow
   .livery-swatches i { width: 12px; height: 12px; }
   .livery-swatches i:nth-child(n+2) { display: block; }
   .scene-caption { display: none; }
+}
+@media (max-width: 420px) {
+  /* Keep the three top-row groups inside a 360–400 px phone viewport. */
+  .model-btn svg { display: none; }
+  .model-btn { padding: 0 8px; }
+  .forest-toggle { padding: 7px 8px 7px 7px; gap: 6px; }
+  .season-btn { padding: 0 8px; }
 }
 @media (max-height: 760px) and (min-width: 821px) {
   .brand { top: 16px; left: 18px; padding: 12px 18px 12px 13px; }

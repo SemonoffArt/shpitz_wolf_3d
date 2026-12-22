@@ -59,11 +59,23 @@ const M = {
   penguinDark: std(0x1c252d), penguinBlue: std(0x2a3742), penguinWhite: std(0xf4eee0),
   penguinCream: std(0xe6ddc9), penguinGold: std(0xf2c14e), penguinOrange: std(0xf29a34),
   penguinOrangeDark: std(0xc97824),
-  // goat standing on the GKA L500 box lid (warm brown coat, pale horns/beard)
-  goatCoat: std(0xa27d58), goatCoatDark: std(0x7b5a3d), goatCream: std(0xeadcc2),
-  goatLeg: std(0x5d4635), goatHoof: std(0x2f2721),
-  goatHorn: std(0xc8b28b), goatHornRidge: std(0xa38a66), goatHornTip: std(0x725d46),
-  goatNose: std(0x3d302a), goatEar: std(0xd19d8c),
+  // Goat on the snowy roof — RED FIERY coat (symbol of 2027): blazing vermilion
+  // body, deep ember saddle, golden-cream beard/belly, glowing amber horns and
+  // dark ember legs.  The coat carries a faint emissive heat so it reads red
+  // even in the blue winter shade.
+  goatCoat: std(0xe0452b, { emissive: 0x8f1b08, emissiveIntensity: 0.34, roughness: 0.6 }),
+  goatCoatDark: std(0xa92618, { emissive: 0x6b1106, emissiveIntensity: 0.28, roughness: 0.62 }),
+  goatCream: std(0xffd18a, { emissive: 0x7a3206, emissiveIntensity: 0.18, roughness: 0.62 }),
+  goatLeg: std(0x7d2417, { emissive: 0x4a1007, emissiveIntensity: 0.22, roughness: 0.6 }),
+  goatHoof: std(0x321b17, { roughness: 0.45 }),
+  // the goat's right FRONT hoof is silver (bright metal).  emissiveIntensity is
+  // driven from 0 to full in updateGoat: only while it paws out coins it lights
+  // up like the fir-tree star (warm-white bloom + point light).
+  goatHoofSilver: std(0xd9dee6, { metalness: 0.88, roughness: 0.22, envMapIntensity: 1.7, emissive: 0xffd27a, emissiveIntensity: 0 }),
+  goatHorn: std(0xffcc78, { emissive: 0x6e3c08, emissiveIntensity: 0.22, metalness: 0.25, roughness: 0.38 }),
+  goatHornRidge: std(0xe0a24a, { metalness: 0.2, roughness: 0.42 }),
+  goatHornTip: std(0x9a3f1c, { roughness: 0.45 }),
+  goatNose: std(0x4e1810), goatEar: std(0xff9d72, { emissive: 0x5a1e08, emissiveIntensity: 0.18 }),
 };
 
 // Seasonal hare coats: warm brown/tan in summer, Arctic white in winter (the
@@ -727,13 +739,58 @@ function makeGoose(opts) {
 /* ── Goat on the snowy roof of the camper ───────────────────────────────
    A stocky low-poly brown goat with a pale beard and two ridged horns that
    curl up and back.  It is 25% larger than the first lid version (scale
-   1.125), stands on the roof snow near the rear-centre of the camper and
+   1.125), stands on the roof snow near the rear-centre of the camper and faces the fire
    faces the decorated New Year fir: calm breathing, tail sway and ear flicks
    while looking at the tree; every ~7-11.5 s it makes the same three little
    hops it used to make on the trunk lid; once a minute it paws the roof snow
    with its front-right hoof and gold coins fly out and land on the snow in
    front of the camper; clicking it makes its horned head swing threateningly
    for a moment. */
+let _silverHoofGlowTex = null;
+// Warm-white star burst used by the silver right-front hoof while it paws out
+// coins (same visual language as the glowing star on the decorated fir:
+// bright core + long rays + soft golden halo, additive, un-tonemapped).
+function getSilverHoofGlowTex() {
+  if (_silverHoofGlowTex) return _silverHoofGlowTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,255,252,1)');
+  gr.addColorStop(0.12, 'rgba(255,246,214,0.98)');
+  gr.addColorStop(0.28, 'rgba(255,218,138,0.68)');
+  gr.addColorStop(0.56, 'rgba(255,190,92,0.24)');
+  gr.addColorStop(1, 'rgba(255,180,80,0)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 128, 128);
+  g.globalCompositeOperation = 'lighter';
+  const ray = (angle, len, width, alpha) => {
+    g.save(); g.translate(64, 64); g.rotate(angle);
+    const lg = g.createLinearGradient(-len, 0, len, 0);
+    lg.addColorStop(0, 'rgba(255,240,200,0)');
+    lg.addColorStop(0.5, `rgba(255,255,246,${alpha})`);
+    lg.addColorStop(1, 'rgba(255,240,200,0)');
+    g.fillStyle = lg;
+    g.beginPath(); g.moveTo(-len, 0); g.lineTo(0, -width); g.lineTo(len, 0); g.lineTo(0, width); g.closePath(); g.fill();
+    g.restore();
+  };
+  ray(0, 62, 4.6, 0.95); ray(Math.PI / 2, 62, 4.6, 0.95);
+  ray(Math.PI / 4, 44, 3.0, 0.66); ray(-Math.PI / 4, 44, 3.0, 0.66);
+  g.beginPath();
+  for (let i = 0; i < 10; i += 1) {
+    const a = -Math.PI / 2 + i * Math.PI / 5;
+    const rad = i % 2 ? 10 : 27;
+    g.lineTo(64 + Math.cos(a) * rad, 64 + Math.sin(a) * rad);
+  }
+  g.closePath();
+  g.fillStyle = 'rgba(255,255,248,0.98)';
+  g.fill();
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  _silverHoofGlowTex = tex;
+  return tex;
+}
+
 function buildGoat() {
   const root = new THREE.Group();
   root.name = 'GoatOnRoof';
@@ -741,7 +798,7 @@ function buildGoat() {
   bob.position.y = 0.50;
   root.add(bob);
 
-  // barrel + chest/rump: warm brown coat, dark dorsal saddle, pale belly
+  // barrel + chest/rump: red fiery coat, ember saddle, golden-cream belly
   part(bob, GEO.ico, M.goatCoat, -0.01, 0.035, 0, 0.30, 0.185, 0.165);
   part(bob, GEO.ico, M.goatCoat, 0.155, 0.045, 0, 0.185, 0.168, 0.154);
   part(bob, GEO.ico, M.goatCoat, -0.175, 0.045, 0, 0.18, 0.168, 0.148);
@@ -758,9 +815,29 @@ function buildGoat() {
     root.add(g);
     part(g, GEO.ico, M.goatCoat, 0, -0.085, 0, 0.072, 0.15, 0.062);
     part(g, GEO.cyl, M.goatLeg, 0, -0.245, 0, 0.044, 0.21, 0.042);
-    part(g, GEO.ico, M.goatHoof, 0.012, -0.36, 0, 0.058, 0.042, 0.056);
+    // right front leg (front === true, s === +1 -> +z = goat's right side) gets
+    // the silver hoof; the other three keep the dark horn-coloured hoof.
+    part(g, GEO.ico, front && s === 1 ? M.goatHoofSilver : M.goatHoof, 0.012, -0.36, 0, 0.058, 0.042, 0.056)
+      .name = front && s === 1 ? 'GoatHoof_RightFront_Silver' : `GoatHoof_${front ? 'Front' : 'Rear'}_${s === 1 ? 'Right' : 'Left'}`;
     legs.push({ g, front, s });
   }
+  // Star-like glow for the silver right-front hoof (hidden until it paws out
+  // coins; updateGoat drives opacity/scale/emissive/point-light every frame).
+  const silverLeg = legs.find((L) => L.front && L.s === 1);
+  const hoofGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: getSilverHoofGlowTex(), color: 0xfff1cf, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true, toneMapped: false,
+  }));
+  hoofGlow.name = 'GoatSilverHoofGlow';
+  hoofGlow.position.set(0.012, -0.355, 0.05);
+  hoofGlow.scale.setScalar(0.02);
+  hoofGlow.visible = false;
+  hoofGlow.renderOrder = 12;
+  silverLeg.g.add(hoofGlow);
+  const hoofGlowLight = new THREE.PointLight(0xffe1a4, 0, 2.8, 1.8);
+  hoofGlowLight.name = 'GoatSilverHoofLight';
+  hoofGlowLight.position.set(0.012, -0.34, 0.11);
+  silverLeg.g.add(hoofGlowLight);
 
   // tail: short upright tuft with a pale tip, wagged with the head-butt
   const tail = new THREE.Group();
@@ -827,7 +904,7 @@ function buildGoat() {
       prev = p;
     }
   }
-  return { root, bob, headPivot, legs, tail, ears };
+  return { root, bob, headPivot, legs, tail, ears, silverLeg, hoofGlow, hoofGlowLight };
 }
 
 // The decorated New Year fir (must match TREE_POS in winter.js) and the goat's
@@ -835,42 +912,43 @@ function buildGoat() {
 // rear-centre of the roof (x≈-1.00, z≈-0.12), turned to look at the fir; the
 // rearward spot keeps it clear of the top action buttons on 1024-wide screens.
 const XMAS_TREE = { x: 3.30, z: 0.46 };
+// The goat now watches the CAMPFIRE (world 3.15, 2.60) rather than the fir.
+const CAMPFIRE = { x: 3.15, z: 2.60 };
 const GOAT_ROOF = { x: -1.00, z: -0.12, scale: 1.125, baseYWinter: 2.664, baseYSummer: 2.471 };
-const GOAT_TREE_YAW = Math.atan2(-(XMAS_TREE.z - GOAT_ROOF.z), XMAS_TREE.x - GOAT_ROOF.x);
+const GOAT_FIRE_YAW = Math.atan2(-(CAMPFIRE.z - GOAT_ROOF.z), CAMPFIRE.x - GOAT_ROOF.x);
 
-// Persistent cloven-hoof prints left by the goat in the snow.  Coordinates
-// are world x/z.  Roof prints: y is the measured CamperSnowRoof surface at
-// that point + a ~4.5 cm decal lift (the snow cap is faceted, so prints sit
-// clearly on top of facets when viewed from above).  Prints 1-3 form the
-// short trail across the rear roof to the stance; prints 4-7 sit under the
-// four hooves.  Ground prints (8-13) form a cloven trail on the open snow in
-// front of the camper, clearly readable from the home view at y≈0.024.
-// winter.js renders all of them as dark persistent decals (hidden in summer /
-// when the forest is off).
+// Persistent cloven-hoof prints left by the goat in the snow, ONLY on the
+// camper roof (the foreground ground trail next to the penguins / camper was
+// removed on request).  Coordinates are world x/z.  Prints 1-3 form the short
+// trail across the rear roof to the stance; prints 4-7 sit under the four
+// hooves; y is the measured CamperSnowRoof surface + a ~4.5 cm decal lift.
+// winter.js renders them as dark persistent decals (hidden in summer / when
+// the forest is off).
 function makeGoatHoofprints(yaw) {
-  // footprint convention: local x = lateral, local y = forward (toward fir)
+  // footprint convention: local x = lateral, local y = forward (toward fire)
   const heading = Math.atan2(Math.cos(yaw), -Math.sin(yaw));
-  // ground trail walks toward the fir side (+x, slightly -z)
-  const groundHeading = Math.atan2(1, -0.09);
-  const raw = [
-    { p: [-1.92, 0.00], y: 2.608, size: 1.38, alpha: 0.88, brush: 0.07, place: 'trail' },
-    { p: [-1.68, -0.21], y: 2.687, size: 1.40, alpha: 0.90, brush: -0.07, place: 'trail' },
-    { p: [-1.44, 0.02], y: 2.673, size: 1.40, alpha: 0.90, brush: 0.07, place: 'trail' },
-    { p: [-1.226, -0.043], y: 2.692, size: 1.46, alpha: 0.94, brush: 0.05, place: 'hoof' },
-    { p: [-1.198, -0.255], y: 2.707, size: 1.46, alpha: 0.94, brush: -0.05, place: 'hoof' },
-    { p: [-0.803, 0.015], y: 2.717, size: 1.46, alpha: 0.94, brush: 0.03, place: 'hoof' },
-    { p: [-0.774, -0.197], y: 2.708, size: 1.46, alpha: 0.94, brush: -0.03, place: 'hoof' },
-    // cloven trail on the foreground snow in front of the camper (home view)
-    { p: [0.34, 1.68], y: 0.024, size: 1.34, alpha: 0.90, brush: 0.06, place: 'ground' },
-    { p: [0.66, 1.89], y: 0.024, size: 1.38, alpha: 0.90, brush: -0.06, place: 'ground' },
-    { p: [1.00, 1.69], y: 0.024, size: 1.40, alpha: 0.90, brush: 0.06, place: 'ground' },
-    { p: [1.34, 1.90], y: 0.024, size: 1.40, alpha: 0.90, brush: -0.06, place: 'ground' },
-    { p: [1.68, 1.70], y: 0.024, size: 1.36, alpha: 0.90, brush: 0.06, place: 'ground' },
-    { p: [2.02, 1.89], y: 0.024, size: 1.34, alpha: 0.90, brush: -0.06, place: 'ground' },
-  ];
+  // Prints are generated from the goat's CURRENT heading (it now faces the
+  // campfire): the four hoof prints sit exactly under the four hooves and the
+  // three-print trail approaches the stance from behind.  (y is only a
+  // fallback; winter.js ray-casts each decal onto the actual snow drifts.)
+  const sc = 1.125, gx = GOAT_ROOF.x, gz = GOAT_ROOF.z;
+  const fwd = [Math.cos(yaw), -Math.sin(yaw)];
+  const right = [Math.sin(yaw), Math.cos(yaw)];
+  const raw = [];
+  // short trail behind the goat: [distance back, lateral offset, toe brush]
+  for (const [d, off, brush] of [[0.36, 0.11, 0.07], [0.60, -0.10, -0.07], [0.84, 0.09, 0.07]]) {
+    raw.push({ p: [gx - fwd[0] * d + right[0] * off, gz - fwd[1] * d + right[1] * off], y: 2.66, size: 1.39, alpha: 0.90, brush, place: 'trail' });
+  }
+  // four planted hooves, in the same order as the leg rig (FR, FL, RR, RL)
+  for (const [lx, lz, brush] of [[0.19, 0.095, 0.05], [0.19, -0.095, -0.05], [-0.19, 0.095, 0.03], [-0.19, -0.095, -0.03]]) {
+    raw.push({
+      p: [gx + (lx * fwd[0] + lz * right[0]) * sc, gz + (lx * fwd[1] + lz * right[1]) * sc],
+      y: 2.66, size: 1.46, alpha: 0.94, brush, place: 'hoof',
+    });
+  }
   return raw.map((r, i) => ({
     id: `goat-print-${i + 1}`, kind: 'goat', shape: 'goat', x: r.p[0], z: r.p[1], y: r.y,
-    yaw: (r.place === 'ground' ? groundHeading : heading) + r.brush,
+    yaw: heading + r.brush,
     size: r.size, alpha: r.alpha, place: r.place, persistent: true,
   }));
 }
@@ -882,8 +960,8 @@ function makeGoat(opts = {}) {
   const seed = opts.seed == null ? 0.58 : opts.seed;
   const rng = rand(seed * 9973 + 17);
   const gx = opts.x == null ? GOAT_ROOF.x : opts.x, gz = opts.z == null ? GOAT_ROOF.z : opts.z;
-  // face the decorated fir: model +x is forward, yaw = atan2(-dz, dx)
-  const yaw = opts.yaw == null ? Math.atan2(-(XMAS_TREE.z - gz), XMAS_TREE.x - gx) : opts.yaw;
+  // face the campfire: model +x is forward, yaw = atan2(-dz, dx)
+  const yaw = opts.yaw == null ? Math.atan2(-(CAMPFIRE.z - gz), CAMPFIRE.x - gx) : opts.yaw;
   // world position under the front-right hoof (model +z = goat's right side):
   // strikes land here and the coins burst out from under this hoof.
   const fx = 0.19 * scale, fz = 0.095 * scale;
@@ -893,7 +971,7 @@ function makeGoat(opts = {}) {
   };
   const a = {
     id: opts.id || 'goat-1', kind: 'goat', tipName: 'Коза', group: rig.root, rig,
-    homeX: gx, homeZ: gz, x: gx, z: gz, scale, tree: { x: XMAS_TREE.x, z: XMAS_TREE.z },
+    homeX: gx, homeZ: gz, x: gx, z: gz, scale, fire: { x: CAMPFIRE.x, z: CAMPFIRE.z }, tree: { x: CAMPFIRE.x, z: CAMPFIRE.z },
     // hoof line: snowy roof cap ≈2.67 m in winter; bare roof ≈2.47 m in summer
     baseY: opts.baseY == null ? GOAT_ROOF.baseYSummer : opts.baseY, yaw, seed, rng: rng,
     buttT: 0, buttDur: 1.10, buttSeed: 0, clickButts: 0, reactCount: 0, buttSource: null,
@@ -1181,6 +1259,24 @@ function updateGoat(a, t, dt) {
         L.g.rotation.x = -0.22 * coinRaise;
       }
     }
+  }
+
+  // Silver right-front hoof: while it is busy pawing coins out, it ignites
+  // like the star on the fir tree — the metal itself goes emissive and a
+  // star-burst sprite + warm point light pulse with every strike.  At rest
+  // (and during hops / horn butts) the glow is completely off.
+  {
+    const burst = (a.coinT > 0 && a.buttT <= 0) ? coinEnv : 0;
+    const glowK = clamp01(burst * (0.78 + 0.42 * coinRaise));
+    const flick = 0.86 + 0.14 * Math.sin(t * 19.0) * Math.sin(t * 7.3 + 0.6);
+    M.goatHoofSilver.emissiveIntensity = glowK * (2.2 + 1.3 * coinRaise) * flick;
+    if (r.hoofGlow) {
+      r.hoofGlow.visible = glowK > 0.012;
+      r.hoofGlow.material.opacity = glowK * 0.98 * flick;
+      r.hoofGlow.scale.setScalar(glowK > 0.012 ? 0.30 + 0.18 * coinRaise + 0.03 * Math.sin(t * 23.0) : 0.02);
+    }
+    if (r.hoofGlowLight) r.hoofGlowLight.intensity = glowK * (2.6 + 1.8 * coinRaise) * flick;
+    a.hoofGlowK = glowK;
   }
   const kd = damp(22, dt);
   a.headYaw += (hy - a.headYaw) * kd;
@@ -2574,12 +2670,12 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
 
   function goatDebug() {
     return goats.map((a) => {
-      const want = Math.atan2(-(a.tree.z - a.z), a.tree.x - a.x);
+      const want = Math.atan2(-(a.fire.z - a.z), a.fire.x - a.x);
       const err = Math.atan2(Math.sin(a.yaw - want), Math.cos(a.yaw - want));
       return {
         id: a.id, x: +a.x.toFixed(3), z: +a.z.toFixed(3), y: +a.y.toFixed(3),
-        baseY: +a.baseY.toFixed(3), yaw: +a.yaw.toFixed(4), yawToTree: +want.toFixed(4),
-        facingError: +err.toFixed(4), tree: { ...a.tree }, scale: a.scale,
+        baseY: +a.baseY.toFixed(3), yaw: +a.yaw.toFixed(4), yawToFire: +want.toFixed(4), yawToTree: +want.toFixed(4),
+        facingError: +err.toFixed(4), fire: { ...a.fire }, tree: { ...a.fire }, scale: a.scale,
         visible: a.group.visible, boxVisible, standing: true,
         buttT: +a.buttT.toFixed(2), clickButts: a.clickButts, reactCount: a.reactCount,
         autoButts: 0, autoJumps: a.autoJumps, jumpT: +a.jumpT.toFixed(3), jumpY: +a.jumpY.toFixed(3),
@@ -2591,6 +2687,35 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
         coinStrikes: a.coinStrikes, coinTotal: a.coinTotal, coinsAlive: a.coins.length,
         coinImpacts: [...a.coinImpacts], kickLift: +a.kickLift.toFixed(3),
         legs: a.rig.legs.map((L) => ({ front: L.front, s: L.s, z: +L.g.rotation.z.toFixed(3), x: +L.g.rotation.x.toFixed(4) })),
+        hooves: a.rig.legs.map((L) => {
+          const m = L.g.children[2];
+          const mat = m && m.material;
+          return {
+            front: L.front, s: L.s, name: m ? m.name : null,
+            color: mat && mat.color ? '#' + mat.color.getHexString() : null,
+            metalness: mat && mat.metalness != null ? +mat.metalness.toFixed(2) : null,
+            isSilver: !!(mat && mat.metalness >= 0.5 && mat.color && mat.color.r > 0.6 && mat.color.b > 0.6),
+          };
+        }),
+        palette: {
+          coat: '#' + M.goatCoat.color.getHexString(),
+          coatEmissive: '#' + M.goatCoat.emissive.getHexString(),
+          coatEmissiveIntensity: +M.goatCoat.emissiveIntensity.toFixed(2),
+          coatDark: '#' + M.goatCoatDark.color.getHexString(),
+          cream: '#' + M.goatCream.color.getHexString(),
+          horn: '#' + M.goatHorn.color.getHexString(),
+          leg: '#' + M.goatLeg.color.getHexString(),
+          silverHoofColor: '#' + M.goatHoofSilver.color.getHexString(),
+        },
+        silverHoofGlow: {
+          active: !!(a.rig.hoofGlow && a.rig.hoofGlow.visible),
+          opacity: a.rig.hoofGlow ? +a.rig.hoofGlow.material.opacity.toFixed(3) : 0,
+          scale: a.rig.hoofGlow ? +a.rig.hoofGlow.scale.x.toFixed(3) : 0,
+          light: a.rig.hoofGlowLight ? +a.rig.hoofGlowLight.intensity.toFixed(3) : 0,
+          emissiveIntensity: +M.goatHoofSilver.emissiveIntensity.toFixed(3),
+          glowK: +(a.hoofGlowK || 0).toFixed(3),
+          coinT: +a.coinT.toFixed(3),
+        },
         coins: a.coins.map((c) => ({
           x: +c.x.toFixed(3), y: +c.y.toFixed(3), z: +c.z.toFixed(3), age: +c.age.toFixed(2),
           landed: c.landed, landAge: c.landAge ? +c.landAge.toFixed(2) : 0,
@@ -2634,14 +2759,33 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     // winter = white Arctic hare coats (default), summer = brown coats
     setWinter: (on) => {
       applyHareCoat(on);
-      // The goat stands on the camper roof: winter snow blanket surface
-      // ≈2.67 m, summer bare roof ≈2.47 m; lift its hoof line with the snow.
+      // The fiery goat is a WINTER-ONLY character (symbol of the coming year):
+      // it stands on the roof snow at ≈2.67 m in winter and is completely
+      // absent in the summer scene — hidden, not pickable, no prints, no
+      // coins and no silver-hoof glow.  Winter restores it on the roof snow.
       for (const g of goats) {
-        g.baseY = on ? GOAT_ROOF.baseYWinter : GOAT_ROOF.baseYSummer;
-        g.jumpT = 0; g.jumpY = 0;
+        const winter = !!on;
+        g.group.visible = winter;
+        g.baseY = GOAT_ROOF.baseYWinter;
+        g.jumpT = 0; g.jumpY = 0; g.buttT = 0;
         g.y = g.baseY;
         g.group.position.set(g.x, g.baseY, g.z);
+        // reset the pawing schedule and clear any coins / glow left over
+        g.coinT = 0; g.coinNext = 0; g.coinStrikes = 0; g.kickLift = 0; g.hoofGlowK = 0;
+        g.coinWaitT = 8.0 + g.rng() * 4.0;
+        for (const c of g.coins) { g.coinRoot.remove(c.g); for (const m of c.mats) m.dispose(); }
+        g.coins.length = 0;
+        M.goatHoofSilver.emissiveIntensity = 0;
+        if (g.rig.hoofGlow) { g.rig.hoofGlow.visible = false; g.rig.hoofGlow.material.opacity = 0; g.rig.hoofGlow.scale.setScalar(0.02); }
+        if (g.rig.hoofGlowLight) g.rig.hoofGlowLight.intensity = 0;
+        if (!winter) {
+          g.rig.bob.position.y = 0.50;
+          g.rig.bob.rotation.set(0, 0, 0);
+          g.rig.headPivot.rotation.set(0, 0.055, 0);
+          g.rig.legs.forEach((L) => { L.g.rotation.x = 0; L.g.rotation.z = 0; });
+        }
       }
+      if (!on) { hoverAnimal = null; focusAnimal = null; }
       return hareWinter;
     },
     harePalette: () => ({
