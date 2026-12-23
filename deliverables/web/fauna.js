@@ -59,23 +59,23 @@ const M = {
   penguinDark: std(0x1c252d), penguinBlue: std(0x2a3742), penguinWhite: std(0xf4eee0),
   penguinCream: std(0xe6ddc9), penguinGold: std(0xf2c14e), penguinOrange: std(0xf29a34),
   penguinOrangeDark: std(0xc97824),
-  // Goat on the snowy roof — RED FIERY coat (symbol of 2027): blazing vermilion
-  // body, deep ember saddle, golden-cream beard/belly, glowing amber horns and
-  // dark ember legs.  The coat carries a faint emissive heat so it reads red
-  // even in the blue winter shade.
-  goatCoat: std(0xe0452b, { emissive: 0x8f1b08, emissiveIntensity: 0.34, roughness: 0.6 }),
-  goatCoatDark: std(0xa92618, { emissive: 0x6b1106, emissiveIntensity: 0.28, roughness: 0.62 }),
-  goatCream: std(0xffd18a, { emissive: 0x7a3206, emissiveIntensity: 0.18, roughness: 0.62 }),
-  goatLeg: std(0x7d2417, { emissive: 0x4a1007, emissiveIntensity: 0.22, roughness: 0.6 }),
-  goatHoof: std(0x321b17, { roughness: 0.45 }),
+  // Goat on the snowy roof — NATURAL domestic-goat coat: warm taupe-brown body,
+  // darker saddle/shoulders, soft cream belly, beard and blaze, matte brown legs
+  // and natural bone/umber ridged horns.  No dyed red and no emissive heat; the
+  // only metal on the animal is its silver right-front hoof (below).
+  goatCoat: std(0xa08364, { roughness: 0.78, emissiveIntensity: 0 }),
+  goatCoatDark: std(0x705844, { roughness: 0.82, emissiveIntensity: 0 }),
+  goatCream: std(0xe8d9bd, { roughness: 0.8, emissiveIntensity: 0 }),
+  goatLeg: std(0x69523e, { roughness: 0.8, emissiveIntensity: 0 }),
+  goatHoof: std(0x30231b, { roughness: 0.5 }),
   // the goat's right FRONT hoof is silver (bright metal).  emissiveIntensity is
   // driven from 0 to full in updateGoat: only while it paws out coins it lights
   // up like the fir-tree star (warm-white bloom + point light).
   goatHoofSilver: std(0xd9dee6, { metalness: 0.88, roughness: 0.22, envMapIntensity: 1.7, emissive: 0xffd27a, emissiveIntensity: 0 }),
-  goatHorn: std(0xffcc78, { emissive: 0x6e3c08, emissiveIntensity: 0.22, metalness: 0.25, roughness: 0.38 }),
-  goatHornRidge: std(0xe0a24a, { metalness: 0.2, roughness: 0.42 }),
-  goatHornTip: std(0x9a3f1c, { roughness: 0.45 }),
-  goatNose: std(0x4e1810), goatEar: std(0xff9d72, { emissive: 0x5a1e08, emissiveIntensity: 0.18 }),
+  goatHorn: std(0xc9b38e, { roughness: 0.55, metalness: 0.05, emissiveIntensity: 0 }),
+  goatHornRidge: std(0xa58e6c, { roughness: 0.6 }),
+  goatHornTip: std(0x5a4634, { roughness: 0.55 }),
+  goatNose: std(0x3b2b22), goatEar: std(0xbf9a80, { roughness: 0.72, emissiveIntensity: 0 }),
 };
 
 // Seasonal hare coats: warm brown/tan in summer, Arctic white in winter (the
@@ -737,15 +737,14 @@ function makeGoose(opts) {
 
 /* ── Factory ──────────────────────────────────────────────────────────── */
 /* ── Goat on the snowy roof of the camper ───────────────────────────────
-   A stocky low-poly brown goat with a pale beard and two ridged horns that
-   curl up and back.  It is 25% larger than the first lid version (scale
-   1.125), stands on the roof snow near the rear-centre of the camper and faces the fire
-   faces the decorated New Year fir: calm breathing, tail sway and ear flicks
-   while looking at the tree; every ~7-11.5 s it makes the same three little
-   hops it used to make on the trunk lid; once a minute it paws the roof snow
-   with its front-right hoof and gold coins fly out and land on the snow in
-   front of the camper; clicking it makes its horned head swing threateningly
-   for a moment. */
+   A stocky low-poly natural brown goat with a cream beard and blaze and two
+   ridged horns that curl up and back.  It is 25% larger than the first lid
+   version (scale 1.125), stands on the roof snow near the rear-centre of the
+   camper and faces the CAMPFIRE: calm breathing, tail sway and ear flicks; every
+   ~7-11.5 s it makes the same three little hops it used to make on the trunk
+   lid; once a minute it paws the roof snow with its silver front-right hoof and
+   gold currency coins fly out and land in front of the camper; clicking it makes
+   its horned head swing threateningly for a moment. */
 let _silverHoofGlowTex = null;
 // Warm-white star burst used by the silver right-front hoof while it paws out
 // coins (same visual language as the glowing star on the decorated fir:
@@ -983,7 +982,7 @@ function makeGoat(opts = {}) {
     coinDur: 1.55, coinImpacts: [0.24, 0.60, 0.96, 1.32],
     coinPeriod: GOAT_COIN_PERIOD, coinT: 0, coinNext: 0,
     coinWaitT: GOAT_COIN_FIRST_MIN + rng() * GOAT_COIN_FIRST_SPAN,
-    coinEvents: 0, coinStrikes: 0, coinTotal: 0, kickLift: 0,
+    coinEvents: 0, coinStrikes: 0, coinTotal: 0, coinSymbols: {}, kickLift: 0,
     // calm periodic hops (same three-hop jump as on the trunk lid)
     jumpT: 0, jumpDur: 1.15, hops: 3, jumpY: 0, autoJumps: 0, jumpWaitT: 2.2 + rng() * 1.6,
   };
@@ -1017,45 +1016,90 @@ function triggerGoatButt(a, source = 'click') {
   return true;
 }
 
-/* ── Gold coins kicked out by the goat's front-right hoof ────────────────
+/* ── Gold currency coins kicked out by the goat's front-right silver hoof ──
    Once a minute (first burst 8-12 s after load, then one burst every 60 s
    measured from burst start) the goat paws the roof snow four times with its
-   front-right hoof; each strike releases 1-2 low-poly gold
-   coins (a ridged rim, a brighter face and an embossed five-point star on
-   both sides).  The coins arc up from under the hoof, fly forward off the
-   roof and land on the open snow in front of the camper (screen-visible
-   above the paint dock), lie flat, hold for a moment and then fade out
-   smoothly.  Livery-only: no HUD/currency state is changed. */
+   front-right hoof; each strike releases 1-2 gold coins (1 + 2 + 2 + 2 = 7).
+   Every coin carries a printed currency face on BOTH sides: $ (dollar),
+   € (euro), ¥ (Chinese yuan) or ₽ (ruble) — cycling through the four designs.
+   Coins arc from under the hoof, land on the open snow in front of the camper
+   (screen-visible above the paint dock), lie flat with their symbol readable
+   for 30 seconds after touchdown (27.5 s hold + 2.5 s smooth fade), then
+   disappear.  Livery-only: no HUD/currency state is changed. */
 const GOAT_COIN_PERIOD = 60; // one coin-pawing burst per minute
 const GOAT_COIN_FIRST_MIN = 8.0, GOAT_COIN_FIRST_SPAN = 4.0;
+const GOAT_COIN_HOLD = 27.5; // seconds lying on the snow before fading starts
+const GOAT_COIN_FADE = 2.5;  // smooth fade-out
+const GOAT_COIN_LIFETIME = GOAT_COIN_HOLD + GOAT_COIN_FADE; // 30 s after landing
+const GOAT_COIN_SYMBOLS = ['$', '€', '¥', '₽'];
+const GOAT_COIN_CURRENCY = { '$': 'dollar', '€': 'euro', '¥': 'yuan', '₽': 'ruble' };
+let _goatCoinTextures = null;
+function getGoatCoinTextures() {
+  if (_goatCoinTextures) return _goatCoinTextures;
+  const make = (sym) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const g = c.getContext('2d');
+    const cx = 128, cy = 128;
+    // warm struck-gold disc
+    let gr = g.createRadialGradient(88, 70, 10, cx, cy, 126);
+    gr.addColorStop(0, '#fff6cf'); gr.addColorStop(0.32, '#ffe08a');
+    gr.addColorStop(0.68, '#eab84b'); gr.addColorStop(0.9, '#c8922c'); gr.addColorStop(1, '#8e6117');
+    g.beginPath(); g.arc(cx, cy, 124, 0, Math.PI * 2); g.fillStyle = gr; g.fill();
+    // raised rim
+    g.lineWidth = 10; g.strokeStyle = '#9a6a1f';
+    g.beginPath(); g.arc(cx, cy, 117, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 3; g.strokeStyle = 'rgba(255,246,210,0.85)';
+    g.beginPath(); g.arc(cx, cy, 110, 0, Math.PI * 2); g.stroke();
+    // beaded border
+    for (let i = 0; i < 28; i++) {
+      const a = i / 28 * Math.PI * 2;
+      g.beginPath(); g.arc(cx + Math.cos(a) * 98, cy + Math.sin(a) * 98, 2.8, 0, Math.PI * 2);
+      g.fillStyle = 'rgba(120,78,20,0.55)'; g.fill();
+    }
+    // recessed field
+    const gr2 = g.createRadialGradient(104, 100, 6, cx, cy, 86);
+    gr2.addColorStop(0, '#fff5c8'); gr2.addColorStop(0.6, '#ffe08a'); gr2.addColorStop(1, '#e0ad48');
+    g.beginPath(); g.arc(cx, cy, 82, 0, Math.PI * 2); g.fillStyle = gr2; g.fill();
+    g.lineWidth = 3; g.strokeStyle = 'rgba(134,88,26,0.6)'; g.stroke();
+    // embossed currency glyph, scaled to stay inside the field
+    g.font = '900 150px Arial, "Segoe UI Symbol", "DejaVu Sans", sans-serif';
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    const m = g.measureText(sym), fit = Math.min(1, 138 / Math.max(1, m.width));
+    g.save(); g.translate(cx, cy + 5); g.scale(fit, fit);
+    g.lineWidth = 10; g.strokeStyle = 'rgba(255,247,214,0.75)'; g.strokeText(sym, 0, 0);
+    g.fillStyle = '#4a2a04'; g.fillText(sym, 0, 0);
+    g.fillStyle = 'rgba(255,235,175,0.25)'; g.fillText(sym, -1.6, -1.6);
+    g.restore();
+    // top-left glint
+    g.strokeStyle = 'rgba(255,255,245,0.30)'; g.lineWidth = 6;
+    g.beginPath(); g.arc(cx, cy, 108, Math.PI * 1.08, Math.PI * 1.42); g.stroke();
+    return c;
+  };
+  _goatCoinTextures = {};
+  for (const sym of GOAT_COIN_SYMBOLS) {
+    const tex = new THREE.CanvasTexture(make(sym));
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+    _goatCoinTextures[sym] = tex;
+  }
+  return _goatCoinTextures;
+}
 let _goatCoinKit = null;
 function goatCoinKit() {
   if (_goatCoinKit) return _goatCoinKit;
-  const gold = new THREE.MeshStandardMaterial({
-    color: 0xf2bf4f, metalness: 0.72, roughness: 0.30, emissive: 0x5c3a05, emissiveIntensity: 0.32,
-    flatShading: true, transparent: true,
+  const mk = (color, extra) => new THREE.MeshStandardMaterial({
+    color, metalness: 0.72, roughness: 0.30, emissive: 0x5c3a05, emissiveIntensity: 0.32,
+    flatShading: true, transparent: true, ...extra,
   });
-  const face = new THREE.MeshStandardMaterial({
-    color: 0xffe193, metalness: 0.55, roughness: 0.28, emissive: 0x6b4b0e, emissiveIntensity: 0.34,
-    flatShading: true, transparent: true,
-  });
-  const dark = new THREE.MeshStandardMaterial({
-    color: 0xb37a1d, metalness: 0.68, roughness: 0.36, emissive: 0x3f2803, emissiveIntensity: 0.28,
-    flatShading: true, transparent: true,
-  });
-  const outer = new THREE.CylinderGeometry(0.070, 0.070, 0.012, 16, 1);
-  const inner = new THREE.CylinderGeometry(0.055, 0.055, 0.026, 14, 1);
-  const starShape = new THREE.Shape();
-  for (let i = 0; i < 10; i++) {
-    const ang = -Math.PI / 2 + i * Math.PI / 5;
-    const r = (i % 2 === 0) ? 0.036 : 0.015;
-    const x = Math.cos(ang) * r, y = Math.sin(ang) * r;
-    if (i === 0) starShape.moveTo(x, y); else starShape.lineTo(x, y);
-  }
-  starShape.closePath();
-  const star = new THREE.ExtrudeGeometry(starShape, { depth: 0.006, bevelEnabled: false, curveSegments: 1 });
-  star.translate(0, 0, -0.003);
-  _goatCoinKit = { gold, face, dark, outer, inner, star };
+  const gold = mk(0xf2bf4f);
+  const goldRim = mk(0xd9a338, { metalness: 0.78, roughness: 0.28 });
+  const face = mk(0xffe193, { metalness: 0.55, roughness: 0.28, emissiveIntensity: 0.34 });
+  const outer = new THREE.CylinderGeometry(0.070, 0.070, 0.012, 18, 1);
+  const inner = new THREE.CylinderGeometry(0.055, 0.055, 0.026, 16, 1);
+  const disc = new THREE.CircleGeometry(0.058, 28);
+  _goatCoinKit = { gold, goldRim, face, outer, inner, disc };
   return _goatCoinKit;
 }
 
@@ -1063,17 +1107,21 @@ function spawnGoatCoin(a) {
   const root = a.coinRoot;
   if (!root) return null;
   const K = goatCoinKit(), rng = a.rng;
-  // per-coin material clones so each coin can fade independently after landing
-  const gm = K.gold.clone(), fm = K.face.clone(), dm = K.dark.clone();
+  const sym = GOAT_COIN_SYMBOLS[a.coinTotal % GOAT_COIN_SYMBOLS.length];
+  const tex = getGoatCoinTextures()[sym];
+  // per-coin material clones so each coin fades independently after landing
+  const gm = K.goldRim.clone(), fm = K.face.clone();
+  const fF = new THREE.MeshStandardMaterial({
+    map: tex, transparent: true, metalness: 0.42, roughness: 0.36,
+    emissive: 0x4a2e06, emissiveIntensity: 0.30, side: THREE.FrontSide,
+  });
+  const fB = fF.clone();
   const g = new THREE.Group();
   const rim = new THREE.Mesh(K.outer, gm); rim.rotation.x = Math.PI / 2; g.add(rim);
   const core = new THREE.Mesh(K.inner, fm); core.rotation.x = Math.PI / 2; g.add(core);
-  for (const s of [-1, 1]) {
-    const st = new THREE.Mesh(K.star, dm);
-    st.position.z = s * 0.017;
-    if (s < 0) st.rotation.y = Math.PI;
-    g.add(st);
-  }
+  // printed currency face on both sides (front +z, back -z)
+  const faceF = new THREE.Mesh(K.disc, fF); faceF.position.z = 0.0148; g.add(faceF);
+  const faceB = new THREE.Mesh(K.disc, fB); faceB.position.z = -0.0148; faceB.rotation.y = Math.PI; g.add(faceB);
   root.add(g);
   const r1 = rng(), r2 = rng(), r3 = rng(), r4 = rng(), r5 = rng(), r6 = rng();
   // burst from the snow directly under the front-right hoof
@@ -1089,15 +1137,17 @@ function spawnGoatCoin(a) {
   const vx = (tx - sx) / T, vz = (tz - sz) / T;
   const vy = (gy - sy + 0.5 * G * T * T) / T;
   const coin = {
-    g, mats: [gm, fm, dm], x: sx, y: sy, z: sz, sx, sy, sz, vx, vy0: vy, vz, gy, G,
-    age: 0, T, landed: false, landAge: 0, hold: 1.05, fadeDur: 3.3,
+    g, mats: [gm, fm, fF, fB], symbol: sym, currency: GOAT_COIN_CURRENCY[sym],
+    x: sx, y: sy, z: sz, sx, sy, sz, vx, vy0: vy, vz, gy, G,
+    age: 0, T, landed: false, landAge: 0, hold: GOAT_COIN_HOLD, fadeDur: GOAT_COIN_FADE,
     rotY: r5 * Math.PI * 2, spinY: 8.5 + r6 * 6.5, tilt: (rng() - 0.5) * 0.5,
-    landedYaw: rng() * Math.PI * 2, scale: 0.92 + rng() * 0.16, tx, tz,
+    landedYaw: (rng() - 0.5) * 0.6, scale: 0.92 + rng() * 0.16, tx, tz,
   };
   g.scale.setScalar(coin.scale);
   g.rotation.set(coin.tilt, coin.rotY, 0);
   a.coins.push(coin);
   a.coinTotal += 1;
+  a.coinSymbols[sym] = (a.coinSymbols[sym] || 0) + 1;
   return coin;
 }
 
@@ -1115,10 +1165,14 @@ function updateGoatCoins(a, dt) {
       // tumbling upright coin: spins around its vertical axis, wobbling sideways
       c.g.rotation.set(c.tilt * Math.cos(c.age * 4.2), c.rotY + c.spinY * c.age, c.tilt * Math.sin(c.age * 3.4));
       if (c.age >= c.T) {
-        // touch down on the snow exactly at the ballistic target; lie flat
+        // touch down on the snow exactly at the ballistic target; lie flat with the face up
         c.landed = true; c.landAge = 0;
         c.x = c.tx; c.z = c.tz; c.y = c.gy;
         c.g.position.set(c.x, c.y, c.z);
+        // Lie FLAT face-up with the currency glyph readable: YXZ applies the
+        // heading around world Y first, then tips the disc face-up.  (Plain
+        // XYZ with x=-90 and a yaw rolled the coin on edge, hiding the symbol.)
+        c.g.rotation.order = 'YXZ';
         c.g.rotation.set(-Math.PI / 2, c.landedYaw, 0);
       }
     } else {
@@ -2716,9 +2770,11 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
           glowK: +(a.hoofGlowK || 0).toFixed(3),
           coinT: +a.coinT.toFixed(3),
         },
+        coinSymbols: { ...a.coinSymbols }, coinLifetime: GOAT_COIN_LIFETIME, coinHold: GOAT_COIN_HOLD, coinFade: GOAT_COIN_FADE,
         coins: a.coins.map((c) => ({
           x: +c.x.toFixed(3), y: +c.y.toFixed(3), z: +c.z.toFixed(3), age: +c.age.toFixed(2),
-          landed: c.landed, landAge: c.landAge ? +c.landAge.toFixed(2) : 0,
+          symbol: c.symbol, currency: c.currency, landed: c.landed, landAge: c.landAge ? +c.landAge.toFixed(2) : 0,
+          hold: c.hold, fadeDur: c.fadeDur,
           opacity: c.landed ? +(clamp01(1 - (c.landAge - c.hold) / c.fadeDur)).toFixed(3) : 1,
           tx: +c.tx.toFixed(3), tz: +c.tz.toFixed(3), gy: c.gy,
           vx: +c.vx.toFixed(2), vy0: +c.vy0.toFixed(2), vz: +c.vz.toFixed(2), T: +c.T.toFixed(2),

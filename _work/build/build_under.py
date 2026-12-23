@@ -258,7 +258,7 @@ def build_wheel_bay_blocker(coll):
 
 def build_mudflap(name, sign, coll, mat_tex=None):
     objs = []
-    yc = sign * 0.780
+    yc = sign * 0.865          # moved out to the body/tire edge (same as GROSS, per customer)
     x_face = 1.005
     w, h = 0.242, 0.286
     zc = 0.190

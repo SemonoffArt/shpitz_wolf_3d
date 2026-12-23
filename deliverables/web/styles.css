@@ -924,3 +924,30 @@ html[data-season="winter"] .scene-caption .dot { background: #ffe3ad; box-shadow
   .view-counter b { animation: none; }
   * { transition-duration: 0.01ms !important; }
 }
+
+/* ── Phones ≤420 px: the top row (SHPITZ WOLF|GROSS + Лес + Зима|Лето) must fit
+   even a 320–360 px viewport — WOLF/GROSS must never slide off the left edge.
+   Slightly tighter paddings/heights keep all three groups fully visible. ── */
+@media (max-width: 420px) {
+  .top-actions { top: 12px; right: 8px; gap: 5px; }
+  .top-row { gap: 4px; }
+  .model-toggle { height: 40px; padding: 3px; border-radius: 12px; gap: 2px; }
+  .model-btn { height: 32px; padding: 0 6px; border-radius: 9px; font-size: 10px; letter-spacing: 0.035em; }
+  .forest-toggle { height: 40px; padding: 5px 6px 5px 5px; gap: 5px; border-radius: 12px; }
+  .tree-ico { width: 26px; height: 26px; border-radius: 8px; }
+  .switch { width: 30px; height: 18px; }
+  .switch i { width: 12px; height: 12px; }
+  .forest-toggle[aria-pressed="false"] .switch i { transform: translateX(12px); }
+  .season-toggle { height: 40px; padding: 3px; border-radius: 12px; }
+  .season-btn { height: 32px; padding: 0 6px; border-radius: 9px; font-size: 10.5px; gap: 3px; }
+  .season-btn svg { width: 13px; height: 13px; }
+  .action-row { gap: 5px; }
+  .chip { padding: 8px; border-radius: 11px; }
+}
+/* Very narrow phones (≤350 px): drop the season pictograms, keep both labels. */
+@media (max-width: 350px) {
+  .season-btn svg { display: none; }
+  .season-btn { padding: 0 8px; }
+  .forest-toggle { padding: 5px 5px; }
+  .top-actions { right: 6px; }
+}

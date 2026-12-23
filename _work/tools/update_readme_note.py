@@ -31,6 +31,8 @@ NOTE = (
     "  Roll x 0.190..2.620, centre y=-1.085, z=2.405, radii ~105 x 86 mm; roof clean.\n"
     "  Mounting is BEHIND the cassette cover: two bolted brackets + short support studs at x=0.36 and 2.45 sit between the\n"
     "  right wall and the bag and are fully hidden by the bag; nothing is exposed below the awning. 'UseRoof' logo on outer face.\n"
+    "MUDFLAPS: behind both wheels, moved out to the body/tire edge like GROSS: centre y = +/-0.865 m, outer edge\n"
+    "  y = +/-0.986 m (was +/-0.780 m); PETSUN rubber + clamps; updated in the .blend, GLB/FBX and all web liveries.\n"
     "WINDOWS (updated per customer): sizes are the nominal convex/visible part + 20 mm black trim on every side\n"
     "  (so the overall outer frame = nominal + 40 mm). All black window trim is 20 mm thick.\n"
     "  - Rear panoramic: nominal 1200 x 400 -> overall 1240 x 440 mm, r=110, centre z=1.595 (RAISED 10 cm; spans\n"
