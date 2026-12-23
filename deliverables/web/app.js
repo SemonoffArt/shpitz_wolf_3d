@@ -186,7 +186,6 @@ const seasonSummerBtn = $('seasonSummer');
 const modelWolfBtn = $('modelWolf');
 const modelGrossBtn = $('modelGross');
 const brandOverline = $('brandOverline');
-const brandSub = $('brandSub');
 const themeMeta = document.querySelector('meta[name="theme-color"]');
 const faunaTip = $('faunaTip');
 const faunaTipName = $('faunaTipName');
@@ -1314,12 +1313,10 @@ function updateModelUI() {
   const m = MODELS[currentModel] || MODELS.wolf;
   document.documentElement.dataset.trailer = currentModel;
   document.documentElement.dataset.model = currentModel;
+  // Brand overline stays model-specific: SHPITZ WOLF / PETSUN or SHPITZ GROSS / PETSUN.
+  // The old one-line subtitle («только экстерьер · Camp» / «вертикальная передняя стенка · Camp»)
+  // was removed from the card on request.
   if (brandOverline) brandOverline.textContent = m.brand + ' / PETSUN';
-  if (brandSub) {
-    brandSub.textContent = currentModel === 'gross'
-      ? '3D-модель GROSS · вертикальная передняя стенка · Camp'
-      : '3D-модель кемпера · только экстерьер · Camp';
-  }
   document.querySelectorAll('.model-btn').forEach((b) => {
     b.setAttribute('aria-pressed', String(b.dataset.model === currentModel));
   });
@@ -1498,6 +1495,7 @@ window.__fauna = {
   hareDebug: () => fauna.hareDebug(),
   birdDebug: () => fauna.birdDebug(),
   goatDebug: () => fauna.goatDebug(),
+  hedgehogDebug: () => fauna.hedgehogDebug(),
   birdFlushes: () => fauna.birdFlushes(),
   birdFlushInfo: () => fauna.birdFlushInfo(),
   placeAnimal: (id, x, z) => fauna.placeAnimal(id, x, z),

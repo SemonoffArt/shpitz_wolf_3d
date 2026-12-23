@@ -78,6 +78,20 @@ const M = {
   goatHornRidge: std(0xab8757, { roughness: 0.6 }),
   goatHornTip: std(0x5a4634, { roughness: 0.55 }),
   goatNose: std(0x3b2b22), goatEar: std(0xd28f62, { roughness: 0.72, emissiveIntensity: 0 }),
+  // SUMMER HEDGEHOG (lives under the camper, pokes its sniffing snout out):
+  // warm brown coat, tan face/muzzle, dark little nose, shiny eyes, pale ears;
+  // the spiny mantle uses three alternating warm-brown tones.
+  hedgehogCoat: std(0x6f5138, { roughness: 0.88, envMapIntensity: 0.32 }),
+  hedgehogCoatDark: std(0x54402c, { roughness: 0.9, envMapIntensity: 0.3 }),
+  hedgehogBelly: std(0xc7a780, { roughness: 0.86, envMapIntensity: 0.34 }),
+  hedgehogFace: std(0xcba77f, { roughness: 0.82, envMapIntensity: 0.42 }),
+  hedgehogMuzzle: std(0xe9cfa9, { roughness: 0.8, envMapIntensity: 0.45 }),
+  hedgehogEar: std(0x98704d, { roughness: 0.85, envMapIntensity: 0.35 }),
+  hedgehogEarInner: std(0xd8ab8d, { roughness: 0.82 }),
+  hedgehogNose: std(0x2b1d16, { roughness: 0.3 }),
+  hedgehogEye: std(0x120d0a, { roughness: 0.22 }),
+  hedgehogPaw: std(0x4d3726, { roughness: 0.8 }),
+  hedgehogSpine: [std(0x463121, { roughness: 0.86, envMapIntensity: 0.35 }), std(0x6c4e34, { roughness: 0.84, envMapIntensity: 0.38 }), std(0x9b744d, { roughness: 0.82, envMapIntensity: 0.42 })],
 };
 
 // Seasonal hare coats: warm brown/tan in summer, Arctic white in winter (the
@@ -928,16 +942,19 @@ const GOAT_FIRE_YAW = Math.atan2(-(CAMPFIRE.z - GOAT_ROOF.z), CAMPFIRE.x - GOAT_
 function makeGoatHoofprints(yaw) {
   // footprint convention: local x = lateral, local y = forward (toward fire)
   const heading = Math.atan2(Math.cos(yaw), -Math.sin(yaw));
-  // Prints are generated from the goat's CURRENT heading (it now faces the
-  // campfire): the four hoof prints sit exactly under the four hooves and the
-  // three-print trail approaches the stance from behind.  (y is only a
-  // fallback; winter.js ray-casts each decal onto the actual snow drifts.)
+  // Prints are generated from the goat's CURRENT heading (it faces the
+  // campfire): four hoof prints sit exactly under the four hooves plus ONE
+  // short trail print just behind the stance.  The outermost pair of trail
+  // prints (the two that ran to the rear edge of the snow cushion and looked
+  // as if they hung in the air) was removed on request — 5 roof prints total.
+  // (y is only a fallback; winter.js ray-casts each decal onto the actual snow.)
   const sc = 1.125, gx = GOAT_ROOF.x, gz = GOAT_ROOF.z;
   const fwd = [Math.cos(yaw), -Math.sin(yaw)];
   const right = [Math.sin(yaw), Math.cos(yaw)];
   const raw = [];
-  // short trail behind the goat: [distance back, lateral offset, toe brush]
-  for (const [d, off, brush] of [[0.36, 0.11, 0.07], [0.60, -0.10, -0.07], [0.84, 0.09, 0.07]]) {
+  // one short trail print just behind the goat: [distance back, lateral offset, toe brush]
+  // (the far pair at d=0.60 / 0.84 was removed: it reached the rear edge and hovered)
+  for (const [d, off, brush] of [[0.36, 0.11, 0.07]]) {
     raw.push({ p: [gx - fwd[0] * d + right[0] * off, gz - fwd[1] * d + right[1] * off], y: 2.66, size: 1.39, alpha: 0.90, brush, place: 'trail' });
   }
   // four planted hooves, in the same order as the leg rig (FR, FL, RR, RL)
@@ -1352,6 +1369,233 @@ function updateGoat(a, t, dt) {
   a.y = a.baseY + jumpY;
   a.group.position.set(a.x, a.y, a.z);
   a.group.rotation.y = a.yaw + (a.buttT > 0 ? 0.05 * env * Math.sin(t * 25 + a.buttSeed * 0.5) : 0);
+}
+
+
+/* ── HEDGEHOG: a summer-only little dweller under the camper ─────────────
+   Requested for the summer scene: «ёжик, копошащийся под прицепом и иногда
+   высовывающий свою мордочку (с разных сторон) из-под него и принюхиваясь».
+   A low-poly ginger-brown hedgehog with a spiny dome lives underneath the
+   caravan (ground clearance ≈0.33 m, body top ≈0.30 m incl. spines).  It
+   scuttles between four under-body spots, then pokes its whole head + snout
+   out from under one flank (right-front, left-rear, right-rear, left-front),
+   lifts its nose and sniffs (nose bobs up/down, head scans left/right, ears
+   and front paws twitch), retreats and scurries to another side.  Portals use
+   world coordinates shared by both models: body sides z=+0.8725 (right/door
+   flank in the web scene) and z=-1.1275 (left flank); the wheel arch spans
+   x≈-1.04…-0.37, so portals at x=+0.34 (in front of the wheel) and x=-1.56
+   (behind it) are clear of both wheels on WOLF and GROSS.  Hidden in winter
+   (no hedgehog on the snow), shown/reset by setWinter(false). */
+const HEDGE_EDGE_R = 0.8725, HEDGE_EDGE_L = -1.1275;
+const HEDGE_PEEK_INSET = 0.16; // body centre inside the flank when peeking
+const HEDGE_PORTALS = [
+  { key: 'right-front', x: 0.34, side: 1 },   // home-camera side, in front of the wheel
+  { key: 'left-rear', x: -1.56, side: -1 },   // opposite flank, behind the wheel
+  { key: 'right-rear', x: -1.56, side: 1 },   // right flank, behind the wheel
+  { key: 'left-front', x: 0.34, side: -1 },   // left flank, in front of the wheel
+];
+const HEDGE_START = { x: 0.20, z: 0.40 };
+const HEDGE_FIRST_DELAY = 0.35;
+const HEDGE_PEEK_DUR = [4.2, 4.0, 4.4, 3.9];
+const HEDGE_IDLE_DELAY = [0.55, 0.8, 0.6, 0.9];
+const HEDGE_UP = new THREE.Vector3(0, 1, 0);
+
+function buildHedgehog() {
+  const root = new THREE.Group();
+  root.name = 'Hedgehog';
+  const bob = new THREE.Group();
+  root.add(bob);
+  // stocky dome body (local +x = nose direction, +y = up)
+  part(bob, GEO.ico, M.hedgehogCoat, 0, 0.128, 0, 0.185, 0.104, 0.138);
+  part(bob, GEO.ico, M.hedgehogBelly, 0.012, 0.083, 0, 0.160, 0.072, 0.115, 0, 0, 0, false);
+  part(bob, GEO.ico, M.hedgehogCoatDark, -0.105, 0.155, 0, 0.125, 0.098, 0.120);
+  const tail = part(bob, GEO.ico, M.hedgehogCoatDark, -0.205, 0.105, 0, 0.044, 0.036, 0.048);
+
+  // Spiny mantle: little five-sided cones over the upper/back dome, swept
+  // backwards, in three alternating warm-brown tones.  The front/lower face
+  // sector is left open so the head can poke out; every spike casts a shadow.
+  const spGeo = new THREE.ConeGeometry(1, 1, 5, 1);
+  const srng = rand(0x51a7);
+  const rings = [[-8, 14], [8, 16], [24, 16], [40, 15], [56, 12], [71, 8], [83, 4]];
+  rings.forEach(([latDeg, count], ri) => {
+    const lat = latDeg * Math.PI / 180;
+    for (let i = 0; i < count; i++) {
+      const lon = (i + (ri % 2) * 0.5) / count * Math.PI * 2;
+      const nx = Math.cos(lat) * Math.cos(lon), nz = Math.cos(lat) * Math.sin(lon), ny = Math.sin(lat);
+      if (nx > 0.52 && latDeg < 44) continue;          // face opening
+      if (latDeg < 8 && nx > 0.05) continue;           // cheeks/chin stay soft
+      const px = 0.192 * nx, py = 0.140 + 0.112 * ny, pz = 0.145 * nz;
+      const dir = new THREE.Vector3(nx / 0.192 - 0.30, ny / 0.112 * 0.72 + 0.10, nz / 0.145).normalize();
+      const len = 0.060 + srng() * 0.032, rad = 0.020 + srng() * 0.008;
+      const spike = new THREE.Mesh(spGeo, M.hedgehogSpine[(ri + i) % 3]);
+      spike.position.set(px + dir.x * len * 0.42, py + dir.y * len * 0.42, pz + dir.z * len * 0.42);
+      spike.scale.set(rad, len, rad);
+      spike.quaternion.setFromUnitVectors(HEDGE_UP, dir);
+      spike.castShadow = true; spike.receiveShadow = false;
+      bob.add(spike);
+    }
+  });
+
+  // Head group (position/rotation animated for rooting, peeking & sniffing).
+  const head = new THREE.Group();
+  head.position.set(0.160, 0.125, 0);
+  bob.add(head);
+  part(head, GEO.ico, M.hedgehogFace, -0.002, 0.012, 0, 0.080, 0.078, 0.082);
+  part(head, GEO.ico, M.hedgehogBelly, 0.012, -0.030, 0, 0.060, 0.044, 0.060, 0, 0, 0, false);
+  // little rounded ears (outer + inner)
+  const earL = part(head, GEO.ico, M.hedgehogEar, -0.004, 0.088, 0.063, 0.032, 0.039, 0.022, 0, 0.25, 0.2);
+  const earR = part(head, GEO.ico, M.hedgehogEar, -0.004, 0.088, -0.063, 0.032, 0.039, 0.022, 0, -0.25, 0.2);
+  part(head, GEO.ico, M.hedgehogEarInner, 0.010, 0.088, 0.068, 0.018, 0.023, 0.011, 0, 0.25, 0.2, false);
+  part(head, GEO.ico, M.hedgehogEarInner, 0.010, 0.088, -0.068, 0.018, 0.023, 0.011, 0, -0.25, 0.2, false);
+  // shiny black eyes with a tiny warm glint
+  part(head, GEO.ico, M.hedgehogEye, 0.048, 0.043, 0.061, 0.017, 0.018, 0.015);
+  part(head, GEO.ico, M.hedgehogEye, 0.048, 0.043, -0.061, 0.017, 0.018, 0.015);
+  part(head, GEO.ico, M.glint, 0.054, 0.050, 0.066, 0.0055, 0.0055, 0.0055, 0, 0, 0, false);
+  part(head, GEO.ico, M.glint, 0.054, 0.050, -0.066, 0.0055, 0.0055, 0.0055, 0, 0, 0, false);
+  // soft cheeks
+  part(head, GEO.ico, M.hedgehogMuzzle, 0.038, -0.024, 0.043, 0.043, 0.038, 0.030, 0, 0, 0, false);
+  part(head, GEO.ico, M.hedgehogMuzzle, 0.038, -0.024, -0.043, 0.043, 0.038, 0.030, 0, 0, 0, false);
+  // snout subgroup: tapered mobile muzzle + dark wet-looking nose button
+  const snout = new THREE.Group();
+  snout.position.set(0.040, -0.008, 0);
+  head.add(snout);
+  part(snout, GEO.cone6, M.hedgehogMuzzle, 0.052, 0.0, 0, 0.056, 0.145, 0.060, 0, 0, -Math.PI / 2);
+  const nose = part(snout, GEO.ico, M.hedgehogNose, 0.128, 0.004, 0, 0.027, 0.024, 0.030);
+  // four tiny paws (front pair = positive local x; animated on scurry/peek)
+  const paws = [];
+  for (const [px, pz] of [[0.105, 0.074], [0.105, -0.074], [-0.105, 0.074], [-0.105, -0.074]]) {
+    const p = part(bob, GEO.ico, M.hedgehogPaw, px, 0.026, pz, 0.040, 0.026, 0.030);
+    p.userData.baseX = px; p.userData.baseZ = pz;
+    paws.push(p);
+  }
+  return { root, bob, head, snout, nose, earL, earR, paws, tail };
+}
+
+function hedgehogPose(a, t) {
+  const r = a.rig, peek = a.peek, walking = a.phase === 'scurry';
+  const react = a.reactT > 0 ? Math.min(1, a.reactT / 0.4) : 0;
+  const sniff = Math.sin(t * 8.2 + 0.4) + 0.45 * Math.sin(t * 16.7);
+  // scurry: quick little waddle & body bob; idle/root: gentle breathing
+  r.bob.position.y = walking ? 0.008 * Math.abs(Math.sin(t * 26)) : 0.004 + 0.003 * Math.sin(t * 4.2 + a.seed);
+  r.bob.rotation.z = walking ? 0.028 * Math.sin(t * 26) : 0.012 * Math.sin(t * 4.2 + 0.5);
+  r.bob.rotation.x = walking ? 0.022 * Math.sin(t * 13) : 0.0;
+  // head: under the camper it roots low and sniffs; at a portal it stretches
+  // forward and up, scans left/right and bobs its nose as if smelling the air
+  const rootLow = a.phase === 'idle' ? (-0.26 + 0.07 * Math.sin(t * 3.1 + a.seed * 2)) : (walking ? -0.10 : 0);
+  const hx = 0.160 + peek * (0.076 + 0.016 * Math.sin(t * 7.3) + 0.042 * react * Math.sin(t * 19));
+  const hy = 0.125 + peek * (0.068 + 0.012 * Math.sin(t * 9.6)) - (1 - peek) * 0.012;
+  const hz = peek * (0.010 * Math.sin(t * 4.4)) + (1 - peek) * (walking ? 0.020 * Math.sin(t * 13) : 0.030 * Math.sin(t * 2.1));
+  r.head.position.set(hx, hy, hz);
+  r.head.rotation.y = peek * (0.24 * Math.sin(t * 2.6 + 0.5) + 0.10 * Math.sin(t * 7.6)) + (1 - peek) * (walking ? 0.12 * Math.sin(t * 6.3) : 0.24 * Math.sin(t * 1.9 + 0.8));
+  r.head.rotation.z = (1 - peek) * rootLow + peek * (0.045 + 0.155 * sniff + 0.16 * react * Math.sin(t * 22));
+  r.head.rotation.x = peek * (0.050 * Math.sin(t * 5.1)) + (1 - peek) * 0.040 * Math.sin(t * 3.7);
+  r.snout.rotation.y = peek * (0.105 * Math.sin(t * 12.1)) + 0.040 * Math.sin(t * 4.5);
+  r.snout.rotation.z = peek * (0.085 * Math.sin(t * 10.3 + 0.8));
+  const nk = 1 + peek * 0.10 * Math.sin(t * 14.5) + react * 0.08 * Math.sin(t * 24);
+  r.nose.scale.set(0.027 * nk, 0.024 * nk, 0.030 * nk);
+  r.earL.rotation.x = 0.24 * Math.sin(t * 7.9) + react * 0.25 * Math.sin(t * 21);
+  r.earR.rotation.x = 0.24 * Math.sin(t * 7.9 + 0.7) - react * 0.25 * Math.sin(t * 21);
+  for (let i = 0; i < r.paws.length; i++) {
+    const p = r.paws[i], bx = p.userData.baseX, bz = p.userData.baseZ;
+    const front = bx > 0, side = bz > 0 ? 1 : -1;
+    if (walking) {
+      const ph = t * 26 + (front ? 0 : Math.PI) + (side > 0 ? 0 : Math.PI);
+      p.position.set(bx + 0.020 * Math.sin(ph), 0.026 + 0.013 * Math.max(0, Math.sin(ph)), bz);
+    } else if (peek > 0.05 && front) {
+      const ph = t * 9.5 + (side > 0 ? 0 : Math.PI);
+      p.position.set(bx + 0.016 * peek + 0.007 * Math.sin(t * 7 + side), 0.026 + 0.010 * peek * Math.max(0, Math.sin(ph)), bz + 0.010 * peek * side);
+    } else {
+      p.position.set(bx, 0.026 + 0.002 * Math.sin(t * 4 + i), bz);
+    }
+  }
+  r.tail.rotation.y = 0.30 * Math.sin(t * 6) + 0.20 * react * Math.sin(t * 18);
+}
+
+function makeHedgehog(opts = {}) {
+  const rig = buildHedgehog();
+  const a = {
+    id: 'hedgehog-1', kind: 'hedgehog', tipName: 'Ёжик', group: rig.root, rig,
+    seed: 0.37, x: HEDGE_START.x, z: HEDGE_START.z, yaw: 0,
+    homeX: HEDGE_START.x, homeZ: HEDGE_START.z,
+    phase: 'idle', phaseT: HEDGE_FIRST_DELAY, portalIdx: -1, portal: null, portalKey: null,
+    targetX: 0, targetZ: 0, targetYaw: 0, scurrySpeed: 0.62,
+    peek: 0, peekAmt: 0, sniffT: 0, sniffCycles: 0, sniffsTotal: 0, peeks: 0, peeksByPortal: {},
+    hitLift: 0.14, hitRadius: 0.25, ringRadius: 0.30,
+    hitX: HEDGE_START.x + 0.30, hitY: 0.145, hitZ: HEDGE_START.z,
+    reactT: 0, reactDur: 1.05, reactCount: 0, visible: false,
+  };
+  a.group.position.set(a.x, 0, a.z);
+  a.group.rotation.y = 0;
+  a.group.visible = false;
+  hedgehogPose(a, 0);
+  return a;
+}
+
+function resetHedgehog(a, visible) {
+  a.x = HEDGE_START.x; a.z = HEDGE_START.z; a.yaw = 0;
+  a.phase = 'idle'; a.phaseT = HEDGE_FIRST_DELAY; a.portalIdx = -1; a.portal = null; a.portalKey = null;
+  a.targetX = 0; a.targetZ = 0; a.targetYaw = 0;
+  a.peek = 0; a.peekAmt = 0; a.sniffT = 0; a.sniffCycles = 0; a.sniffsTotal = 0; a.peeks = 0; a.peeksByPortal = {};
+  a.reactT = 0; a.reactCount = 0;
+  a.visible = !!visible;
+  a.group.visible = !!visible;
+  a.group.position.set(a.x, 0, a.z);
+  a.group.rotation.y = 0;
+  const fwdX = 1, fwdZ = 0;
+  a.hitX = a.x + fwdX * 0.30; a.hitY = 0.145; a.hitZ = a.z + fwdZ * 0.30;
+  hedgehogPose(a, 0);
+}
+
+function updateHedgehog(a, t, dt) {
+  if (!a.visible) return;
+  if (a.phase === 'idle') {
+    a.phaseT -= dt;
+    a.peek = Math.max(0, a.peek - dt * 5);
+    if (a.phaseT <= 0) {
+      // cycle right-front → left-rear → right-rear → left-front: each peek
+      // comes from another side and another place under the camper
+      a.portalIdx = (a.portalIdx + 1) % HEDGE_PORTALS.length;
+      const p = HEDGE_PORTALS[a.portalIdx];
+      a.portal = p; a.portalKey = p.key;
+      a.targetX = p.x;
+      a.targetZ = p.side > 0 ? HEDGE_EDGE_R - HEDGE_PEEK_INSET : HEDGE_EDGE_L + HEDGE_PEEK_INSET;
+      a.targetYaw = p.side > 0 ? -Math.PI / 2 : Math.PI / 2; // nose faces out of that flank
+      a.phase = 'scurry'; a.phaseT = 0;
+    }
+  } else if (a.phase === 'scurry') {
+    a.phaseT += dt;
+    a.peek = 0;
+    const dx = a.targetX - a.x, dz = a.targetZ - a.z, d = Math.hypot(dx, dz);
+    const step = a.scurrySpeed * dt;
+    if (d <= step + 0.006) {
+      a.x = a.targetX; a.z = a.targetZ; a.yaw = a.targetYaw;
+      a.phase = 'peek'; a.phaseT = 0; a.peek = 0; a.sniffT = 0; a.sniffCycles = 0; a.peeks += 1;
+      a.peeksByPortal[a.portal.key] = (a.peeksByPortal[a.portal.key] || 0) + 1;
+    } else {
+      a.x += dx / d * step; a.z += dz / d * step;
+      a.yaw = lerpAngle(a.yaw, Math.atan2(-dz, dx), damp(12, dt));
+    }
+  } else if (a.phase === 'peek') {
+    a.phaseT += dt;
+    const dur = HEDGE_PEEK_DUR[a.portalIdx] || 4.0;
+    a.peek = smooth(clamp01(a.phaseT / 0.42));
+    a.sniffT += dt;
+    const cyc = Math.floor(a.sniffT / 0.55); // one sniff cycle ≈0.55 s
+    if (cyc > a.sniffCycles) { a.sniffsTotal += cyc - a.sniffCycles; a.sniffCycles = cyc; }
+    if (a.phaseT >= dur) { a.phase = 'retreat'; a.phaseT = 0; }
+  } else { // retreat
+    a.phaseT += dt;
+    a.peek = 1 - smooth(clamp01(a.phaseT / 0.36));
+    if (a.phaseT >= 0.36) { a.peek = 0; a.phase = 'idle'; a.phaseT = HEDGE_IDLE_DELAY[a.portalIdx] || 0.7; }
+  }
+  a.group.position.set(a.x, 0, a.z);
+  a.group.rotation.y = a.yaw;
+  a.peekAmt = a.peek;
+  const fwdX = Math.cos(a.yaw), fwdZ = -Math.sin(a.yaw);
+  a.hitX = a.x + fwdX * (0.30 + 0.07 * a.peek);
+  a.hitY = 0.145 + 0.06 * a.peek;
+  a.hitZ = a.z + fwdZ * (0.30 + 0.07 * a.peek);
+  hedgehogPose(a, t);
 }
 
 export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, obstacles = [], tipEl, tipNameEl }) {
@@ -1785,9 +2029,13 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
   });
   animals.push(goat);
   group.add(goat.coinRoot); // gold coins animate in forest space, hide with the forest
+  // Summer-only hedgehog that fusses about UNDER the camper and now and then
+  // pokes its sniffing nose out from under a flank (hidden in winter).
+  const hedgehog = makeHedgehog();
+  animals.push(hedgehog);
   for (const a of animals) { group.add(a.group); a.reactCount = 0; }
 
-  const counts = { hare: 0, penguin: 0, birds: 0, goose: 0, goat: 0 };
+  const counts = { hare: 0, penguin: 0, birds: 0, goose: 0, goat: 0, hedgehog: 0 };
   for (const a of animals) counts[a.kind] += 1;
 
   // hover marker: warm ring on the grass beneath the greeted / hovered animal
@@ -2080,7 +2328,13 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     let best = null, bestScore = Infinity;
     for (const a of animals) {
       if (!a.group.visible) continue;
-      _center.set(a.group.position.x, a.group.position.y + a.hitLift, a.group.position.z);
+      if (a.kind === 'hedgehog') {
+        // only the poking-out head/nose is clickable, never the hidden body
+        if (a.peek <= 0.2) continue;
+        _center.set(a.hitX, a.hitY, a.hitZ);
+      } else {
+        _center.set(a.group.position.x, a.group.position.y + a.hitLift, a.group.position.z);
+      }
       // never greet an animal seen "through" the camper
       const camDist = _center.distanceTo(camera.position);
       _ray.origin.copy(camera.position);
@@ -2091,6 +2345,8 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
         // always reject it.  Allow picking from the front hemisphere only
         // (home and front-side views); from behind the camper it stays hidden.
         if (camera.position.x <= 0.20) continue;
+      } else if (a.kind === 'hedgehog') {
+        // the peeking snout/face is physically outside the flank already
       } else {
         let blocked = false;
         for (const box of _occluders) {
@@ -2578,6 +2834,19 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       const started = startBirdFlight();
       return { message: started ? 'Птицы вспорхнули и закружили над поляной' : 'Птицы уже кружат над поляной', started };
     }
+    if (kind === 'hedgehog') {
+      const target = source || list[0];
+      if (!target || !target.visible) return null;
+      if (target.peek > 0.2) {
+        target.reactT = target.reactDur; target.reactCount += 1; focusAnimal = target;
+        // startle: cut the remaining peek short (retreat begins within ~0.55 s) so the
+        // click really reads as a startled sniff + scurrying back under the camper
+        const dur = HEDGE_PEEK_DUR[target.portalIdx] || 4.0;
+        if (target.phase === 'peek' && target.phaseT < dur) target.phaseT = Math.max(target.phaseT, dur - 0.55);
+        return { message: 'Ёжик шумно принюхался, фыркнул и юркнул обратно под прицеп', triggered: true };
+      }
+      return { message: 'Ёжик сопит под прицепом — подождите, пока он высунет нос', triggered: false };
+    }
     if (kind === 'goat') {
       // Clicking the goat (or debug interact('goat')) makes it shake its
       // horned head threateningly; the box-toggle hides it completely.
@@ -2651,6 +2920,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       if (a.reactT > 0) a.reactT = Math.max(0, a.reactT - dt);
       if (a.fleeT > 0) a.fleeT = Math.max(0, a.fleeT - dt);
       if (a.kind === 'goat') updateGoat(a, t, dt);
+      else if (a.kind === 'hedgehog') updateHedgehog(a, t, dt);
       else if (a.kind === 'hare') updateHare(a, t, dt, camera, nav, hares);
       else if (a.kind === 'penguin') updatePenguin(a, t, dt, camera);
       else updateBird(a, t, dt, camera);
@@ -2678,14 +2948,19 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     camera.updateMatrixWorld();
     const w = canvas.clientWidth || window.innerWidth;
     const h = canvas.clientHeight || window.innerHeight;
-    return animals.filter((a) => a.group.visible).map((a) => {
-      _v.set(a.group.position.x, a.group.position.y + a.hitLift, a.group.position.z).project(camera);
+    // The hedgehog appears in the pickable/hover list only while its head is
+    // actually poking out from under the camper (peek > 0.2); at other times it
+    // is just a glimpse under the floor and must not steal clicks from the car.
+    return animals.filter((a) => a.group.visible && (a.kind !== 'hedgehog' || a.peek > 0.2)).map((a) => {
+      if (a.kind === 'hedgehog') _v.set(a.hitX, a.hitY, a.hitZ);
+      else _v.set(a.group.position.x, a.group.position.y + a.hitLift, a.group.position.z);
+      _v.project(camera);
       const x = Math.round((_v.x * 0.5 + 0.5) * w);
       const y = Math.round((-_v.y * 0.5 + 0.5) * h);
       return {
         id: a.id, kind: a.kind, name: a.tipName, x, y,
         onScreen: _v.z < 1 && Math.abs(_v.x) < 0.96 && Math.abs(_v.y) < 0.92,
-        reacting: a.kind === 'goat' ? a.buttT > 0 : (a.reactT > 0 || a.flyT > 0 || a.fleeT > 0 || a.pairT > 0),
+        reacting: a.kind === 'goat' ? a.buttT > 0 : (a.kind === 'hedgehog' ? a.reactT > 0 : (a.reactT > 0 || a.flyT > 0 || a.fleeT > 0 || a.pairT > 0)),
         pairing: a.pairT > 0,
       };
     });
@@ -2792,6 +3067,28 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     });
   }
 
+  function hedgehogDebug() {
+    const a = hedgehog;
+    a.group.updateWorldMatrix(true, true);
+    const nw = a.rig.nose.getWorldPosition(new THREE.Vector3());
+    const hw = a.rig.head.getWorldPosition(new THREE.Vector3());
+    const r = (n) => +n.toFixed(3);
+    return [{
+      id: a.id, kind: 'hedgehog', name: a.tipName, visible: !!(a.visible && a.group.visible),
+      phase: a.phase, phaseT: r(a.phaseT), portal: a.portal ? a.portal.key : null, portalIdx: a.portalIdx,
+      x: r(a.x), z: r(a.z), yaw: r(a.yaw), peek: r(a.peek), peeks: a.peeks, peeksByPortal: { ...a.peeksByPortal },
+      sniffT: r(a.sniffT), sniffs: a.sniffsTotal, sniffCyclesNow: a.sniffCycles, reactT: r(a.reactT), reactCount: a.reactCount,
+      hit: { x: r(a.hitX), y: r(a.hitY), z: r(a.hitZ) },
+      head: { x: r(hw.x), y: r(hw.y), z: r(hw.z) },
+      nose: { x: r(nw.x), y: r(nw.y), z: r(nw.z) },
+      headPos: { x: r(a.rig.head.position.x), y: r(a.rig.head.position.y), z: r(a.rig.head.position.z) },
+      headRot: { y: r(a.rig.head.rotation.y), z: r(a.rig.head.rotation.z) },
+      bobY: r(a.rig.bob.position.y),
+      bodyInsideCamper: a.x > -2.08 && a.x < 0.70 && a.z > HEDGE_EDGE_L - 0.03 && a.z < HEDGE_EDGE_R + 0.03,
+      noseOutsideFlank: nw.z > HEDGE_EDGE_R + 0.05 || nw.z < HEDGE_EDGE_L - 0.05,
+    }];
+  }
+
   // Test-only placement: move a named animal to a safe arbitrary point without
   // touching its species' animation.  Used by deterministic QA probes.
   function placeAnimal(id, x, z) {
@@ -2806,6 +3103,8 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       a.flyT = 0; a.reactT = 0; a.landX = x; a.landZ = z;
     } else if (a.kind === 'goose') {
       a.route = null; a.routeGoal = null; a.stuck = 0; a.senseTimer = 0.16;
+    } else if (a.kind === 'hedgehog') {
+      a.phase = 'idle'; a.phaseT = 0.05; a.portalIdx = -1; a.peek = 0; a.reactT = 0;
     }
     a.group.position.x = x; a.group.position.z = z;
     return { id: a.id, x, z };
@@ -2813,7 +3112,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
 
   return {
     group, animals, counts, interact, update, screenPositions, clearHover,
-    hareDebug, birdDebug, goatDebug, placeAnimal, setLove, setBoxVisible,
+    hareDebug, birdDebug, goatDebug, hedgehogDebug, placeAnimal, setLove, setBoxVisible,
     // winter = white Arctic hare coats (default), summer = brown coats
     setWinter: (on) => {
       applyHareCoat(on);
@@ -2843,6 +3142,10 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
           g.rig.legs.forEach((L) => { L.g.rotation.x = 0; L.g.rotation.z = 0; });
         }
       }
+      // Summer-only hedgehog under the camper: shown & reset in summer, hidden
+      // (and not pickable) in winter.  It is never on the snow.
+      resetHedgehog(hedgehog, !on);
+      if (on && (hoverAnimal === hedgehog || focusAnimal === hedgehog)) { hoverAnimal = null; focusAnimal = null; }
       if (!on) { hoverAnimal = null; focusAnimal = null; }
       return hareWinter;
     },
