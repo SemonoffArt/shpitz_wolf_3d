@@ -34,7 +34,7 @@ NOTE = (
     "  as WOLF).  Selector label 'SHPITZ' + buttons 'WOLF | GROSS' in the top row (no icons; G toggles); switching\n"
     "  keeps the current livery.  All flat side paint on GROSS is clamped to x<=2.775 m, 25 mm inside the 2.800 m\n"
     "  front edge (Ochre pin, Sail far islands, Avant front diagonals; also Clay/Quiet right-side segments).\n"
-    "  GROSS is WINTER-ONLY in the scene: the natural taupe-brown goat (no dyed red, zero coat emission), its roof\n"
+    "  GROSS is WINTER-ONLY in the scene: the natural GINGER-RUSSET goat (#c96a2a coat, #97451d saddle, #f2d8b3 cream, #874519 legs; zero coat emission), its roof\n"
     "  prints and silver-hoof glow exist only in winter; the summer scene has no goat.  Coins show $, EUR, CNY yuan, RUB.\n"
     "  GROSS box snow, grooved roof snow and ray-cast roof hoofprints are web-only layers.\n"
     "Build sources (not tracked in git): _work/gross_build/ — build_wolf.py wrapper, wolf_common.py profile, build_body.py,\\n"

@@ -59,23 +59,25 @@ const M = {
   penguinDark: std(0x1c252d), penguinBlue: std(0x2a3742), penguinWhite: std(0xf4eee0),
   penguinCream: std(0xe6ddc9), penguinGold: std(0xf2c14e), penguinOrange: std(0xf29a34),
   penguinOrangeDark: std(0xc97824),
-  // Goat on the snowy roof — NATURAL domestic-goat coat: warm taupe-brown body,
-  // darker saddle/shoulders, soft cream belly, beard and blaze, matte brown legs
-  // and natural bone/umber ridged horns.  No dyed red and no emissive heat; the
-  // only metal on the animal is its silver right-front hoof (below).
-  goatCoat: std(0xa08364, { roughness: 0.78, emissiveIntensity: 0 }),
-  goatCoatDark: std(0x705844, { roughness: 0.82, emissiveIntensity: 0 }),
-  goatCream: std(0xe8d9bd, { roughness: 0.8, emissiveIntensity: 0 }),
-  goatLeg: std(0x69523e, { roughness: 0.8, emissiveIntensity: 0 }),
+  // Goat on the snowy roof — GINGER / RUSSET domestic-goat coat (per request
+  // "сделай козу рыжей"): warm ginger-orange body (#c96a2a), darker auburn
+  // saddle/shoulders (#97451d), soft cream belly, beard and blaze (#f2d8b3),
+  // matte russet legs (#874519), bone horns (#d4b98c) with umber ridges/tips.
+  // Still a natural matte coat: NO emissive heat; the only metal on the animal
+  // is its silver right-front hoof (below).
+  goatCoat: std(0xc96a2a, { roughness: 0.78, emissiveIntensity: 0 }),
+  goatCoatDark: std(0x97451d, { roughness: 0.82, emissiveIntensity: 0 }),
+  goatCream: std(0xf2d8b3, { roughness: 0.8, emissiveIntensity: 0 }),
+  goatLeg: std(0x874519, { roughness: 0.8, emissiveIntensity: 0 }),
   goatHoof: std(0x30231b, { roughness: 0.5 }),
   // the goat's right FRONT hoof is silver (bright metal).  emissiveIntensity is
   // driven from 0 to full in updateGoat: only while it paws out coins it lights
   // up like the fir-tree star (warm-white bloom + point light).
   goatHoofSilver: std(0xd9dee6, { metalness: 0.88, roughness: 0.22, envMapIntensity: 1.7, emissive: 0xffd27a, emissiveIntensity: 0 }),
-  goatHorn: std(0xc9b38e, { roughness: 0.55, metalness: 0.05, emissiveIntensity: 0 }),
-  goatHornRidge: std(0xa58e6c, { roughness: 0.6 }),
+  goatHorn: std(0xd4b98c, { roughness: 0.55, metalness: 0.05, emissiveIntensity: 0 }),
+  goatHornRidge: std(0xab8757, { roughness: 0.6 }),
   goatHornTip: std(0x5a4634, { roughness: 0.55 }),
-  goatNose: std(0x3b2b22), goatEar: std(0xbf9a80, { roughness: 0.72, emissiveIntensity: 0 }),
+  goatNose: std(0x3b2b22), goatEar: std(0xd28f62, { roughness: 0.72, emissiveIntensity: 0 }),
 };
 
 // Seasonal hare coats: warm brown/tan in summer, Arctic white in winter (the
@@ -737,7 +739,7 @@ function makeGoose(opts) {
 
 /* ── Factory ──────────────────────────────────────────────────────────── */
 /* ── Goat on the snowy roof of the camper ───────────────────────────────
-   A stocky low-poly natural brown goat with a cream beard and blaze and two
+   A stocky low-poly ginger-russet goat with a cream beard and blaze and two
    ridged horns that curl up and back.  It is 25% larger than the first lid
    version (scale 1.125), stands on the roof snow near the rear-centre of the
    camper and faces the CAMPFIRE: calm breathing, tail sway and ear flicks; every
