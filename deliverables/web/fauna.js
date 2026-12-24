@@ -1398,6 +1398,8 @@ const HEDGE_START = { x: 0.20, z: 0.40 };
 const HEDGE_FIRST_DELAY = 0.35;
 const HEDGE_PEEK_DUR = [4.2, 4.0, 4.4, 3.9];
 const HEDGE_IDLE_DELAY = [0.55, 0.8, 0.6, 0.9];
+const HEDGE_CURL_DUR = 2.55, HEDGE_CURL_IN = 0.34, HEDGE_CURL_HOLD = 2.15, HEDGE_CURL_OUT = 0.40;
+const HEDGE_CURL_OUTSHIFT = 0.34; // rolls out from under the flank while curling
 const HEDGE_UP = new THREE.Vector3(0, 1, 0);
 
 function buildHedgehog() {
@@ -1405,11 +1407,16 @@ function buildHedgehog() {
   root.name = 'Hedgehog';
   const bob = new THREE.Group();
   root.add(bob);
+  // Normal body / mantle live in `core` so they can shrink & tuck away when
+  // the hedgehog curls up; head and paws stay separate for tucking too.
+  const core = new THREE.Group();
+  core.name = 'HedgehogCore';
+  bob.add(core);
   // stocky dome body (local +x = nose direction, +y = up)
-  part(bob, GEO.ico, M.hedgehogCoat, 0, 0.128, 0, 0.185, 0.104, 0.138);
-  part(bob, GEO.ico, M.hedgehogBelly, 0.012, 0.083, 0, 0.160, 0.072, 0.115, 0, 0, 0, false);
-  part(bob, GEO.ico, M.hedgehogCoatDark, -0.105, 0.155, 0, 0.125, 0.098, 0.120);
-  const tail = part(bob, GEO.ico, M.hedgehogCoatDark, -0.205, 0.105, 0, 0.044, 0.036, 0.048);
+  part(core, GEO.ico, M.hedgehogCoat, 0, 0.128, 0, 0.185, 0.104, 0.138);
+  part(core, GEO.ico, M.hedgehogBelly, 0.012, 0.083, 0, 0.160, 0.072, 0.115, 0, 0, 0, false);
+  part(core, GEO.ico, M.hedgehogCoatDark, -0.105, 0.155, 0, 0.125, 0.098, 0.120);
+  const tail = part(core, GEO.ico, M.hedgehogCoatDark, -0.205, 0.105, 0, 0.044, 0.036, 0.048);
 
   // Spiny mantle: little five-sided cones over the upper/back dome, swept
   // backwards, in three alternating warm-brown tones.  The front/lower face
@@ -1432,7 +1439,7 @@ function buildHedgehog() {
       spike.scale.set(rad, len, rad);
       spike.quaternion.setFromUnitVectors(HEDGE_UP, dir);
       spike.castShadow = true; spike.receiveShadow = false;
-      bob.add(spike);
+      core.add(spike);
     }
   });
 
@@ -1447,6 +1454,7 @@ function buildHedgehog() {
   const earR = part(head, GEO.ico, M.hedgehogEar, -0.004, 0.088, -0.063, 0.032, 0.039, 0.022, 0, -0.25, 0.2);
   part(head, GEO.ico, M.hedgehogEarInner, 0.010, 0.088, 0.068, 0.018, 0.023, 0.011, 0, 0.25, 0.2, false);
   part(head, GEO.ico, M.hedgehogEarInner, 0.010, 0.088, -0.068, 0.018, 0.023, 0.011, 0, -0.25, 0.2, false);
+  earL.userData.baseS = earL.scale.clone(); earR.userData.baseS = earR.scale.clone();
   // shiny black eyes with a tiny warm glint
   part(head, GEO.ico, M.hedgehogEye, 0.048, 0.043, 0.061, 0.017, 0.018, 0.015);
   part(head, GEO.ico, M.hedgehogEye, 0.048, 0.043, -0.061, 0.017, 0.018, 0.015);
@@ -1465,50 +1473,113 @@ function buildHedgehog() {
   const paws = [];
   for (const [px, pz] of [[0.105, 0.074], [0.105, -0.074], [-0.105, 0.074], [-0.105, -0.074]]) {
     const p = part(bob, GEO.ico, M.hedgehogPaw, px, 0.026, pz, 0.040, 0.026, 0.030);
-    p.userData.baseX = px; p.userData.baseZ = pz;
+    p.userData.baseX = px; p.userData.baseZ = pz; p.userData.baseS = p.scale.clone();
     paws.push(p);
   }
-  return { root, bob, head, snout, nose, earL, earR, paws, tail };
+  // ── Curled ball form: a full 360° spiny sphere (hidden until clicked). ──
+  // On click the normal dome/head/paws tuck inside while this radial mantle
+  // grows from the ground into a tight spiky ball; it rocks in place for ~2 s,
+  // then uncurls and scuttles back under the camper.
+  const ball = new THREE.Group();
+  ball.name = 'HedgehogBall';
+  ball.visible = false;
+  ball.scale.setScalar(0.0001);
+  bob.add(ball);
+  part(ball, GEO.ico, M.hedgehogCoatDark, 0, 0, 0, 0.165, 0.150, 0.160, 0, 0, 0, true);
+  const brng = rand(0xba11);
+  const ballRings = [[-28, 9], [-10, 12], [8, 14], [26, 14], [44, 12], [60, 10], [74, 7], [86, 3]];
+  ballRings.forEach(([latDeg, count], ri) => {
+    const lat = latDeg * Math.PI / 180;
+    for (let i = 0; i < count; i++) {
+      const lon = (i + (ri % 2) * 0.5) / count * Math.PI * 2;
+      const nx = Math.cos(lat) * Math.cos(lon), nz = Math.cos(lat) * Math.sin(lon), ny = Math.sin(lat);
+      const pos = new THREE.Vector3(0.165 * nx, 0.150 * ny, 0.160 * nz);
+      const dir = new THREE.Vector3(nx / 0.165, ny / 0.150, nz / 0.160).normalize();
+      const len = 0.065 + brng() * 0.022, rad = 0.022 + brng() * 0.007;
+      const spike = new THREE.Mesh(spGeo, M.hedgehogSpine[(ri + i) % 3]);
+      spike.position.copy(pos).addScaledVector(dir, len * 0.42);
+      spike.scale.set(rad, len, rad);
+      spike.quaternion.setFromUnitVectors(HEDGE_UP, dir);
+      spike.castShadow = true; spike.receiveShadow = false;
+      ball.add(spike);
+    }
+  });
+  return { root, bob, core, ball, head, snout, nose, earL, earR, paws, tail };
 }
 
 function hedgehogPose(a, t) {
   const r = a.rig, peek = a.peek, walking = a.phase === 'scurry';
+  const curl = a.curlK || 0, open = 1 - curl;
   const react = a.reactT > 0 ? Math.min(1, a.reactT / 0.4) : 0;
   const sniff = Math.sin(t * 8.2 + 0.4) + 0.45 * Math.sin(t * 16.7);
-  // scurry: quick little waddle & body bob; idle/root: gentle breathing
-  r.bob.position.y = walking ? 0.008 * Math.abs(Math.sin(t * 26)) : 0.004 + 0.003 * Math.sin(t * 4.2 + a.seed);
-  r.bob.rotation.z = walking ? 0.028 * Math.sin(t * 26) : 0.012 * Math.sin(t * 4.2 + 0.5);
-  r.bob.rotation.x = walking ? 0.022 * Math.sin(t * 13) : 0.0;
+  // scurry: quick little waddle & body bob; idle/root: gentle breathing.
+  // All normal wiggle fades as the animal curls tight into its ball.
+  r.bob.position.y = (walking ? 0.008 * Math.abs(Math.sin(t * 26)) : 0.004 + 0.003 * Math.sin(t * 4.2 + a.seed)) * open;
+  r.bob.rotation.z = (walking ? 0.028 * Math.sin(t * 26) : 0.012 * Math.sin(t * 4.2 + 0.5)) * open;
+  r.bob.rotation.x = (walking ? 0.022 * Math.sin(t * 13) : 0.0) * open;
   // head: under the camper it roots low and sniffs; at a portal it stretches
-  // forward and up, scans left/right and bobs its nose as if smelling the air
+  // forward and up, scans left/right and bobs its nose as if smelling the air.
+  // When curling it dives back/down into the body (nose tucked under).
   const rootLow = a.phase === 'idle' ? (-0.26 + 0.07 * Math.sin(t * 3.1 + a.seed * 2)) : (walking ? -0.10 : 0);
   const hx = 0.160 + peek * (0.076 + 0.016 * Math.sin(t * 7.3) + 0.042 * react * Math.sin(t * 19));
   const hy = 0.125 + peek * (0.068 + 0.012 * Math.sin(t * 9.6)) - (1 - peek) * 0.012;
   const hz = peek * (0.010 * Math.sin(t * 4.4)) + (1 - peek) * (walking ? 0.020 * Math.sin(t * 13) : 0.030 * Math.sin(t * 2.1));
-  r.head.position.set(hx, hy, hz);
-  r.head.rotation.y = peek * (0.24 * Math.sin(t * 2.6 + 0.5) + 0.10 * Math.sin(t * 7.6)) + (1 - peek) * (walking ? 0.12 * Math.sin(t * 6.3) : 0.24 * Math.sin(t * 1.9 + 0.8));
-  r.head.rotation.z = (1 - peek) * rootLow + peek * (0.045 + 0.155 * sniff + 0.16 * react * Math.sin(t * 22));
-  r.head.rotation.x = peek * (0.050 * Math.sin(t * 5.1)) + (1 - peek) * 0.040 * Math.sin(t * 3.7);
-  r.snout.rotation.y = peek * (0.105 * Math.sin(t * 12.1)) + 0.040 * Math.sin(t * 4.5);
-  r.snout.rotation.z = peek * (0.085 * Math.sin(t * 10.3 + 0.8));
-  const nk = 1 + peek * 0.10 * Math.sin(t * 14.5) + react * 0.08 * Math.sin(t * 24);
+  const hyaw = peek * (0.24 * Math.sin(t * 2.6 + 0.5) + 0.10 * Math.sin(t * 7.6)) + (1 - peek) * (walking ? 0.12 * Math.sin(t * 6.3) : 0.24 * Math.sin(t * 1.9 + 0.8));
+  const hroll = (1 - peek) * rootLow + peek * (0.045 + 0.155 * sniff + 0.16 * react * Math.sin(t * 22));
+  const hpitch = peek * (0.050 * Math.sin(t * 5.1)) + (1 - peek) * 0.040 * Math.sin(t * 3.7);
+  r.head.position.set(lerp(hx, 0.030, curl), lerp(hy, 0.086, curl), lerp(hz, 0.0, curl));
+  r.head.rotation.y = hyaw * open;
+  r.head.rotation.z = lerp(hroll, -1.18, curl);
+  r.head.rotation.x = lerp(hpitch, 0.08, curl);
+  r.head.scale.setScalar(1 - 0.58 * curl);
+  r.snout.position.x = 0.040 - 0.028 * curl;
+  r.snout.rotation.y = (peek * (0.105 * Math.sin(t * 12.1)) + 0.040 * Math.sin(t * 4.5)) * open;
+  r.snout.rotation.z = lerp(peek * (0.085 * Math.sin(t * 10.3 + 0.8)), 0.95, curl);
+  r.snout.scale.setScalar(1 - 0.42 * curl);
+  const nk = 1 + peek * 0.10 * Math.sin(t * 14.5) * open + react * 0.08 * Math.sin(t * 24) * open;
   r.nose.scale.set(0.027 * nk, 0.024 * nk, 0.030 * nk);
-  r.earL.rotation.x = 0.24 * Math.sin(t * 7.9) + react * 0.25 * Math.sin(t * 21);
-  r.earR.rotation.x = 0.24 * Math.sin(t * 7.9 + 0.7) - react * 0.25 * Math.sin(t * 21);
+  r.earL.rotation.x = (0.24 * Math.sin(t * 7.9) + react * 0.25 * Math.sin(t * 21)) * open;
+  r.earR.rotation.x = (0.24 * Math.sin(t * 7.9 + 0.7) - react * 0.25 * Math.sin(t * 21)) * open;
+  r.earL.scale.copy(r.earL.userData.baseS).multiplyScalar(1 - 0.66 * curl);
+  r.earR.scale.copy(r.earR.userData.baseS).multiplyScalar(1 - 0.66 * curl);
+  // normal dome/spines shrink & sink inside the growing ball
+  r.core.scale.setScalar(1 - 0.44 * curl);
+  r.core.position.y = -0.012 * curl;
   for (let i = 0; i < r.paws.length; i++) {
     const p = r.paws[i], bx = p.userData.baseX, bz = p.userData.baseZ;
     const front = bx > 0, side = bz > 0 ? 1 : -1;
+    let px, py, pz;
     if (walking) {
       const ph = t * 26 + (front ? 0 : Math.PI) + (side > 0 ? 0 : Math.PI);
-      p.position.set(bx + 0.020 * Math.sin(ph), 0.026 + 0.013 * Math.max(0, Math.sin(ph)), bz);
+      px = bx + 0.020 * Math.sin(ph); py = 0.026 + 0.013 * Math.max(0, Math.sin(ph)); pz = bz;
     } else if (peek > 0.05 && front) {
       const ph = t * 9.5 + (side > 0 ? 0 : Math.PI);
-      p.position.set(bx + 0.016 * peek + 0.007 * Math.sin(t * 7 + side), 0.026 + 0.010 * peek * Math.max(0, Math.sin(ph)), bz + 0.010 * peek * side);
+      px = bx + 0.016 * peek + 0.007 * Math.sin(t * 7 + side); py = 0.026 + 0.010 * peek * Math.max(0, Math.sin(ph)); pz = bz + 0.010 * peek * side;
     } else {
-      p.position.set(bx, 0.026 + 0.002 * Math.sin(t * 4 + i), bz);
+      px = bx; py = 0.026 + 0.002 * Math.sin(t * 4 + i); pz = bz;
     }
+    // tucked tight against the belly (hidden inside the spiny ball)
+    p.position.set(lerp(px, bx * 0.30 + 0.010, curl), lerp(py, 0.062, curl), lerp(pz, bz * 0.26, curl));
+    p.scale.copy(p.userData.baseS).multiplyScalar(1 - 0.68 * curl);
   }
-  r.tail.rotation.y = 0.30 * Math.sin(t * 6) + 0.20 * react * Math.sin(t * 18);
+  r.tail.rotation.y = (0.30 * Math.sin(t * 6) + 0.20 * react * Math.sin(t * 18)) * open;
+  // the curled ball: grows from the floor, rocks gently in place, shrinks away
+  // while the head/paws pop back out for the retreat under the camper.
+  const sf = curl * 1.04;
+  if (sf > 0.002) {
+    const ct = a.curlT || 0;
+    const env = Math.sin(Math.PI * clamp01(ct / HEDGE_CURL_DUR));
+    r.ball.visible = true;
+    r.ball.scale.setScalar(sf);
+    r.ball.position.set(0, 0.155 * sf + 0.004 * Math.abs(Math.sin(ct * 8.5)) * curl, 0);
+    r.ball.rotation.z = 0.20 * Math.sin(ct * 6.6) * env;
+    r.ball.rotation.x = 0.055 * Math.sin(ct * 9.4) * env;
+  } else {
+    r.ball.visible = false;
+    r.ball.scale.setScalar(0.0001);
+    r.ball.position.set(0, 0, 0);
+    r.ball.rotation.set(0, 0, 0);
+  }
 }
 
 function makeHedgehog(opts = {}) {
@@ -1519,7 +1590,7 @@ function makeHedgehog(opts = {}) {
     homeX: HEDGE_START.x, homeZ: HEDGE_START.z,
     phase: 'idle', phaseT: HEDGE_FIRST_DELAY, portalIdx: -1, portal: null, portalKey: null,
     targetX: 0, targetZ: 0, targetYaw: 0, scurrySpeed: 0.62,
-    peek: 0, peekAmt: 0, sniffT: 0, sniffCycles: 0, sniffsTotal: 0, peeks: 0, peeksByPortal: {},
+    peek: 0, peekAmt: 0, sniffT: 0, sniffCycles: 0, sniffsTotal: 0, curlT: 0, curlK: 0, peeks: 0, peeksByPortal: {},
     hitLift: 0.14, hitRadius: 0.25, ringRadius: 0.30,
     hitX: HEDGE_START.x + 0.30, hitY: 0.145, hitZ: HEDGE_START.z,
     reactT: 0, reactDur: 1.05, reactCount: 0, visible: false,
@@ -1535,7 +1606,7 @@ function resetHedgehog(a, visible) {
   a.x = HEDGE_START.x; a.z = HEDGE_START.z; a.yaw = 0;
   a.phase = 'idle'; a.phaseT = HEDGE_FIRST_DELAY; a.portalIdx = -1; a.portal = null; a.portalKey = null;
   a.targetX = 0; a.targetZ = 0; a.targetYaw = 0;
-  a.peek = 0; a.peekAmt = 0; a.sniffT = 0; a.sniffCycles = 0; a.sniffsTotal = 0; a.peeks = 0; a.peeksByPortal = {};
+  a.peek = 0; a.peekAmt = 0; a.sniffT = 0; a.sniffCycles = 0; a.sniffsTotal = 0; a.curlT = 0; a.curlK = 0; a.peeks = 0; a.peeksByPortal = {};
   a.reactT = 0; a.reactCount = 0;
   a.visible = !!visible;
   a.group.visible = !!visible;
@@ -1548,6 +1619,7 @@ function resetHedgehog(a, visible) {
 
 function updateHedgehog(a, t, dt) {
   if (!a.visible) return;
+  if (a.phase !== 'curl') a.curlK = 0;
   if (a.phase === 'idle') {
     a.phaseT -= dt;
     a.peek = Math.max(0, a.peek - dt * 5);
@@ -1583,18 +1655,28 @@ function updateHedgehog(a, t, dt) {
     const cyc = Math.floor(a.sniffT / 0.55); // one sniff cycle ≈0.55 s
     if (cyc > a.sniffCycles) { a.sniffsTotal += cyc - a.sniffCycles; a.sniffCycles = cyc; }
     if (a.phaseT >= dur) { a.phase = 'retreat'; a.phaseT = 0; }
+  } else if (a.phase === 'curl') {
+    // Clicked: tuck into the spiky ball (rolls a little way out from under
+    // the flank), stay curled & rock gently, then uncurl for the retreat.
+    a.phaseT += dt; a.curlT += dt; a.peek = 1; a.sniffT = 0;
+    const kIn = smooth(clamp01(a.curlT / HEDGE_CURL_IN));
+    const kOut = 1 - smooth(clamp01((a.curlT - HEDGE_CURL_HOLD) / HEDGE_CURL_OUT));
+    a.curlK = kIn * kOut;
+    if (a.curlT >= HEDGE_CURL_DUR) { a.curlK = 0; a.phase = 'retreat'; a.phaseT = 0; }
   } else { // retreat
     a.phaseT += dt;
     a.peek = 1 - smooth(clamp01(a.phaseT / 0.36));
     if (a.phaseT >= 0.36) { a.peek = 0; a.phase = 'idle'; a.phaseT = HEDGE_IDLE_DELAY[a.portalIdx] || 0.7; }
   }
-  a.group.position.set(a.x, 0, a.z);
+  const fwdX = Math.cos(a.yaw), fwdZ = -Math.sin(a.yaw);
+  const outShift = HEDGE_CURL_OUTSHIFT * a.curlK;
+  a.group.position.set(a.x + fwdX * outShift, 0, a.z + fwdZ * outShift);
   a.group.rotation.y = a.yaw;
   a.peekAmt = a.peek;
-  const fwdX = Math.cos(a.yaw), fwdZ = -Math.sin(a.yaw);
-  a.hitX = a.x + fwdX * (0.30 + 0.07 * a.peek);
-  a.hitY = 0.145 + 0.06 * a.peek;
-  a.hitZ = a.z + fwdZ * (0.30 + 0.07 * a.peek);
+  const reach = (0.30 + 0.07 * a.peek) * (1 - a.curlK) + HEDGE_CURL_OUTSHIFT * a.curlK;
+  a.hitX = a.x + fwdX * reach;
+  a.hitY = 0.145 + 0.06 * a.peek * (1 - a.curlK) + 0.065 * a.curlK;
+  a.hitZ = a.z + fwdZ * reach;
   hedgehogPose(a, t);
 }
 
@@ -2839,11 +2921,11 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       if (!target || !target.visible) return null;
       if (target.peek > 0.2) {
         target.reactT = target.reactDur; target.reactCount += 1; focusAnimal = target;
-        // startle: cut the remaining peek short (retreat begins within ~0.55 s) so the
-        // click really reads as a startled sniff + scurrying back under the camper
-        const dur = HEDGE_PEEK_DUR[target.portalIdx] || 4.0;
-        if (target.phase === 'peek' && target.phaseT < dur) target.phaseT = Math.max(target.phaseT, dur - 0.55);
-        return { message: 'Ёжик шумно принюхался, фыркнул и юркнул обратно под прицеп', triggered: true };
+        // Click: immediately tuck into the curled spiny ball (rolls slightly
+        // out from under the flank), rock there for ~2 s, then uncurl and
+        // scurry back under the camper.  Clicking again while curled restarts it.
+        target.phase = 'curl'; target.phaseT = 0; target.curlT = 0; target.curlK = 0; target.peek = 1;
+        return { message: 'Ёжик свернулся в колючий клубок и замер', triggered: true, curl: true };
       }
       return { message: 'Ёжик сопит под прицепом — подождите, пока он высунет нос', triggered: false };
     }
@@ -2960,7 +3042,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       return {
         id: a.id, kind: a.kind, name: a.tipName, x, y,
         onScreen: _v.z < 1 && Math.abs(_v.x) < 0.96 && Math.abs(_v.y) < 0.92,
-        reacting: a.kind === 'goat' ? a.buttT > 0 : (a.kind === 'hedgehog' ? a.reactT > 0 : (a.reactT > 0 || a.flyT > 0 || a.fleeT > 0 || a.pairT > 0)),
+        reacting: a.kind === 'goat' ? a.buttT > 0 : (a.kind === 'hedgehog' ? (a.reactT > 0 || a.phase === 'curl') : (a.reactT > 0 || a.flyT > 0 || a.fleeT > 0 || a.pairT > 0)),
         pairing: a.pairT > 0,
       };
     });
@@ -3072,12 +3154,20 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     a.group.updateWorldMatrix(true, true);
     const nw = a.rig.nose.getWorldPosition(new THREE.Vector3());
     const hw = a.rig.head.getWorldPosition(new THREE.Vector3());
+    const bw = a.rig.ball.getWorldPosition(new THREE.Vector3());
     const r = (n) => +n.toFixed(3);
     return [{
       id: a.id, kind: 'hedgehog', name: a.tipName, visible: !!(a.visible && a.group.visible),
       phase: a.phase, phaseT: r(a.phaseT), portal: a.portal ? a.portal.key : null, portalIdx: a.portalIdx,
       x: r(a.x), z: r(a.z), yaw: r(a.yaw), peek: r(a.peek), peeks: a.peeks, peeksByPortal: { ...a.peeksByPortal },
       sniffT: r(a.sniffT), sniffs: a.sniffsTotal, sniffCyclesNow: a.sniffCycles, reactT: r(a.reactT), reactCount: a.reactCount,
+      curlT: r(a.curlT), curlK: r(a.curlK), ballVisible: a.rig.ball.visible, ballScale: r(a.rig.ball.scale.x), ball: { x: r(bw.x), y: r(bw.y), z: r(bw.z) },
+      coreScale: r(a.rig.core.scale.x), headScale: r(a.rig.head.scale.x), headRoll: r(a.rig.head.rotation.z), pawScale: r(a.rig.paws[0].scale.x), pawY: r(a.rig.paws[0].position.y), earScale: r(a.rig.earL.scale.x),
+      ballRot: { z: r(a.rig.ball.rotation.z), x: r(a.rig.ball.rotation.x) },
+      ballKids: a.rig.ball.children.length, ballBox: (() => { const bb = new THREE.Box3().setFromObject(a.rig.ball); return { min: [r(bb.min.x), r(bb.min.y), r(bb.min.z)], max: [r(bb.max.x), r(bb.max.y), r(bb.max.z)], size: [r(bb.max.x - bb.min.x), r(bb.max.y - bb.min.y), r(bb.max.z - bb.min.z)] }; })(),
+      coreBox: (() => { const bb = new THREE.Box3().setFromObject(a.rig.core); return { size: [r(bb.max.x - bb.min.x), r(bb.max.y - bb.min.y), r(bb.max.z - bb.min.z)] }; })(),
+      childBoxes: a.rig.bob.children.map((c) => { const bb = new THREE.Box3().setFromObject(c); return { n: c.name || c.type, kids: c.children.length, vis: c.visible, size: [r(bb.max.x - bb.min.x), r(bb.max.y - bb.min.y), r(bb.max.z - bb.min.z)] }; }),
+      rootBox: (() => { const bb = new THREE.Box3().setFromObject(a.group); return { size: [r(bb.max.x - bb.min.x), r(bb.max.y - bb.min.y), r(bb.max.z - bb.min.z)] }; })(),
       hit: { x: r(a.hitX), y: r(a.hitY), z: r(a.hitZ) },
       head: { x: r(hw.x), y: r(hw.y), z: r(hw.z) },
       nose: { x: r(nw.x), y: r(nw.y), z: r(nw.z) },
@@ -3104,7 +3194,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     } else if (a.kind === 'goose') {
       a.route = null; a.routeGoal = null; a.stuck = 0; a.senseTimer = 0.16;
     } else if (a.kind === 'hedgehog') {
-      a.phase = 'idle'; a.phaseT = 0.05; a.portalIdx = -1; a.peek = 0; a.reactT = 0;
+      a.phase = 'idle'; a.phaseT = 0.05; a.portalIdx = -1; a.peek = 0; a.reactT = 0; a.curlT = 0; a.curlK = 0;
     }
     a.group.position.x = x; a.group.position.z = z;
     return { id: a.id, x, z };

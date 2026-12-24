@@ -1,4 +1,4 @@
-﻿"""Write the up-to-date README_Shpitz_Gross text block into deliverables/Shpitz_Gross.blend.
+"""Write the up-to-date README_Shpitz_Gross text block into deliverables/Shpitz_Gross.blend.
 Run: blender -b deliverables/Shpitz_Gross.blend -P _work/tools/update_readme_note_gross.py
 Only the text datablock is replaced; geometry/materials are untouched. No backup is kept.
 """
@@ -39,7 +39,12 @@ NOTE = (
     "  edge was removed) and the silver-hoof glow exist only in winter.  In summer the goat is hidden and a small\n"
     "  procedural HEDGEHOG dwells under the camper: it scurries about beneath the floor and periodically pokes its\n"
     "  sniffing snout out from alternating flanks (right-front, left-rear, right-rear, left-front), clickable only\n"
-    "  while peeking.  Coins show $, EUR, CNY yuan, RUB on both faces and fade 30 s after landing.\n"
+    "  while peeking.  Clicking curls it into a tight spiny ball: it rolls out from the flank, rocks in place\n"
+    "  for ~2 s, then uncurls and scuttles back under the camper; clicking the ball again restarts the curl.\n"
+    "  Coins show $, EUR, CNY yuan, RUB on both faces and fade 30 s after landing.\n"
+    "  Sun/circle decals were REMOVED from themes 02 OCHRE, 03 CLAY, 04 QUIET, 05 SAGE, 06 TERRACOTTA,\n"
+    "  07 SLATE and 08 BORDEAUX (both WOLF and GROSS GLBs); stripes, lines and hairline accents stay.  Dune\n"
+    "  (01) and the six poster themes (09..14) keep their suns.\n"
     "  Brand card: overlines stay model-specific (SHPITZ WOLF / PETSUN, SHPITZ GROSS / PETSUN); the old one-line\n"
     "  subtitles ('только экстерьер · Camp' / 'вертикальная передняя стенка · Camp') were removed.\n"
     "  GROSS box snow, grooved roof snow and ray-cast roof hoofprints are web-only layers.\n"

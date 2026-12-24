@@ -1,4 +1,4 @@
-"""Render the minimalist paint/livery concepts for Shpitz WOLF / PETSUN.
+﻿"""Render the minimalist paint/livery concepts for Shpitz WOLF / PETSUN.
 
 Four sides are painted per concept: right flank, left flank, rear wall and
 front nose (Side_Right, Side_Left, Rear_Elevation, Front_Elevation cameras).
@@ -269,7 +269,7 @@ SCHEMES = [
     dict(
         key="02_ochre", name="«Охра»", sub="Ochre Line · графический минимализм",
         desc="Ivory-кузов и одна широкая полоса охры по нижней трети борта (проходит по двери и огибает корму с носом), "
-             "над ней тонкая линия таупа; маленькие солнца над задним окном и над номером. Маркиза — тёмный тауп.",
+             "над ней тонкая линия таупа. Маркиза — тёмный тауп.",
         swatches=[("ivory", "#F6F1E6", "sky"), ("охра", "#DBA13E", "band"), ("тауп", "#9A8D79", "pinstripe"),
                   ("тёмный тауп", "#655C50", "awning"), ("ivory", "#F6F1E6", "logo")],
         base="#F5F0E4", lower=None, split=0.0, seam="#B9AE9A",
@@ -280,10 +280,10 @@ SCHEMES = [
     dict(
         key="03_clay", name="«Глина»", sub="Clay Two-Tone · цветовой блок",
         desc="Двухцветный кузов: тёплый ivory сверху и персиково-глиняный ниже 1.38 м по всем сторонам; "
-             "по стыку — тауп-линия и охра-волосок, огибающие корму и нос; солнце — на переднем борту, над номером и сзади. "
+             "по стыку — тауп-линия и охра-волосок, огибающие корму и нос. "
              "Маркиза — песок.",
         swatches=[("ivory", "#F6F1E6", "upper"), ("глина", "#E8BC96", "lower"), ("тауп", "#9A8D79", "line"),
-                  ("охра", "#DBA13E", "sun"), ("песок", "#D2C2A4", "awning")],
+                  ("охра", "#DBA13E", "hairline"), ("песок", "#D2C2A4", "awning")],
         base="#F5F0E4", lower="#BE7A55", split=1.38, seam="#B9AE9A",
         panel="#F5F0E4", door="#F5F0E4", hatch="#E8BC96",
         emboss="#FFFDF7", shadow="#7C6E5C",
@@ -292,9 +292,9 @@ SCHEMES = [
     dict(
         key="04_quiet", name="«Тихий тауп»", sub="Quiet Taupe · земляной премиум",
         desc="Приглушённый двухцвет: песочный верх и тауповый низ до 1.24 м по всем сторонам; тонкая ivory-линия и "
-             "охра-волосок по стыку; маленькие солнца над задним окном и над номером. Маркиза — тёмный тауп.",
+             "охра-волосок по стыку. Маркиза — тёмный тауп.",
         swatches=[("песок", "#D9C7A3", "upper"), ("тауп", "#958875", "lower"), ("ivory", "#F3EDE0", "pinstripe"),
-                  ("охра", "#D79E3C", "sun"), ("тёмный тауп", "#5D554B", "awning")],
+                  ("охра", "#D79E3C", "hairline"), ("тёмный тауп", "#5D554B", "awning")],
         base="#B7A27A", lower="#5F5242", split=1.24, seam="#8E816D",
         panel="#B7A27A", door="#B7A27A", hatch="#958875",
         emboss="#FBF5E8", shadow="#6B5D4C",
@@ -303,21 +303,21 @@ SCHEMES = [
     # ---- extended palette for the web catalogue (concepts 05..08) ----------
     dict(
         key="05_sage", name="«Шалфей»", sub="Sage & Oat · ботанический минимализм",
-        desc="Овсяно-ivory верх и приглушённый шалфейный низ до 1.28 м по всем сторонам; по стыку — охра-линия и тауп-волосок, "
-             "над боковыми окнами и номером — маленькие охра-солнца. Маркиза — тёмный лесной зелёный.",
+        desc="Овсяно-ivory верх и приглушённый шалфейный низ до 1.28 м по всем сторонам; по стыку — охра-линия и тауп-волосок. "
+             "Маркиза — тёмный лесной зелёный.",
         swatches=[("овёс/ivory", "#F2ECDD", "upper"), ("шалфей", "#7E9075", "lower"),
-                  ("тёмный шалфей", "#55664F", "awning"), ("охра", "#D9A441", "sun"), ("ivory", "#F5F0E4", "line")],
+                  ("тёмный шалфей", "#55664F", "awning"), ("охра", "#D9A441", "band"), ("ivory", "#F5F0E4", "line")],
         base="#F5F0E4", lower="#687F75", split=1.28, seam="#B9AE9A",
         panel="#F5F0E4", door="#F5F0E4", hatch="#7E9075",
         emboss="#FFFDF7", shadow="#6B6A58",
         awn_fabric="#33402F", awn_dark="#1F281D", awn_web="#1F281D", ink="#F4EAD8",
     ),
     dict(
-        key="06_terracotta", name="«Терракота»", sub="Terracotta Sun · тёплый монохром",
-        desc="Полностью терракотовый кузов; по нижней трети — ivory-линия и золотой волосок, над боковыми окнами и номером — "
-             "золотые солнца. Дверь в цвет кузова, лючки и плафон — ivory; маркиза — тёмный эспрессо.",
+        key="06_terracotta", name="«Терракота»", sub="Terracotta · тёплый монохром",
+        desc="Полностью терракотовый кузов; по нижней трети — ivory-линия и золотой волосок. "
+             "Дверь в цвет кузова, лючки и плафон — ivory; маркиза — тёмный эспрессо.",
         swatches=[("терракота", "#B65F43", "body"), ("тёмная терракота", "#8A3F2A", "seam"),
-                  ("ivory", "#F6F1E6", "line/hatches"), ("золото/охра", "#DBA13E", "sun"), ("эспрессо", "#3B2A22", "awning")],
+                  ("ivory", "#F6F1E6", "line/hatches"), ("золото/охра", "#DBA13E", "hairline"), ("эспрессо", "#3B2A22", "awning")],
         base="#A65F4A", lower=None, split=0.0, seam="#7A4634",
         panel="#F5F0E4", door="#A45036", hatch="#F5F0E4",
         emboss="#FFF4E2", shadow="#5A2B1E",
@@ -326,9 +326,9 @@ SCHEMES = [
     dict(
         key="07_slate", name="«Сланец»", sub="Mist & Slate · северный минимализм",
         desc="Холодный двухцвет: светло-туманный серо-голубой верх и глубокий сланец ниже 1.30 м; по стыку — ivory-линия и "
-             "латунно-охристый волосок; золотистые солнца — над боковыми окнами и номером. Маркиза — тёмный сланец.",
+             "латунно-охристый волосок. Маркиза — тёмный сланец.",
         swatches=[("туман", "#C9D3D2", "upper"), ("сланец", "#3E4E5A", "lower"), ("тёмный сланец", "#2A3742", "awning"),
-                  ("латунь/охра", "#D2A24A", "sun"), ("ivory", "#F3EFE5", "line")],
+                  ("латунь/охра", "#D2A24A", "hairline"), ("ivory", "#F3EFE5", "line")],
         base="#B9D0DA", lower="#384B5B", split=1.30, seam="#9BB0B8",
         panel="#B7C3C3", door="#B7C3C3", hatch="#3E4E5A",
         emboss="#FFFDF7", shadow="#58676C",
@@ -337,9 +337,9 @@ SCHEMES = [
     dict(
         key="08_bordeaux", name="«Бордо»", sub="Bordeaux & Brass · винный премиум",
         desc="Глубокий винно-бордовый кузов с ivory-дверью, лючками и плафоном; по нижней трети — латунно-охристая полоса и "
-             "ivory-волосок, над боковыми окнами и номером — золотые солнца. Маркиза — тёмный графит.",
+             "ivory-волосок. Маркиза — тёмный графит.",
         swatches=[("бордо", "#5C2735", "body"), ("тёмное бордо", "#3E1822", "seam"), ("ivory", "#F3EAD8", "door/hatches"),
-                  ("золото/охра", "#DBA13E", "sun"), ("графит", "#2C2A2A", "awning")],
+                  ("золото/охра", "#DBA13E", "hairline"), ("графит", "#2C2A2A", "awning")],
         base="#5F3346", lower=None, split=0.0, seam="#3E2733",
         panel="#F3EAD8", door="#F3EAD8", hatch="#F3EAD8",
         emboss="#FFF6E6", shadow="#3A1822",
@@ -492,12 +492,10 @@ def apply_scheme(s):
         zb, zt = 1.230, 1.420
         za, zaz = 1.435, 1.465
         # right flank (band rides over the door face)
-        side_sun("Livery_Ochre_Sun_R", -1.0045, 0.480, 2.205, 0.115, m_ochre, side=-1)
         for i, (a, b, y) in enumerate(STRIPE_SEGS_R):
             side_stripe(f"Livery_Ochre_Band_R{i+1}", y, a, b, zb, zt, m_ochre, side=-1)
             side_stripe(f"Livery_Ochre_Pin_R{i+1}", y, a, min(b, 2.865), za, zaz, m_taupe, side=-1)
         # left flank
-        side_sun("Livery_Ochre_Sun_L", 1.0045, 0.270, 2.210, 0.100, m_ochre, side=1)
         side_stripe("Livery_Ochre_Band_L", 1.006, 0.055, 2.895, zb, zt, m_ochre, side=1)
         side_stripe("Livery_Ochre_Pin_L", 1.006, 0.055, 2.865, za, zaz, m_taupe, side=1)
         # front / rear wrap
@@ -505,13 +503,10 @@ def apply_scheme(s):
         surf_grid("Livery_Ochre_Pin_Front", x_front_prof, +1, FY[0], FY[1], za, zaz, m_taupe)
         surf_grid("Livery_Ochre_Band_Rear", x_rear_prof, -1, FY[0], FY[1], zb, zt, m_ochre)
         surf_grid("Livery_Ochre_Pin_Rear", x_rear_prof, -1, FY[0], FY[1], za, zaz, m_taupe)
-        surf_sun("Livery_Ochre_Sun_Rear", x_rear_prof, -1, 0.000, 1.160, 0.075, m_ochre)
 
     elif key == "03_clay":
         zpin = (1.385, 1.420)
         zhair = (1.435, 1.447)
-        side_sun("Livery_Clay_Sun_R", -1.0045, 2.470, 2.210, 0.095, m_ochre, side=-1)
-        side_sun("Livery_Clay_Sun_L", 1.0045, 0.270, 2.210, 0.100, m_ochre, side=1)
         for i, (a, b, y) in enumerate(STRIPE_SEGS_R_SHORT):
             side_stripe(f"Livery_Clay_Pin_R{i+1}", y, a, b, zpin[0], zpin[1], m_taupe, side=-1)
             side_stripe(f"Livery_Clay_Hair_R{i+1}", y, a, b, zhair[0], zhair[1], m_ochre, side=-1)
@@ -520,13 +515,10 @@ def apply_scheme(s):
         for nm, surf, out in (("Front", x_front_prof, +1), ("Rear", x_rear_prof, -1)):
             surf_grid(f"Livery_Clay_Pin_{nm}", surf, out, FY[0], FY[1], zpin[0], zpin[1], m_taupe)
             surf_grid(f"Livery_Clay_Hair_{nm}", surf, out, FY[0], FY[1], zhair[0], zhair[1], m_ochre)
-        surf_sun("Livery_Clay_Sun_Rear", x_rear_prof, -1, 0.000, 1.160, 0.075, m_ochre)
 
     elif key == "04_quiet":
         zpin = (1.245, 1.275)
         zhair = (1.290, 1.302)
-        side_sun("Livery_Quiet_Sun_R", -1.0045, 0.480, 2.205, 0.110, m_ochre, side=-1)
-        side_sun("Livery_Quiet_Sun_L", 1.0045, 0.270, 2.210, 0.100, m_ochre, side=1)
         for i, (a, b, y) in enumerate(STRIPE_SEGS_R_SHORT):
             side_stripe(f"Livery_Quiet_Pin_R{i+1}", y, a, b, zpin[0], zpin[1], m_ivory, side=-1)
             side_stripe(f"Livery_Quiet_Hair_R{i+1}", y, a, b, zhair[0], zhair[1], m_ochre, side=-1)
@@ -535,13 +527,10 @@ def apply_scheme(s):
         for nm, surf, out in (("Front", x_front_prof, +1), ("Rear", x_rear_prof, -1)):
             surf_grid(f"Livery_Quiet_Pin_{nm}", surf, out, FY[0], FY[1], zpin[0], zpin[1], m_ivory)
             surf_grid(f"Livery_Quiet_Hair_{nm}", surf, out, FY[0], FY[1], zhair[0], zhair[1], m_ochre)
-        surf_sun("Livery_Quiet_Sun_Rear", x_rear_prof, -1, 0.000, 1.160, 0.075, m_ochre)
 
     elif key == "05_sage":
-        # Sage & Oat: green lower block, ochre main line + taupe hair, gold suns
+        # Sage & Oat: green lower block, ochre main line + taupe hair (no sun discs)
         zpin, zhair = (1.286, 1.320), (1.328, 1.340)
-        side_sun("Livery_Sage_Sun_R", -1.0045, 0.480, 2.205, 0.115, m_ochre, side=-1)
-        side_sun("Livery_Sage_Sun_L", 1.0045, 0.270, 2.210, 0.100, m_ochre, side=1)
         for i, (a, b, y) in enumerate(STRIPE_SEGS_R):
             side_stripe(f"Livery_Sage_Band_R{i+1}", y, a, b, zpin[0], zpin[1], m_ochre, side=-1)
             side_stripe(f"Livery_Sage_Hair_R{i+1}", y, a, b, zhair[0], zhair[1], m_taupe, side=-1)
@@ -550,13 +539,10 @@ def apply_scheme(s):
         for nm, surf, out in (("Front", x_front_prof, +1), ("Rear", x_rear_prof, -1)):
             surf_grid(f"Livery_Sage_Band_{nm}", surf, out, FY[0], FY[1], zpin[0], zpin[1], m_ochre)
             surf_grid(f"Livery_Sage_Hair_{nm}", surf, out, FY[0], FY[1], zhair[0], zhair[1], m_taupe)
-        surf_sun("Livery_Sage_Sun_Rear", x_rear_prof, -1, 0.000, 1.160, 0.075, m_ochre)
 
     elif key == "06_terracotta":
-        # Terracotta Sun: full terracotta shell, ivory line + gold hair, gold suns
+        # Terracotta: full terracotta shell, ivory line + gold hair (no sun discs)
         zpin, zhair = (1.286, 1.312), (1.320, 1.330)
-        side_sun("Livery_Terracotta_Sun_R", -1.0045, 0.480, 2.205, 0.115, m_ochre, side=-1)
-        side_sun("Livery_Terracotta_Sun_L", 1.0045, 0.270, 2.210, 0.100, m_ochre, side=1)
         for i, (a, b, y) in enumerate(STRIPE_SEGS_R):
             side_stripe(f"Livery_Terracotta_Band_R{i+1}", y, a, b, zpin[0], zpin[1], m_ivory, side=-1)
             side_stripe(f"Livery_Terracotta_Hair_R{i+1}", y, a, b, zhair[0], zhair[1], m_ochre, side=-1)
@@ -565,13 +551,10 @@ def apply_scheme(s):
         for nm, surf, out in (("Front", x_front_prof, +1), ("Rear", x_rear_prof, -1)):
             surf_grid(f"Livery_Terracotta_Band_{nm}", surf, out, FY[0], FY[1], zpin[0], zpin[1], m_ivory)
             surf_grid(f"Livery_Terracotta_Hair_{nm}", surf, out, FY[0], FY[1], zhair[0], zhair[1], m_ochre)
-        surf_sun("Livery_Terracotta_Sun_Rear", x_rear_prof, -1, 0.000, 1.160, 0.075, m_ochre)
 
     elif key == "07_slate":
-        # Mist & Slate: cool two-tone, ivory line + brass/ochre hair, brass suns
+        # Mist & Slate: cool two-tone, ivory line + brass/ochre hair (no sun discs)
         zpin, zhair = (1.306, 1.330), (1.338, 1.350)
-        side_sun("Livery_Slate_Sun_R", -1.0045, 0.480, 2.205, 0.115, m_ochre, side=-1)
-        side_sun("Livery_Slate_Sun_L", 1.0045, 0.270, 2.210, 0.100, m_ochre, side=1)
         for i, (a, b, y) in enumerate(STRIPE_SEGS_R):
             side_stripe(f"Livery_Slate_Band_R{i+1}", y, a, b, zpin[0], zpin[1], m_ivory, side=-1)
             side_stripe(f"Livery_Slate_Hair_R{i+1}", y, a, b, zhair[0], zhair[1], m_ochre, side=-1)
@@ -580,13 +563,10 @@ def apply_scheme(s):
         for nm, surf, out in (("Front", x_front_prof, +1), ("Rear", x_rear_prof, -1)):
             surf_grid(f"Livery_Slate_Band_{nm}", surf, out, FY[0], FY[1], zpin[0], zpin[1], m_ivory)
             surf_grid(f"Livery_Slate_Hair_{nm}", surf, out, FY[0], FY[1], zhair[0], zhair[1], m_ochre)
-        surf_sun("Livery_Slate_Sun_Rear", x_rear_prof, -1, 0.000, 1.160, 0.075, m_ochre)
 
     elif key == "08_bordeaux":
         # Bordeaux & Brass: full wine shell, ivory door/hatches, gold band + ivory hair
         zpin, zhair = (1.286, 1.312), (1.320, 1.332)
-        side_sun("Livery_Bordeaux_Sun_R", -1.0045, 0.480, 2.205, 0.115, m_ochre, side=-1)
-        side_sun("Livery_Bordeaux_Sun_L", 1.0045, 0.270, 2.210, 0.100, m_ochre, side=1)
         for i, (a, b, y) in enumerate(STRIPE_SEGS_R):
             side_stripe(f"Livery_Bordeaux_Band_R{i+1}", y, a, b, zpin[0], zpin[1], m_ochre, side=-1)
             side_stripe(f"Livery_Bordeaux_Hair_R{i+1}", y, a, b, zhair[0], zhair[1], m_ivory, side=-1)
@@ -595,7 +575,6 @@ def apply_scheme(s):
         for nm, surf, out in (("Front", x_front_prof, +1), ("Rear", x_rear_prof, -1)):
             surf_grid(f"Livery_Bordeaux_Band_{nm}", surf, out, FY[0], FY[1], zpin[0], zpin[1], m_ochre)
             surf_grid(f"Livery_Bordeaux_Hair_{nm}", surf, out, FY[0], FY[1], zhair[0], zhair[1], m_ivory)
-        surf_sun("Livery_Bordeaux_Sun_Rear", x_rear_prof, -1, 0.000, 1.160, 0.075, m_ochre)
 
     elif key in {s["key"] for s in POSTER_SCHEMES}:
         # Six poster minimalism themes (09..14): flat matte decal illustrations
