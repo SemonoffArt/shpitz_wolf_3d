@@ -28,7 +28,7 @@ def parse():
     return out
 
 
-BASE_EXCLUDED = {"step", "steadies", "awning", "rack", "plate", "box"}
+BASE_EXCLUDED = {"step", "steadies", "awning", "plate", "box"}
 
 
 def collect_selection(camp: bool):
@@ -43,7 +43,6 @@ def collect_selection(camp: bool):
         "step": "07_ENTRY_STEP",
         "steadies": "08_STABILISERS",
         "awning": "ACC_AWNING_UseRoof",
-        "rack": "ACC_BIKE_RACK",
         "plate": "ACC_PLATE",
         "box": "ACC_DRAWBAR_BOX",
     }

@@ -1398,7 +1398,7 @@ const HEDGE_START = { x: 0.20, z: 0.40 };
 const HEDGE_FIRST_DELAY = 0.35;
 const HEDGE_PEEK_DUR = [4.2, 4.0, 4.4, 3.9];
 const HEDGE_IDLE_DELAY = [0.55, 0.8, 0.6, 0.9];
-const HEDGE_CURL_DUR = 2.55, HEDGE_CURL_IN = 0.34, HEDGE_CURL_HOLD = 2.15, HEDGE_CURL_OUT = 0.40;
+const HEDGE_CURL_DUR = 4.55, HEDGE_CURL_IN = 0.34, HEDGE_CURL_HOLD = 4.15, HEDGE_CURL_OUT = 0.40;
 const HEDGE_CURL_OUTSHIFT = 0.34; // rolls out from under the flank while curling
 const HEDGE_UP = new THREE.Vector3(0, 1, 0);
 

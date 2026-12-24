@@ -18,14 +18,14 @@ const LIVERIES = [
     name: 'Заводской белый', sub: 'White gelcoat · база поставки', badge: 'База', index: 'База · 00 / 14',
     desc: 'Белоснежный глянцевый стеклопластик без цветных полос и наклеек — исходное исполнение модели. Чёрный контур борта, тёмные рамы и стекло остаются графикой.',
     palette: [['белоснежный', '#F6F1E6'], ['графит', '#30343A'], ['стекло', '#1F2D35']],
-    note: 'Маркиза, велобагажник, номер и ступень — как в Camp-версии.',
+    note: 'Маркиза, номер и ступень — как в Camp-версии.',
     dots: ['#F6F1E6', '#30343A', '#4C6A58'],
   },
   {
     id: '01_dune', file: 'livery_01_dune.glb',
     dock: 'Дюна', dockSub: 'Dune',
     name: '«Дюна»', sub: 'Dune · живописный минимализм', badge: 'Концепт 01', index: '01 / 14',
-    desc: 'Тёплый ivory-кузов; на обоих бортах у кормы — охра-солнце и три волны дюн. Волны огибают низ носа, на корме солнце встаёт за велобагажником, а под окном идёт горизонт.',
+    desc: 'Тёплый ivory-кузов; на обоих бортах у кормы — охра-солнце и три волны дюн. Волны огибают низ носа, на корме солнце встаёт над панорамным окном, а под ним идёт горизонт.',
     palette: [['ivory', '#F6F1E6'], ['охра', '#DBA13E'], ['персик', '#F0C9A4'], ['тауп', '#9A8D79'], ['песок', '#D7C49D']],
     note: 'Солнце Ø 49 см на бортах, Ø 47 см на корме, Ø 40 см на носу. Маркиза — тауп.',
     dots: ['#F6F1E6', '#DBA13E', '#F0C9A4', '#9A8D79', '#D7C49D'],
@@ -97,7 +97,7 @@ const LIVERIES = [
     id: '09_sunset', file: 'livery_09_sunset.glb',
     dock: 'Закат', dockSub: 'Sunset',
     name: '«Закат»', sub: 'Sunset Ridge · плакатный минимализм', badge: 'Постер 09', index: '09 / 14',
-    desc: 'Кремовый кузов и большое охристое солнце над терракотовым хребтом: три яруса гор охватывают оба борта, нос и корму. На главной вершине — кремовая снежная шапка, у подножия — тёмно-синие ели; на корме маленькое солнце встаёт над велобагажником.',
+    desc: 'Кремовый кузов и большое охристое солнце над терракотовым хребтом: три яруса гор охватывают оба борта, нос и корму. На главной вершине — кремовая снежная шапка, у подножия — тёмно-синие ели; на корме маленькое солнце встаёт над панорамным окном.',
     palette: [['крем', '#F3E8D2'], ['охра-солнце', '#E5883D'], ['терракота', '#D06449'], ['хвойный тиль', '#4C7076'], ['ночной тиль', '#223540']],
     note: 'Печатный пейзаж без градиентов: пять плоских красок, матовая печать. Маркиза — глубокий хвойный тиль.',
     dots: ['#F3E8D2', '#E5883D'],
@@ -1079,7 +1079,15 @@ function prepareVehicle(livery, gltf, trailerModel = 'wolf') {
   model.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(model);
   const c = box.getCenter(new THREE.Vector3());
-  model.position.x -= c.x;
+  // Scene registration: keep the old wrapper-local coordinates after the rear
+  // bike rack was removed.  The folded rack used to pull the bbox centre
+  // 37.5 mm further back (legacy centres: WOLF 2.08693, GROSS 2.08677; without
+  // the rack the centre becomes 2.12440).  Snow/decor layers, goats, fauna and
+  // QA anchors are defined in that legacy frame, so anchor to the old centres
+  // instead of re-centring on the shorter body; the camper also stays exactly
+  // where it was in the scene.
+  const anchorX = trailerModel === 'gross' ? 2.08677 : 2.08693;
+  model.position.x -= anchorX;
   model.position.z -= c.z;
   model.position.y -= box.min.y;
   wrapper.userData.livery = livery;
@@ -1087,7 +1095,7 @@ function prepareVehicle(livery, gltf, trailerModel = 'wolf') {
   // GKA L500 drawbar box + its cradle: one visibility group, toggled from the UI.
   wrapper.userData.boxParts = boxParts;
   boxParts.forEach((o) => { o.visible = boxOn; });
-  // winter-only snow on the camper surfaces (roof, awning, rack, box lid)
+  // winter-only snow on the camper surfaces (roof, awning, box lid, tail lights)
   const camperSnow = createCamperSnow(trailerModel);
   camperSnow.setSeason(winterOn);
   camperSnow.setBoxVisible(boxOn);
@@ -1970,7 +1978,7 @@ window.__trailer = {
   loaded: (model = currentModel) => LIVERIES.filter((l) => vehicles.has(vehicleKey(model, l.id))).map((l) => l.id),
   files: (model = currentModel) => Object.fromEntries(LIVERIES.map((l) => [l.id, './assets/models/' + modelFile(l, model)])),
   // Wrapper-local bounding boxes of named GLB parts (QA: geometry of both
-  // bodies, hatch presence, window / bike-rack positions, GROSS emboss).
+  // bodies, hatch presence, window positions, GROSS emboss).
   meshBoxes: (prefixes) => {
     const w = currentWrapper;
     if (!w) return {};

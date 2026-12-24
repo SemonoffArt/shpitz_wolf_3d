@@ -41,7 +41,6 @@ def build_collections():
         "trim": "06_LIGHTS_AND_TRIM",
         "step": "07_ENTRY_STEP",
         "awning": "ACC_AWNING_UseRoof",
-        "rack": "ACC_BIKE_RACK",
         "plate": "ACC_PLATE",
         "box": "ACC_DRAWBAR_BOX",
     }
@@ -69,7 +68,6 @@ ASSEMBLY_LABELS = {
     "trim": "LIGHTS_Reflectors_Mudflaps",
     "step": "ENTRY_STEP_Aluminium",
     "awning": "ACC_AWNING_UseRoof",
-    "rack": "ACC_BIKE_RACK",
     "plate": "ACC_PLATE_7777_66",
     "box": "ACC_DRAWBAR_BOX_GKA_L500",
 }
@@ -93,7 +91,7 @@ def create_hierarchy(colls, root_coll):
     root["inner_length_mm"] = 3030
     root["inner_width_mm"] = 1930
     root["inner_height_mm"] = 1860
-    root["configuration"] = "Camp: side awning, bike rack, license plate and entry step shown; no stabilisers; accessories are separate assemblies"
+    root["configuration"] = "Camp: side awning, license plate and entry step shown; no stabilisers; accessories are separate assemblies; rear bike rack removed"
     empties = {}
     for key, coll in colls.items():
         e = bpy.data.objects.new(ASSEMBLY_LABELS.get(key, key.upper()), None)
@@ -161,7 +159,7 @@ def main(with_studio=False):
         "  Only the roof and floor lines blend smoothly into the swept nose and rounded tail.\n"
         "  Side profile sampled from user_side_clean.png; max deviation <= 10 mm.\n"
         "  Front window is a wide horizontal unit (0.62 x 0.32 m) per the customer's photo.\n"
-        "Collections: 01..08 = base trailer, ACC_* = removable accessories.\n"
+        "Collections: 01..08 = base trailer, ACC_AWNING/ACC_PLATE/ACC_DRAWBAR_BOX = removable accessories (rear bike rack removed).\n"
         "Camp configuration: accessories, entry step and stabilisers visible.\n"
         "For a clean travel/base view hide ACC_*, 07_ENTRY_STEP, 08_STABILISERS.\n"
         "Studio collection is for rendering only and is not part of the exported model.\n"

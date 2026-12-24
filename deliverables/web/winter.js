@@ -212,7 +212,7 @@ function footprintShapes() {
 /* ── Snow lying on the camper's surfaces (web-only winter layer) ──────────
    All coordinates are in the prepared vehicle wrapper's local frame
    (body roof y≈2.47, awning roll z≈0.85..1.07 on the door side, GKA box
-   x≈1.06..1.54 / y≈0.24..0.85, rear bike rack top y≈2.39).  The same
+   x≈1.06..1.54 / y≈0.24..0.85).  The same
    geometry is reused for all nine livery wrappers; the box lid snow is a
    separate group so the «Кофр» toggle hides it together with the box.     */
 let camperSnowAssets = null;
@@ -239,7 +239,6 @@ export function createCamperSnow(model = 'wolf') {
   const makeGroup = (name) => { const g = new THREE.Group(); g.name = name; group.add(g); return g; };
   const roof = makeGroup('CamperSnowRoof');
   const awning = makeGroup('CamperSnowAwning');
-  const rack = makeGroup('CamperSnowRack');
   const box = makeGroup('CamperSnowBox');
   const tail = makeGroup('CamperSnowTailLights');
 
@@ -260,7 +259,7 @@ export function createCamperSnow(model = 'wolf') {
   // ridges.  The lower halves of the blobs sink into the roof, so only the
   // rounded snow cap and its edge read.
   // SHPITZ GROSS has the same 2470 mm roof height and the same wrapper origin
-  // (rear-mounted rack + hitch dominate the bbox), but its corrected side
+  // (tow hitch and rear body dominate the bbox), but its corrected side
   // profile has 0.50 m roof corners: the flat roof spans only local
   // x≈-1.59..+0.22 (vs -1.01..+1.01 on WOLF).  The blanket therefore follows
   // the flat roof and drapes over the rounded rear/front shoulders; the rear
@@ -298,13 +297,6 @@ export function createCamperSnow(model = 'wolf') {
     [-0.22, 2.48, 0.955, 0.62, 0.09, 0.12, 1, -0.03],
     [0.45, 2.44, 0.955, 0.16, 0.075, 0.105, 2, 0.10],
   ].forEach((d) => blob(awning, 'Awning', d));
-
-  // Small snow clumps on the rear bike-rack uprights / centre T-bar.
-  [
-    [-2.10, 2.38, -0.54, 0.10, 0.06, 0.17, 0, 0.12],
-    [-2.10, 2.38, 0.29, 0.10, 0.06, 0.17, 2, -0.10],
-    [-2.11, 2.42, -0.16, 0.09, 0.05, 0.13, 1, 0.20],
-  ].forEach((d) => blob(rack, 'Rack', d));
 
   // Snow cap on the black GKA L500 box lid — hidden together with the box by
   // «Кофр» / B.  WOLF: lid centre local x≈1.30.  GROSS: the box was moved
@@ -351,21 +343,20 @@ export function createCamperSnow(model = 'wolf') {
       season: seasonOn, boxAllowed: boxOn, model,
       visible: group.visible, roofVisible: group.visible && roof.visible,
       awningVisible: group.visible && awning.visible,
-      rackVisible: group.visible && rack.visible,
       boxVisible: group.visible && box.visible,
       tailVisible: group.visible && tail.visible,
       parts: {
         roof: roof.children.length, awning: awning.children.length,
-        rack: rack.children.length, box: box.children.length, tail: tail.children.length,
+        box: box.children.length, tail: tail.children.length,
       },
-      total: roof.children.length + awning.children.length + rack.children.length + box.children.length + tail.children.length,
+      total: roof.children.length + awning.children.length + box.children.length + tail.children.length,
       bounds: {
-        roof: boundsOf(roof), awning: boundsOf(awning), rack: boundsOf(rack), box: boundsOf(box), tail: boundsOf(tail),
+        roof: boundsOf(roof), awning: boundsOf(awning), box: boundsOf(box), tail: boundsOf(tail),
       },
     };
   }
   apply();
-  return { group, boxSnow: box, roofSnow: roof, awningSnow: awning, rackSnow: rack, setSeason, setBoxVisible, debug, model };
+  return { group, boxSnow: box, roofSnow: roof, awningSnow: awning, setSeason, setBoxVisible, debug, model };
 }
 
 /* ── New Year decorations on the camper (web-only winter layer) ───────────

@@ -216,7 +216,7 @@ def build_studio(scene, model_root=None):
     }
 
 
-ACC_COLLECTIONS = ["ACC_AWNING_UseRoof", "ACC_BIKE_RACK", "ACC_PLATE", "ACC_DRAWBAR_BOX"]
+ACC_COLLECTIONS = ["ACC_AWNING_UseRoof", "ACC_PLATE", "ACC_DRAWBAR_BOX"]
 CAMP_COLLECTIONS = ACC_COLLECTIONS + ["07_ENTRY_STEP"]
 
 
@@ -230,7 +230,7 @@ def set_camp_state(enabled: bool):
         coll.hide_viewport = not enabled
     # studio remains visible
     for obj in bpy.data.objects:
-        if obj.name.startswith(("Awning_", "BikeRack_", "Plate_")) or obj.name.startswith(("EntryStep_",)):
+        if obj.name.startswith(("Awning_", "Plate_")) or obj.name.startswith(("EntryStep_",)):
             try:
                 obj.hide_render = not enabled
                 obj.hide_set(not enabled)
