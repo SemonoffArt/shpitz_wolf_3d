@@ -1,4 +1,4 @@
-﻿"""Render the minimalist paint/livery concepts for Shpitz WOLF / PETSUN.
+"""Render the minimalist paint/livery concepts for Shpitz WOLF / PETSUN.
 
 Four sides are painted per concept: right flank, left flank, rear wall and
 front nose (Side_Right, Side_Left, Rear_Elevation, Front_Elevation cameras).
@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 
 import bpy
+import bmesh
 
 ROOT = Path(r"D:\7Art\shptz")
 OUT = ROOT / "deliverables" / "liveries"
@@ -75,6 +76,12 @@ ORIG_SHELL_SLOTS = list(SHELL.data.materials)
 ORIG_SHELL_IDX = [p.material_index for p in SHELL.data.polygons]
 HATCH_OBJS = [o for o in bpy.data.objects if o.name.startswith(("Hatch_LeftUtility_", "Hatch_RightUtility_"))]
 ORIG_HATCH_SLOTS = {o.name: [s.material for s in o.material_slots] for o in HATCH_OBJS}
+ORIG_SHELL_MESH = SHELL.data
+# Door parts whose relief is repainted in the Sail theme (lower sea reaches
+# the same waterline on the entry door as on the shell).
+DOOR_PAINT_OBJS = ("EntryDoor_Leaf", "EntryDoor_OuterFrame", "EntryDoor_PressedLine")
+ORIG_DOOR_MESHES = {n: bpy.data.objects[n].data for n in DOOR_PAINT_OBJS if n in bpy.data.objects}
+_work_meshes = []
 
 # body profile helpers (metres; same functions as build_body)
 import sys as _sys
@@ -236,18 +243,269 @@ def surf_band(name, surf, outward, y0, y1, top_fn, bot_fn, mat, off=0.006, ny=56
 
 
 def surf_sun(name, surf, outward, cy, cz, r, mat, off=0.006, n=72):
-    """Round sun decal conforming to the front/rear profile."""
+    """Round sun decal conforming to the front/rear profile.
+
+    The old single fan spanned the curved rear top with long chords: the
+    shell poked through the disc and left oval holes in it.  Concentric rings
+    keep every triangle small enough to follow the profile (sag << 6 mm).
+    """
+    rings = 7
     verts = [(surf(cz) + outward * off, cy, cz)]
+    for k in range(1, rings + 1):
+        rr = r * k / rings
+        for i in range(n):
+            a = 2 * math.pi * i / n
+            yy = cy + rr * math.cos(a)
+            zz = cz + rr * math.sin(a)
+            verts.append((surf(zz) + outward * off, yy, zz))
+
+    def idx(k, i):
+        return 1 + (k - 1) * n + (i % n)
+
+    faces = []
     for i in range(n):
-        a = 2 * math.pi * i / n
-        yy = cy + r * math.cos(a)
-        zz = cz + r * math.sin(a)
-        verts.append((surf(zz) + outward * off, yy, zz))
-    if outward > 0:
-        faces = [(0, i + 1, ((i + 1) % n) + 1) for i in range(n)]
-    else:
-        faces = [(0, ((i + 1) % n) + 1, i + 1) for i in range(n)]
-    return add_mesh(name, verts, faces, mat)
+        faces.append((0, idx(1, i), idx(1, i + 1)))
+    for k in range(1, rings):
+        for i in range(n):
+            faces.append((idx(k, i), idx(k + 1, i), idx(k + 1, i + 1), idx(k, i + 1)))
+    if outward < 0:
+        faces = [tuple(reversed(f)) for f in faces]
+    ob = add_mesh(name, verts, faces, mat)
+    # smooth normals hide the concentric topology of the conforming fan
+    for p in ob.data.polygons:
+        p.use_smooth = True
+    return ob
+
+
+# ---------------------------------------------------------------------------
+# door-relief aware artwork + exact lower colour split
+# ---------------------------------------------------------------------------
+BODY_Y = 1.0045
+LAYER_STEP = 0.0015
+ART_X_MAX = 2.895   # WOLF flank extent; GROSS overrides this to 2.775
+DOOR_CX, DOOR_CZ = 2.060, 1.430
+_DOOR_CELLS = None
+
+
+def _rrect_pts(cx, cz, w, h, r, seg=8):
+    """CCW rounded-rectangle contour as (x, z) points."""
+    pts = []
+    for ox, oz, a0, a1 in ((w / 2 - r, h / 2 - r, 0.0, 90.0),
+                           (-w / 2 + r, h / 2 - r, 90.0, 180.0),
+                           (-w / 2 + r, -h / 2 + r, 180.0, 270.0),
+                           (w / 2 - r, -h / 2 + r, 270.0, 360.0)):
+        for i in range(seg + 1):
+            a = math.radians(a0 + (a1 - a0) * i / seg)
+            pts.append((cx + ox + r * math.cos(a), cz + oz + r * math.sin(a)))
+    return pts
+
+
+def _poly_area2(poly):
+    return 0.5 * sum(poly[i][0] * poly[(i + 1) % len(poly)][1]
+                     - poly[(i + 1) % len(poly)][0] * poly[i][1] for i in range(len(poly)))
+
+
+def _ccw(poly):
+    return list(poly) if _poly_area2(poly) >= 0 else list(reversed(poly))
+
+
+def _is_convex(poly):
+    signs = []
+    for i in range(len(poly)):
+        a, b, c = poly[i], poly[(i + 1) % len(poly)], poly[(i + 2) % len(poly)]
+        signs.append((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
+    return all(v >= -1e-9 for v in signs) or all(v <= 1e-9 for v in signs)
+
+
+def _bbox(poly):
+    xs = [p[0] for p in poly]
+    zs = [p[1] for p in poly]
+    return (min(xs), min(zs), max(xs), max(zs))
+
+
+def _ring_cells(outer, inner):
+    """Convex quads tiling the ring between two matching rounded contours."""
+    cells = []
+    n = len(outer)
+    for i in range(n):
+        j = (i + 1) % n
+        quad = _ccw([outer[i], outer[j], inner[j], inner[i]])
+        if _is_convex(quad):
+            cells.append((quad, _bbox(quad)))
+        else:  # never observed for the door contours, kept as a safe fallback
+            for tri in ((quad[0], quad[1], quad[2]), (quad[0], quad[2], quad[3])):
+                cells.append((tri, _bbox(tri)))
+    return cells
+
+
+def _door_cells():
+    """Artwork clip regions for the entry door, measured off the real mesh.
+
+    frame: flat top of the pale outer ring  (y = -1.031, 34 mm wide)
+    leaf:  flat face of the door leaf        (y = -1.023), with the raised
+           pressed-bead footprint left clear so the relief stays visible.
+    """
+    global _DOOR_CELLS
+    if _DOOR_CELLS is None:
+        frame_outer = _rrect_pts(DOOR_CX, DOOR_CZ, 0.592, 1.762, 0.078)
+        frame_inner = _rrect_pts(DOOR_CX, DOOR_CZ, 0.540, 1.710, 0.052)
+        leaf_outer = _rrect_pts(DOOR_CX, DOOR_CZ, 0.508, 1.678, 0.036)
+        bead_outer = _rrect_pts(DOOR_CX, DOOR_CZ, 0.416, 1.546, 0.033)
+        bead_inner = _rrect_pts(DOOR_CX, DOOR_CZ, 0.406, 1.536, 0.029)
+        frame = _ring_cells(frame_outer, frame_inner)
+        leaf = _ring_cells(leaf_outer, bead_outer)
+        bead = _ccw(bead_inner)
+        leaf.append((bead, _bbox(bead)))
+        _DOOR_CELLS = {"frame": frame, "leaf": leaf}
+    return _DOOR_CELLS
+
+
+def _clip_convex(subject, clip):
+    """Sutherland-Hodgman clip of a polygon by a convex CCW clip polygon."""
+    out = list(subject)
+    m = len(clip)
+    for i in range(m):
+        if not out:
+            break
+        ax, az = clip[i]
+        bx, bz = clip[(i + 1) % m]
+        dx, dz = bx - ax, bz - az
+        inp = out
+        out = []
+        sx, sz = inp[-1]
+        s_in = dx * (sz - az) - dz * (sx - ax) >= -1e-9
+        for ex, ez in inp:
+            e_in = dx * (ez - az) - dz * (ex - ax) >= -1e-9
+            if e_in != s_in:
+                denom = (ex - sx) * dz - (ez - sz) * dx
+                if abs(denom) > 1e-15:
+                    t = ((ax - sx) * dz - (az - sz) * dx) / denom
+                    out.append((sx + t * (ex - sx), sz + t * (ez - sz)))
+            if e_in:
+                out.append((ex, ez))
+            sx, sz, s_in = ex, ez, e_in
+    # drop duplicate consecutive vertices
+    clean = []
+    for p in out:
+        if not clean or (abs(p[0] - clean[-1][0]) + abs(p[1] - clean[-1][1])) > 1e-8:
+            clean.append(p)
+    if len(clean) > 1 and (abs(clean[0][0] - clean[-1][0]) + abs(clean[0][1] - clean[-1][1])) <= 1e-8:
+        clean.pop()
+    return clean if len(clean) >= 3 else []
+
+
+def _band_quads(x0, x1, top_fn, bot_fn, n):
+    """Convex vertical trapezoids following a top/bottom curve in (x, z)."""
+    quads = []
+    for i in range(n):
+        xa = x0 + (x1 - x0) * i / n
+        xb = x0 + (x1 - x0) * (i + 1) / n
+        ta, tb, ba, bb = top_fn(xa), top_fn(xb), bot_fn(xa), bot_fn(xb)
+        if max(ta, tb) <= min(ba, bb) + 1e-6:
+            continue
+        quads.append(((xa, ba), (xb, bb), (xb, tb), (xa, ta)))
+    return quads
+
+
+def _polys_mesh(name, polys, y, mat):
+    if not polys:
+        return None
+    verts, faces = [], []
+    for poly in polys:
+        poly = _ccw(poly)
+        if abs(_poly_area2(poly)) < 1e-10:
+            continue
+        base = len(verts)
+        verts.extend((x, y, z) for x, z in poly)
+        faces.append(tuple(range(base, base + len(poly))))
+    return add_mesh(name, verts, faces, mat) if faces else None
+
+
+def _door_art(name, top_fn, bot_fn, mat, layer, n, x0, x1):
+    """Paint a flank band onto the entry door's real relief levels.
+
+    The band continues behind the door on the shell as before; these two
+    extra meshes step out onto (1) the flat outer frame ring and (2) the flat
+    door leaf, clipped to the rounded contours and leaving the rubber gap,
+    bevels and raised pressed bead visible.  Offsets are 2-5 mm instead of a
+    single sheet floating 11-46 mm off the door.
+    """
+    if x1 <= 1.756 or x0 >= 2.364:
+        return []
+    quads = _band_quads(x0, x1, top_fn, bot_fn, n)
+    if not quads:
+        return []
+    if max(max(q[2][1], q[3][1]) for q in quads) <= 0.52:
+        return []
+    if min(min(q[0][1], q[1][1]) for q in quads) >= 2.335:
+        return []
+    cells = _door_cells()
+    frame_polys, leaf_polys = [], []
+    # 0.7 mm between paint layers (>= 6 depth codes at the default orbit);
+    # leaf layers stay behind the handle base / frame top (-1.031).
+    y_frame = -(1.0 + 0.031 + 0.0032 + 0.0007 * layer)    # 3.2-8.0 mm off frame
+    y_leaf = -(1.0 + 0.023 + 0.0022 + 0.0007 * min(layer, 7.5))  # 2.2-7.5 mm off leaf
+    for quad in quads:
+        bx0, bz0, bx1, bz1 = _bbox(quad)
+        if bx1 <= 1.762 or bx0 >= 2.358 or bz1 <= 0.547 or bz0 >= 2.313:
+            continue
+        for region, cells_r, out in (("frame", cells["frame"], frame_polys),
+                                     ("leaf", cells["leaf"], leaf_polys)):
+            for cell, cb in cells_r:
+                if bx1 < cb[0] or bx0 > cb[2] or bz1 < cb[1] or bz0 > cb[3]:
+                    continue
+                clipped = _clip_convex(quad, cell)
+                if clipped:
+                    out.append(clipped)
+    res = []
+    ob = _polys_mesh(f"{name}_Rdoor_frame", frame_polys, y_frame, mat)
+    if ob:
+        res.append(ob)
+    ob = _polys_mesh(f"{name}_Rdoor_leaf", leaf_polys, y_leaf, mat)
+    if ob:
+        res.append(ob)
+    return res
+
+
+def side_art(name, side, x0, x1, top_fn, bot_fn, mat, layer=0, n=64):
+    """Flank band with the right side fitted onto the entry-door relief.
+
+    The right-flank base layer runs continuously behind the door on the
+    shell; additional patches wrap onto the raised frame ring and leaf.
+    """
+    x0 = max(0.0, min(x0, ART_X_MAX))
+    x1 = max(0.0, min(x1, ART_X_MAX))
+    if x1 - x0 < 0.004:
+        return []
+    if side > 0:
+        ob = side_band(f"{name}_L", BODY_Y + LAYER_STEP * layer, x0, x1,
+                       top_fn, bot_fn, mat, n=n, side=1)
+        return [ob] if ob else []
+    out = [side_band(f"{name}_R", -(BODY_Y + LAYER_STEP * layer), x0, x1,
+                     top_fn, bot_fn, mat, n=n, side=-1)]
+    out += _door_art(name, top_fn, bot_fn, mat, layer, n, x0, x1)
+    return [o for o in out if o]
+
+
+def _lower_mesh_copy(orig, top_z, lower_mat):
+    """Working copy of a mesh cut exactly at z=top_z for the lower paint."""
+    work = orig.copy()
+    work.name = orig.name + "_livery_work"
+    bm = bmesh.new()
+    bm.from_mesh(work)
+    geom = list(bm.verts) + list(bm.edges) + list(bm.faces)
+    bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-5, plane_co=(0.0, 0.0, top_z),
+                           plane_no=(0.0, 0.0, 1.0), clear_inner=False, clear_outer=False)
+    bm.to_mesh(work)
+    bm.free()
+    work.update()
+    work.materials.append(lower_mat)
+    li = len(work.materials) - 1
+    for p in work.polygons:
+        if p.center.z < top_z - 1e-6:
+            p.material_index = li
+    _work_meshes.append(work)
+    return work
 
 
 # ---------------------------------------------------------------------------
@@ -373,6 +631,16 @@ def reset():
         except Exception:
             pass
     overlay_objs = []
+    # restore the original shell/door meshes before dropping the working copies
+    SHELL.data = ORIG_SHELL_MESH
+    for nm, me in ORIG_DOOR_MESHES.items():
+        bpy.data.objects[nm].data = me
+    for me in _work_meshes:
+        try:
+            bpy.data.meshes.remove(me)
+        except Exception:
+            pass
+    _work_meshes.clear()
     for m in list(created_mats):
         try:
             bpy.data.materials.remove(m)
@@ -408,11 +676,16 @@ def apply_scheme(s):
 
     if s["lower"]:
         lower_mat = paint_mat("Livery_" + s["key"] + "_Lower", s["lower"])
-        SHELL.data.materials.append(lower_mat)
-        li = len(SHELL.data.materials) - 1
-        for p in SHELL.data.polygons:
-            if p.center.z < s["split"]:
-                p.material_index = li
+        # Cut the working shell copy exactly on the split plane.  The old
+        # per-polygon-centre assignment coloured whole 1-metre flank triangles,
+        # so the side boundary sat at z~1.40 while the rear sat at s["split"].
+        SHELL.data = _lower_mesh_copy(ORIG_SHELL_MESH, s["split"], lower_mat)
+        if s.get("door_lower"):
+            # Sail: the sea reaches the same waterline on the entry door.
+            for nm in DOOR_PAINT_OBJS:
+                ob = bpy.data.objects.get(nm)
+                if ob is not None:
+                    ob.data = _lower_mesh_copy(ORIG_DOOR_MESHES[nm], s["split"], lower_mat)
         for ob in HATCH_OBJS:
             for i, sl in enumerate(ob.material_slots):
                 if sl.material and sl.material.name in ("Body_PanelWhite", "Body_DoorWhite"):
@@ -429,8 +702,7 @@ def apply_scheme(s):
         # ---- flanks: sun low on each rear quarter + three dune waves ----
         x0, x1 = 0.130, 1.700
         for side, tag in ((-1, "R"), (1, "L")):
-            y = side * 1.006
-            side_sun(f"Livery_Dune_Sun_{tag}", side * 1.0045, 0.720, 1.200, 0.245, m_ochre, side=side)
+            side_sun(f"Livery_Dune_Sun_{tag}", side * BODY_Y, 0.720, 1.200, 0.245, m_ochre, side=side)
 
             def t0(x):
                 t = (x - x0) / (x1 - x0)
@@ -444,9 +716,16 @@ def apply_scheme(s):
                 t = (x - x0) / (x1 - x0)
                 return 1.078 + 0.050 * math.sin(2 * math.pi * t * 1.00 + 0.15)
 
-            side_band(f"Livery_Dune_Sand_{tag}", y, x0, x1, t0, lambda x: 0.800, m_sand, side=side)
-            side_band(f"Livery_Dune_Taupe_{tag}", y, x0, x1, t1, lambda x: t0(x) - 0.011, m_taupe, side=side)
-            side_band(f"Livery_Dune_Peach_{tag}", y, x0, x1, t2, lambda x: t1(x) - 0.011, m_peach, side=side)
+            # Each next band rides 1.5 mm over the previous one: the 11 mm
+            # overlaps no longer z-fight at one depth (which stippled the
+            # dune contours), and every strip keeps the same vertical
+            # extents as before.
+            for k, (nm, top, bot, mat) in enumerate((
+                    ("Sand", t0, lambda x: 0.800, m_sand),
+                    ("Taupe", t1, lambda x: t0(x) - 0.011, m_taupe),
+                    ("Peach", t2, lambda x: t1(x) - 0.011, m_peach))):
+                side_band(f"Livery_Dune_{nm}_{tag}", side * (BODY_Y + LAYER_STEP * k),
+                          x0, x1, top, bot, mat, n=72, side=side)
 
         # ---- front nose: rising sun below the windshield + low dune waves ----
         surf_sun("Livery_Dune_Sun_Front", x_front_prof, +1, 0.420, 1.250, 0.200, m_ochre)
@@ -464,40 +743,44 @@ def apply_scheme(s):
             t = (y - fy0) / (fy1 - fy0)
             return 0.950 + 0.048 * math.sin(2 * math.pi * t * 1.00 + 0.20)
 
-        surf_band("Livery_Dune_Sand_Front", x_front_prof, +1, fy0, fy1, ft0, lambda y: 0.620, m_sand)
-        surf_band("Livery_Dune_Taupe_Front", x_front_prof, +1, fy0, fy1, ft1, lambda y: ft0(y) - 0.010, m_taupe)
-        surf_band("Livery_Dune_Peach_Front", x_front_prof, +1, fy0, fy1, ft2, lambda y: ft1(y) - 0.010, m_peach)
+        surf_band("Livery_Dune_Sand_Front", x_front_prof, +1, fy0, fy1, ft0, lambda y: 0.620, m_sand, off=0.0050)
+        surf_band("Livery_Dune_Taupe_Front", x_front_prof, +1, fy0, fy1, ft1, lambda y: ft0(y) - 0.010, m_taupe, off=0.0075)
+        surf_band("Livery_Dune_Peach_Front", x_front_prof, +1, fy0, fy1, ft2, lambda y: ft1(y) - 0.010, m_peach, off=0.0100)
 
-        # ---- rear wall: sun above the window (behind the rack) + horizon waves ----
+        # ---- rear wall: sun above the window + dune waves ----
         surf_sun("Livery_Dune_Sun_Rear", x_rear_prof, -1, 0.000, 2.070, 0.235, m_ochre)
         ry0, ry1 = FY
 
+        # Same vertical THICKNESS as the flanks: every top uses the flank
+        # formula shifted by +0.145 m, while the rear stack starts at 0.945
+        # (clear above the tail lights) instead of the flanks' 0.800.  Thus
+        # sand / taupe / peach keep the exact flank height at every position
+        # across the rear wall, without hiding the dunes behind the bumper.
+        RSHIFT = 0.945 - 0.800
+
         def rt0(y):
-            t = (y - ry0) / (ry1 - ry0)
-            return 0.995 + 0.018 * math.sin(2 * math.pi * t * 0.90 + 0.60)
+            u = (y - ry0) / (ry1 - ry0)
+            return 0.872 + RSHIFT + 0.026 * math.sin(2 * math.pi * u * 0.95 + 0.45)
 
         def rt1(y):
-            t = (y - ry0) / (ry1 - ry0)
-            return 1.035 + 0.025 * math.sin(2 * math.pi * t * 1.05 + 1.70)
+            u = (y - ry0) / (ry1 - ry0)
+            return 0.968 + RSHIFT + 0.034 * math.sin(2 * math.pi * u * 1.05 + 1.85)
 
         def rt2(y):
-            t = (y - ry0) / (ry1 - ry0)
-            return 1.105 + 0.035 * math.sin(2 * math.pi * t * 1.00 + 0.20)
+            u = (y - ry0) / (ry1 - ry0)
+            return 1.078 + RSHIFT + 0.050 * math.sin(2 * math.pi * u * 1.00 + 0.15)
 
-        surf_band("Livery_Dune_Sand_Rear", x_rear_prof, -1, ry0, ry1, rt0, lambda y: 0.945, m_sand)
-        surf_band("Livery_Dune_Taupe_Rear", x_rear_prof, -1, ry0, ry1, rt1, lambda y: rt0(y) - 0.010, m_taupe)
-        surf_band("Livery_Dune_Peach_Rear", x_rear_prof, -1, ry0, ry1, rt2, lambda y: rt1(y) - 0.010, m_peach)
+        surf_band("Livery_Dune_Sand_Rear", x_rear_prof, -1, ry0, ry1, rt0, lambda y: 0.945, m_sand, off=0.0050)
+        surf_band("Livery_Dune_Taupe_Rear", x_rear_prof, -1, ry0, ry1, rt1, lambda y: rt0(y) - 0.011, m_taupe, off=0.0075)
+        surf_band("Livery_Dune_Peach_Rear", x_rear_prof, -1, ry0, ry1, rt2, lambda y: rt1(y) - 0.011, m_peach, off=0.0100)
 
     elif key == "02_ochre":
         zb, zt = 1.230, 1.420
         za, zaz = 1.435, 1.465
-        # right flank (band rides over the door face)
-        for i, (a, b, y) in enumerate(STRIPE_SEGS_R):
-            side_stripe(f"Livery_Ochre_Band_R{i+1}", y, a, b, zb, zt, m_ochre, side=-1)
-            side_stripe(f"Livery_Ochre_Pin_R{i+1}", y, a, min(b, 2.865), za, zaz, m_taupe, side=-1)
-        # left flank
-        side_stripe("Livery_Ochre_Band_L", 1.006, 0.055, 2.895, zb, zt, m_ochre, side=1)
-        side_stripe("Livery_Ochre_Pin_L", 1.006, 0.055, 2.865, za, zaz, m_taupe, side=1)
+        # both flanks: on the right the band wraps onto the entry-door relief
+        for side in (-1, 1):
+            side_art("Livery_Ochre_Band", side, 0.055, RX[1], lambda x: zt, lambda x: zb, m_ochre, n=56)
+            side_art("Livery_Ochre_Pin", side, 0.055, 2.865, lambda x: zaz, lambda x: za, m_taupe, n=56)
         # front / rear wrap
         surf_grid("Livery_Ochre_Band_Front", x_front_prof, +1, FY[0], FY[1], zb, zt, m_ochre)
         surf_grid("Livery_Ochre_Pin_Front", x_front_prof, +1, FY[0], FY[1], za, zaz, m_taupe)
@@ -507,11 +790,9 @@ def apply_scheme(s):
     elif key == "03_clay":
         zpin = (1.385, 1.420)
         zhair = (1.435, 1.447)
-        for i, (a, b, y) in enumerate(STRIPE_SEGS_R_SHORT):
-            side_stripe(f"Livery_Clay_Pin_R{i+1}", y, a, b, zpin[0], zpin[1], m_taupe, side=-1)
-            side_stripe(f"Livery_Clay_Hair_R{i+1}", y, a, b, zhair[0], zhair[1], m_ochre, side=-1)
-        side_stripe("Livery_Clay_Pin_L", 1.006, 0.055, 2.895, zpin[0], zpin[1], m_taupe, side=1)
-        side_stripe("Livery_Clay_Hair_L", 1.006, 0.055, 2.895, zhair[0], zhair[1], m_ochre, side=1)
+        for side in (-1, 1):
+            side_art("Livery_Clay_Pin", side, 0.055, 2.875, lambda x: zpin[1], lambda x: zpin[0], m_taupe, n=56)
+            side_art("Livery_Clay_Hair", side, 0.055, 2.875, lambda x: zhair[1], lambda x: zhair[0], m_ochre, n=56)
         for nm, surf, out in (("Front", x_front_prof, +1), ("Rear", x_rear_prof, -1)):
             surf_grid(f"Livery_Clay_Pin_{nm}", surf, out, FY[0], FY[1], zpin[0], zpin[1], m_taupe)
             surf_grid(f"Livery_Clay_Hair_{nm}", surf, out, FY[0], FY[1], zhair[0], zhair[1], m_ochre)
@@ -519,11 +800,9 @@ def apply_scheme(s):
     elif key == "04_quiet":
         zpin = (1.245, 1.275)
         zhair = (1.290, 1.302)
-        for i, (a, b, y) in enumerate(STRIPE_SEGS_R_SHORT):
-            side_stripe(f"Livery_Quiet_Pin_R{i+1}", y, a, b, zpin[0], zpin[1], m_ivory, side=-1)
-            side_stripe(f"Livery_Quiet_Hair_R{i+1}", y, a, b, zhair[0], zhair[1], m_ochre, side=-1)
-        side_stripe("Livery_Quiet_Pin_L", 1.006, 0.055, 2.895, zpin[0], zpin[1], m_ivory, side=1)
-        side_stripe("Livery_Quiet_Hair_L", 1.006, 0.055, 2.895, zhair[0], zhair[1], m_ochre, side=1)
+        for side in (-1, 1):
+            side_art("Livery_Quiet_Pin", side, 0.055, 2.875, lambda x: zpin[1], lambda x: zpin[0], m_ivory, n=56)
+            side_art("Livery_Quiet_Hair", side, 0.055, 2.875, lambda x: zhair[1], lambda x: zhair[0], m_ochre, n=56)
         for nm, surf, out in (("Front", x_front_prof, +1), ("Rear", x_rear_prof, -1)):
             surf_grid(f"Livery_Quiet_Pin_{nm}", surf, out, FY[0], FY[1], zpin[0], zpin[1], m_ivory)
             surf_grid(f"Livery_Quiet_Hair_{nm}", surf, out, FY[0], FY[1], zhair[0], zhair[1], m_ochre)
@@ -531,11 +810,9 @@ def apply_scheme(s):
     elif key == "05_sage":
         # Sage & Oat: green lower block, ochre main line + taupe hair (no sun discs)
         zpin, zhair = (1.286, 1.320), (1.328, 1.340)
-        for i, (a, b, y) in enumerate(STRIPE_SEGS_R):
-            side_stripe(f"Livery_Sage_Band_R{i+1}", y, a, b, zpin[0], zpin[1], m_ochre, side=-1)
-            side_stripe(f"Livery_Sage_Hair_R{i+1}", y, a, b, zhair[0], zhair[1], m_taupe, side=-1)
-        side_stripe("Livery_Sage_Band_L", 1.006, 0.055, 2.895, zpin[0], zpin[1], m_ochre, side=1)
-        side_stripe("Livery_Sage_Hair_L", 1.006, 0.055, 2.895, zhair[0], zhair[1], m_taupe, side=1)
+        for side in (-1, 1):
+            side_art("Livery_Sage_Band", side, 0.055, RX[1], lambda x: zpin[1], lambda x: zpin[0], m_ochre, n=56)
+            side_art("Livery_Sage_Hair", side, 0.055, RX[1], lambda x: zhair[1], lambda x: zhair[0], m_taupe, n=56)
         for nm, surf, out in (("Front", x_front_prof, +1), ("Rear", x_rear_prof, -1)):
             surf_grid(f"Livery_Sage_Band_{nm}", surf, out, FY[0], FY[1], zpin[0], zpin[1], m_ochre)
             surf_grid(f"Livery_Sage_Hair_{nm}", surf, out, FY[0], FY[1], zhair[0], zhair[1], m_taupe)
@@ -543,11 +820,9 @@ def apply_scheme(s):
     elif key == "06_terracotta":
         # Terracotta: full terracotta shell, ivory line + gold hair (no sun discs)
         zpin, zhair = (1.286, 1.312), (1.320, 1.330)
-        for i, (a, b, y) in enumerate(STRIPE_SEGS_R):
-            side_stripe(f"Livery_Terracotta_Band_R{i+1}", y, a, b, zpin[0], zpin[1], m_ivory, side=-1)
-            side_stripe(f"Livery_Terracotta_Hair_R{i+1}", y, a, b, zhair[0], zhair[1], m_ochre, side=-1)
-        side_stripe("Livery_Terracotta_Band_L", 1.006, 0.055, 2.895, zpin[0], zpin[1], m_ivory, side=1)
-        side_stripe("Livery_Terracotta_Hair_L", 1.006, 0.055, 2.895, zhair[0], zhair[1], m_ochre, side=1)
+        for side in (-1, 1):
+            side_art("Livery_Terracotta_Band", side, 0.055, RX[1], lambda x: zpin[1], lambda x: zpin[0], m_ivory, n=56)
+            side_art("Livery_Terracotta_Hair", side, 0.055, RX[1], lambda x: zhair[1], lambda x: zhair[0], m_ochre, n=56)
         for nm, surf, out in (("Front", x_front_prof, +1), ("Rear", x_rear_prof, -1)):
             surf_grid(f"Livery_Terracotta_Band_{nm}", surf, out, FY[0], FY[1], zpin[0], zpin[1], m_ivory)
             surf_grid(f"Livery_Terracotta_Hair_{nm}", surf, out, FY[0], FY[1], zhair[0], zhair[1], m_ochre)
@@ -555,11 +830,9 @@ def apply_scheme(s):
     elif key == "07_slate":
         # Mist & Slate: cool two-tone, ivory line + brass/ochre hair (no sun discs)
         zpin, zhair = (1.306, 1.330), (1.338, 1.350)
-        for i, (a, b, y) in enumerate(STRIPE_SEGS_R):
-            side_stripe(f"Livery_Slate_Band_R{i+1}", y, a, b, zpin[0], zpin[1], m_ivory, side=-1)
-            side_stripe(f"Livery_Slate_Hair_R{i+1}", y, a, b, zhair[0], zhair[1], m_ochre, side=-1)
-        side_stripe("Livery_Slate_Band_L", 1.006, 0.055, 2.895, zpin[0], zpin[1], m_ivory, side=1)
-        side_stripe("Livery_Slate_Hair_L", 1.006, 0.055, 2.895, zhair[0], zhair[1], m_ochre, side=1)
+        for side in (-1, 1):
+            side_art("Livery_Slate_Band", side, 0.055, RX[1], lambda x: zpin[1], lambda x: zpin[0], m_ivory, n=56)
+            side_art("Livery_Slate_Hair", side, 0.055, RX[1], lambda x: zhair[1], lambda x: zhair[0], m_ochre, n=56)
         for nm, surf, out in (("Front", x_front_prof, +1), ("Rear", x_rear_prof, -1)):
             surf_grid(f"Livery_Slate_Band_{nm}", surf, out, FY[0], FY[1], zpin[0], zpin[1], m_ivory)
             surf_grid(f"Livery_Slate_Hair_{nm}", surf, out, FY[0], FY[1], zhair[0], zhair[1], m_ochre)
@@ -567,11 +840,9 @@ def apply_scheme(s):
     elif key == "08_bordeaux":
         # Bordeaux & Brass: full wine shell, ivory door/hatches, gold band + ivory hair
         zpin, zhair = (1.286, 1.312), (1.320, 1.332)
-        for i, (a, b, y) in enumerate(STRIPE_SEGS_R):
-            side_stripe(f"Livery_Bordeaux_Band_R{i+1}", y, a, b, zpin[0], zpin[1], m_ochre, side=-1)
-            side_stripe(f"Livery_Bordeaux_Hair_R{i+1}", y, a, b, zhair[0], zhair[1], m_ivory, side=-1)
-        side_stripe("Livery_Bordeaux_Band_L", 1.006, 0.055, 2.895, zpin[0], zpin[1], m_ochre, side=1)
-        side_stripe("Livery_Bordeaux_Hair_L", 1.006, 0.055, 2.895, zhair[0], zhair[1], m_ivory, side=1)
+        for side in (-1, 1):
+            side_art("Livery_Bordeaux_Band", side, 0.055, RX[1], lambda x: zpin[1], lambda x: zpin[0], m_ochre, n=56)
+            side_art("Livery_Bordeaux_Hair", side, 0.055, RX[1], lambda x: zhair[1], lambda x: zhair[0], m_ivory, n=56)
         for nm, surf, out in (("Front", x_front_prof, +1), ("Rear", x_rear_prof, -1)):
             surf_grid(f"Livery_Bordeaux_Band_{nm}", surf, out, FY[0], FY[1], zpin[0], zpin[1], m_ochre)
             surf_grid(f"Livery_Bordeaux_Hair_{nm}", surf, out, FY[0], FY[1], zhair[0], zhair[1], m_ivory)

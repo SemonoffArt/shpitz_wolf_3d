@@ -40,7 +40,9 @@ POSTER_SCHEMES = [
         swatches=[("пудра", "#EFDCD7", "небо/кузов"), ("песок", "#D9B48C", "горизонт"),
                   ("тиль-зелёный", "#4F696A", "море"), ("белый", "#FAF7EF", "паруса"),
                   ("сигнальный", "#D8412C", "корпус")],
-        base="#EAD5CE", lower="#3E5759", split=1.43, seam="#BFA79C",
+        # The sea is cut at 1.448 m on shell and entry door; the painted lap
+        # reaches 1.452, i.e. 16 mm over the sand strip (bottom 1.436).
+        base="#EAD5CE", lower="#3E5759", split=1.448, door_lower=True, seam="#BFA79C",
         panel="#EAD5CE", door="#EAD5CE", hatch="#3E5759",
         emboss="#FFF6EE", shadow="#6B4E46",
         awn_fabric="#2C4345", awn_dark="#18292B", awn_web="#18292B", ink="#F6ECE2",
@@ -156,21 +158,9 @@ def apply_poster(key, s, rl, COL):
         return side * (BASE_Y + STEP * layer)
 
     def band_range(name, side, x0, x1, top_fn, bot_fn, mat, layer=0, n=64):
-        """Flat band on a flank; the right flank is split around the door face."""
-        if x1 - x0 < 0.004:
-            return []
-        if side > 0:
-            return [side_band(f"{name}_L", yside(side, layer), x0, x1,
-                              top_fn, bot_fn, mat, n=n, side=1)]
-        out = []
-        for a, b, yb in SEGS:
-            lo, hi = max(a, x0), min(b, x1)
-            if hi - lo < 0.004:
-                continue
-            m = max(6, int(round(n * (hi - lo) / max(0.05, x1 - x0))))
-            out.append(side_band(f"{name}_R{len(out) + 1}", yb - STEP * layer,
-                                 lo, hi, top_fn, bot_fn, mat, n=m, side=-1))
-        return out
+        """Flank band; on the right it wraps onto the real entry-door relief
+        (frame ring + leaf, clipped to their rounded contours) via side_art."""
+        return rl["side_art"](name, side, x0, x1, top_fn, bot_fn, mat, layer=layer, n=n)
 
     def band(name, side, top_fn, bot_fn, mat, layer=0, n=84):
         return band_range(name, side, RX[0], RX[1], top_fn, bot_fn, mat, layer=layer, n=n)
@@ -339,6 +329,8 @@ def apply_poster(key, s, rl, COL):
         m_ink = paint("IslandInk", "#1E3038")
         m_deepsea = paint("DeepSea", "#2F4648")
         m_lightsea = paint("LightSea", "#4A6667")
+        m_sea = paint("SeaWrap", s["lower"])   # same teal as the lower shell
+        SEA_TOP = s["split"] + 0.003           # 1.452: laps 16 mm over the sand
 
         def sailboat_side(t, side):
             # hull, sails, mast, reflection and the thin horizon/ripples
@@ -371,6 +363,10 @@ def apply_poster(key, s, rl, COL):
             # sand horizon + fine ivory glint just under the windows
             band(f"Sail_Sand_{t}", side, lambda x: 1.486, lambda x: 1.436, m_sand, layer=1, n=96)
             band(f"Sail_Horizon_{t}", side, lambda x: 1.502, lambda x: 1.494, m_white, layer=2, n=96)
+            # sea lapping over the sand: 1.40..SEA_TOP, painted above the sand
+            # (layer 1.5) and wrapped onto the entry door's frame + leaf
+            band_range(f"Sail_SeaWrap_{t}", side, 0.0, RX[1],
+                       lambda x: SEA_TOP, lambda x: 1.40, m_sea, layer=1.5, n=40)
             # dark islands sitting on the horizon near the rear
             isl = _ridge([(0.20, 0.13, 0.035), (0.34, 0.17, 0.052),
                           (0.50, 0.14, 0.035), (0.64, 0.10, 0.020)], base=1.435)
@@ -395,6 +391,7 @@ def apply_poster(key, s, rl, COL):
         # front: sand horizon, islands on the left, sailboat right of centre
         sband("Sail_SandFront", xf, +1, FY[0], FY[1], lambda y: 1.486, lambda y: 1.436, m_sand, layer=1, ny=46)
         sband("Sail_HorizonFront", xf, +1, FY[0], FY[1], lambda y: 1.502, lambda y: 1.494, m_white, layer=2, ny=46)
+        sband("Sail_SeaWrapFront", xf, +1, FY[0], FY[1], lambda y: SEA_TOP, lambda y: 1.40, m_sea, layer=1.5, ny=40, nz=3)
         fisl = _ridge([(-0.74, 0.12, 0.032), (-0.60, 0.16, 0.050),
                        (-0.44, 0.12, 0.036), (-0.32, 0.08, 0.022)], base=1.435)
         sband("Sail_IslandsFront", xf, +1, -0.90, -0.20, fisl, lambda y: 1.425, m_ink, layer=2, ny=30)
@@ -422,12 +419,14 @@ def apply_poster(key, s, rl, COL):
             sline(f"Sail_SeaLineFront{i}", xf, +1, yy - 0.10, 0.92 + 0.07 * (i % 2),
                   yy + 0.10, 0.92 + 0.07 * (i % 2), 0.010, m_lightsea, layer=1, ny=8)
 
-        # rear: a compact poster scene below the panoramic window
-        sband("Sail_SandRear", xr, -1, FY[0], FY[1], lambda y: 1.352, lambda y: 1.305, m_sand, layer=1, ny=44)
-        sband("Sail_HorizonRear", xr, -1, FY[0], FY[1], lambda y: 1.365, lambda y: 1.358, m_white, layer=2, ny=44)
+        # rear: sand + horizon sit at the SAME heights as both flanks
+        # (1.436-1.486 and 1.494-1.502); the painted sea reaches 1.452
+        sband("Sail_SandRear", xr, -1, FY[0], FY[1], lambda y: 1.486, lambda y: 1.436, m_sand, layer=1, ny=44)
+        sband("Sail_HorizonRear", xr, -1, FY[0], FY[1], lambda y: 1.502, lambda y: 1.494, m_white, layer=2, ny=44)
+        sband("Sail_SeaWrapRear", xr, -1, FY[0], FY[1], lambda y: SEA_TOP, lambda y: 1.40, m_sea, layer=1.5, ny=44, nz=3)
         risl = _ridge([(-0.82, 0.12, 0.030), (-0.66, 0.17, 0.048),
-                       (-0.48, 0.15, 0.036), (-0.34, 0.10, 0.022)], base=1.30)
-        sband("Sail_IslandsRear", xr, -1, -0.94, -0.24, risl, lambda y: 1.29, m_ink, layer=2, ny=28)
+                       (-0.48, 0.15, 0.036), (-0.34, 0.10, 0.022)], base=1.435)
+        sband("Sail_IslandsRear", xr, -1, -0.94, -0.24, risl, lambda y: 1.425, m_ink, layer=2, ny=28)
         ry = 0.30
         sband("Sail_HullRear", xr, -1, ry - 0.19, ry + 0.19,
               lambda y: 0.948 + 0.010 * ((y - ry) / 0.19) ** 2,
