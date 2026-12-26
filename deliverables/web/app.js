@@ -25,9 +25,9 @@ const LIVERIES = [
     id: '01_dune', file: 'livery_01_dune.glb',
     dock: 'Дюна', dockSub: 'Dune',
     name: '«Дюна»', sub: 'Dune · живописный минимализм', badge: 'Концепт 01', index: '01 / 14',
-    desc: 'Тёплый ivory-кузов; на обоих бортах у кормы — охра-солнце и три волны дюн. Волны огибают низ носа, на корме солнце встаёт над панорамным окном, а под ним идёт горизонт.',
+    desc: 'Тёплый ivory-кузов; на обоих бортах у кормы — охра-солнце и три волны дюн. Волны огибают низ носа; на корме солнце убрано — остались только те же три полосы дюн под панорамным окном, на одной высоте с бортами.',
     palette: [['ivory', '#F6F1E6'], ['охра', '#DBA13E'], ['персик', '#F0C9A4'], ['тауп', '#9A8D79'], ['песок', '#D7C49D']],
-    note: 'Солнце Ø 49 см на бортах, Ø 47 см на корме, Ø 40 см на носу. Маркиза — тауп.',
+    note: 'Солнце Ø 49 см на бортах, Ø 40 см на носу; на корме солнца нет. Маркиза — тауп.',
     dots: ['#F6F1E6', '#DBA13E', '#F0C9A4', '#9A8D79', '#D7C49D'],
   },
   {
@@ -1006,6 +1006,7 @@ scene.add(vehicleGroup);
 
 const vehicles = new Map();
 const loadingPromises = new Map();
+const prefetchRuns = new Map();
 const loader = new GLTFLoader();
 let currentId = null;
 let currentWrapper = null;
@@ -1267,14 +1268,20 @@ async function selectLivery(id, opts = {}) {
 }
 
 // Trailer switch: WOLF <-> GROSS.  Keeps the selected livery theme; the GROSS
-// GLB for that theme is loaded on demand, the WOLF one is usually cached.
+// GLB for that theme is loaded now, and choosing GROSS also starts warming all
+// of its 15 variants (white + 14 themes) so every livery opens instantly.
 function selectModel(model) {
   if (!MODELS[model]) return Promise.resolve(false);
   if (model === currentModel && currentWrapper) {
     updateModelUI();
+    prefetchLiveries(model);
     return Promise.resolve(true);
   }
-  return selectLivery(currentId || 'white', { model }).then(() => currentModel === model);
+  return selectLivery(currentId || 'white', { model }).then(() => {
+    if (currentModel !== model) return false;
+    prefetchLiveries(model);
+    return true;
+  });
 }
 
 function syncTrailerQuery() {
@@ -1898,22 +1905,39 @@ function animate() {
 
 /* ── Boot ─────────────────────────────────────────────────────────────── */
 // Progressive loading: the white factory model is all that is needed for the
-// first frame.  The other liveries are fetched one by one after the curtain is
-// lifted (and immediately on demand when clicked); each GLB is cached.
-async function prefetchLiveries() {
-  // Warm only the WOLF variants in the background (the original behaviour).
-  // GROSS GLBs are fetched on demand for the currently selected theme, so a
-  // visitor who never opens GROSS downloads none of the second model's ~96 MB.
-  for (const l of LIVERIES.slice(1)) {
-    const key = vehicleKey('wolf', l.id);
-    if (vehicles.has(key)) continue;
-    try {
-      await ensureLivery(l, 'wolf');
-    } catch (err) {
-      console.warn('Livery prefetch failed:', l.id, err);
+// first frame.  WOLF's remaining liveries are warmed after the curtain lifts.
+// Choosing GROSS explicitly starts the same kind of background queue for ALL
+// 15 GROSS variants (gross_white + 14 gross_livery_*), so its оформление is
+// preloaded in advance instead of waiting for each livery button click.  A
+// visitor who never opens GROSS still downloads none of the second model.
+function prefetchLiveries(model = 'wolf') {
+  if (!MODELS[model]) return Promise.resolve();
+  if (prefetchRuns.has(model)) return prefetchRuns.get(model);
+  let interrupted = false;
+  const run = (async () => {
+    // WOLF white is the boot model; GROSS white is only fetched once GROSS is
+    // chosen, so its queue includes LIVERIES[0] too.
+    const list = model === 'gross' ? LIVERIES : LIVERIES.slice(1);
+    for (const l of list) {
+      if (currentModel !== model) { interrupted = true; break; }
+      const key = vehicleKey(model, l.id);
+      if (vehicles.has(key)) continue;
+      try {
+        await ensureLivery(l, model);
+      } catch (err) {
+        console.warn('Livery prefetch failed:', model, l.id, err);
+      }
+      if (currentModel !== model) { interrupted = true; break; }
+      await new Promise((r) => setTimeout(r, 90));
     }
-    await new Promise((r) => setTimeout(r, 90));
-  }
+  })().finally(() => {
+    prefetchRuns.delete(model);
+    // If the visitor switched away and back while the last GLB was in flight,
+    // resume the queue (already cached variants are skipped).
+    if (interrupted && currentModel === model) setTimeout(() => prefetchLiveries(model), 0);
+  });
+  prefetchRuns.set(model, run);
+  return run;
 }
 
 async function boot() {
@@ -1954,9 +1978,10 @@ async function boot() {
     loaderEl.classList.add('hidden');
     loaderEl.setAttribute('aria-hidden', 'true');
     setTimeout(() => { loaderEl.style.display = 'none'; }, 800);
-    // warm the remaining variants in the background, starting shortly after
-    // the model is on screen; a click on any variant jumps the queue anyway
-    setTimeout(() => { prefetchLiveries(); }, 650);
+    // Warm the remaining WOLF variants shortly after the model is on screen.
+    // (For ?trailer=gross, selectModel('gross') above already started the
+    // GROSS preload queue; switching models later starts that model's queue.)
+    setTimeout(() => { if (currentModel === 'wolf') prefetchLiveries('wolf'); }, 650);
 
     // keyboard users: focus the active livery tab once the scene is live
     const active = liveryList.querySelector('[aria-selected="true"]');
@@ -1976,10 +2001,11 @@ window.__trailer = {
   select: (model, id) => selectLivery(id, { model }),
   cached: () => Array.from(vehicles.keys()),
   loaded: (model = currentModel) => LIVERIES.filter((l) => vehicles.has(vehicleKey(model, l.id))).map((l) => l.id),
+  prefetching: (model = currentModel) => prefetchRuns.has(model),
   files: (model = currentModel) => Object.fromEntries(LIVERIES.map((l) => [l.id, './assets/models/' + modelFile(l, model)])),
   // Wrapper-local bounding boxes of named GLB parts (QA: geometry of both
   // bodies, hatch presence, window positions, GROSS emboss).
-  meshBoxes: (prefixes) => {
+  meshBoxes: (prefixes, exact = false) => {
     const w = currentWrapper;
     if (!w) return {};
     w.updateWorldMatrix(true, true);
@@ -1987,10 +2013,10 @@ window.__trailer = {
     const acc = {};
     w.traverse((o) => {
       if (!o.isMesh || !o.name) return;
-      const hit = prefixes.some((p) => o.name.startsWith(p));
+      const hit = prefixes.some((p) => exact ? o.name === p : o.name.startsWith(p));
       if (!hit) return;
       const b = new THREE.Box3().setFromObject(o).applyMatrix4(inv);
-      const key = prefixes.find((p) => o.name.startsWith(p));
+      const key = prefixes.find((p) => exact ? o.name === p : o.name.startsWith(p));
       const cur = acc[key] || (acc[key] = { count: 0, min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] });
       cur.count += 1;
       for (let i = 0; i < 3; i += 1) {

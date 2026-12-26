@@ -1,4 +1,4 @@
-"""Geometry QA for the turn-38 livery fixes (WOLF and GROSS).
+"""Geometry QA for the turn-39 livery fixes (WOLF and GROSS).
 
 Run on each delivered blend (never saves):
   blender -b deliverables/Shpitz_Wolf.blend -P _work/tools/livery_theme_qa.py
@@ -6,8 +6,11 @@ Run on each delivered blend (never saves):
 
 Checks, in the actual applied livery state (the same state the exporter bakes):
   * exact lower-colour split on shell (rear/side/flank) and Sail entry door;
-  * Dune flank/rear dune bands have identical vertical thickness profiles;
-  * Dune rear/front suns are concentric, smooth and clear of the shell;
+  * Dune rear dune bands sit at the SAME absolute heights as the flanks and
+    the rear sun is gone; the three remaining suns (2 side + front) are solid
+    (front ring subdivided, smooth, clear of the shell);
+  * separators on themes 02-08 + Sail sand/horizon/sea-lap reach the real
+    rear/front flank edges, while right-side lines still wrap onto the door;
   * Sail sand strip is at the same z on all four walls; the sea material and
     sea lap cover past the sand bottom (no white gap, 15 mm overlap);
   * every drawing that crosses the right-hand entry door is split into a
@@ -206,14 +209,29 @@ ok(f"{MODEL}_dune_rear_dune_stripes_match_flank_vertical_thickness",
    all(d["max_thickness_error_mm"] < 0.35 and abs(d["side_thickness_min_max"][0] - d["rear_thickness_min_max"][0]) < 0.0004
        and abs(d["side_thickness_min_max"][1] - d["rear_thickness_min_max"][1]) < 0.0004 for d in dune_bands.values()),
    dune_bands)
-ok(f"{MODEL}_dune_three_layered_dune_stripes_keep_flank_thickness_and_stay_above_lights",
-   abs(dune_bands["Sand"]["rear_bottom"] - 0.945) < 1e-4 and dune_bands["Peach"]["rear_top"][1] < 1.31,
+ok(f"{MODEL}_dune_three_layered_dune_stripes_start_at_flank_bottom_0p800",
+    abs(dune_bands["Sand"]["rear_bottom"] - 0.800) < 1e-4
+    and abs(dune_bands["Sand"]["rear_bottom"] - dune_bands["Sand"]["side_bottom"]) < 1e-4,
    {k: {"rear_bottom": v["rear_bottom"], "rear_top": v["rear_top"]} for k, v in dune_bands.items()})
+same_level = {}
+for nm, d in dune_bands.items():
+    same_level[nm] = {
+        "side_bottom": d["side_bottom"], "rear_bottom": d["rear_bottom"],
+        "side_top": d["side_top"], "rear_top": d["rear_top"],
+        "bottom_diff_mm": fmt(1000 * abs(d["side_bottom"] - d["rear_bottom"])),
+        "top_range_diff_mm": fmt(1000 * max(abs(d["side_top"][0] - d["rear_top"][0]), abs(d["side_top"][1] - d["rear_top"][1]))),
+    }
+ok(f"{MODEL}_dune_rear_stripes_sit_at_same_absolute_heights_as_flank_stripes",
+   all(x["bottom_diff_mm"] < 0.1 and x["top_range_diff_mm"] < 0.1 for x in same_level.values()), same_level)
 
 # Sun clearance against Body_Shell
 she = bpy.data.objects["Body_Shell"]
 dg = bpy.context.evaluated_depsgraph_get()
-for nm, outward in (("Livery_Dune_Sun_Rear", -1), ("Livery_Dune_Sun_Front", +1)):
+dune_sun_names = sorted(o.name for o in RL.overlay_objs if "Dune_Sun" in o.name)
+ok(f"{MODEL}_dune_rear_sun_removed_three_suns_remain_side_two_and_front",
+   dune_sun_names == ["Livery_Dune_Sun_Front", "Livery_Dune_Sun_L", "Livery_Dune_Sun_R"]
+   and not any("Sun_Rear" in o.name for o in RL.overlay_objs), {"suns": dune_sun_names})
+for nm, outward in (("Livery_Dune_Sun_Front", +1),):
     ob = bpy.data.objects[nm]
     me = ob.data
     min_clear = 1e9
@@ -286,7 +304,64 @@ order_ok = (order["right_body_lap_y"][0] < order["right_body_lap_y"][1]
 ok(f"{MODEL}_sail_sea_lap_is_painted_in_front_of_sand_on_all_walls_and_door_relief", order_ok, order)
 
 # ---------------------------------------------------------------------------
-# 4. Door-relief artwork for every theme
+# 4. Narrow side separators run to the real rear/front edges of the flanks
+# ---------------------------------------------------------------------------
+EDGE_LINES = {
+    "02_ochre": ["Livery_Ochre_Band", "Livery_Ochre_Pin"],
+    "03_clay": ["Livery_Clay_Pin", "Livery_Clay_Hair"],
+    "04_quiet": ["Livery_Quiet_Pin", "Livery_Quiet_Hair"],
+    "05_sage": ["Livery_Sage_Band", "Livery_Sage_Hair"],
+    "06_terracotta": ["Livery_Terracotta_Band", "Livery_Terracotta_Hair"],
+    "07_slate": ["Livery_Slate_Band", "Livery_Slate_Hair"],
+    "08_bordeaux": ["Livery_Bordeaux_Band", "Livery_Bordeaux_Hair"],
+    "10_sail": ["Sail_Sand_R", "Sail_Sand_L", "Sail_Horizon_R", "Sail_Horizon_L", "Sail_SeaWrap_R", "Sail_SeaWrap_L"],
+}
+edge_report = {}
+edges_ok = True
+door_layers_ok = True
+for key, prefixes in EDGE_LINES.items():
+    RL.apply_scheme(SCHEMES[key])
+    for pref in prefixes:
+        sail = pref.startswith("Sail_")
+        sides = [(pref[-1], pref + "_" + pref[-1])] if sail else [("R", pref + "_R"), ("L", pref + "_L")]
+        doorbase = pref if sail else pref + "_R"
+        for tag, body in sides:
+            ob = bpy.data.objects.get(body)
+            if ob is None or not ob.data.vertices:
+                edge_report[body] = {"missing": True}
+                edges_ok = False
+                continue
+            vs = [v.co.copy() for v in ob.data.vertices]
+            zb = min(v.z for v in vs)
+            zt = max(v.z for v in vs)
+            corners = [(RL.x_rear_prof(zb), zb), (RL.x_front_prof(zb), zb),
+                       (RL.x_rear_prof(zt), zt), (RL.x_front_prof(zt), zt)]
+            errs = [min(((v.x - cx) ** 2 + (v.z - cz) ** 2) ** 0.5 for v in vs) for cx, cz in corners]
+            ysign_ok = all((v.y < -1.0) if tag == "R" else (v.y > 1.0) for v in vs)
+            # the visible span must cover the full real flank at both z rows
+            span_ok = (abs(min(v.x for v in vs) - min(RL.x_rear_prof(zb), RL.x_rear_prof(zt))) < 1e-5
+                       and abs(max(v.x for v in vs) - max(RL.x_front_prof(zb), RL.x_front_prof(zt))) < 1e-5)
+            okline = max(errs) < 1e-5 and span_ok and ysign_ok
+            edges_ok = edges_ok and okline
+            edge_report[body] = {
+                "z": [fmt(zb), fmt(zt)], "x": [fmt(min(v.x for v in vs)), fmt(max(v.x for v in vs))],
+                "rear_edge": [fmt(RL.x_rear_prof(zb)), fmt(RL.x_rear_prof(zt))],
+                "front_edge": [fmt(RL.x_front_prof(zb)), fmt(RL.x_front_prof(zt))],
+                "corner_err_mm": fmt(1000 * max(errs)), "ok": okline,
+            }
+        if tag == "R":
+            fr = bpy.data.objects.get(doorbase + "_Rdoor_frame")
+            lf = bpy.data.objects.get(doorbase + "_Rdoor_leaf")
+            has = bool(fr and lf and fr.data.vertices and lf.data.vertices)
+            edge_report[doorbase + "_door"] = has
+            door_layers_ok = door_layers_ok and has
+ok(f"{MODEL}_side_separator_lines_themes02to08_and_sail_reach_real_front_and_rear_edges",
+   edges_ok and len(edge_report) >= 30, edge_report)
+ok(f"{MODEL}_right_side_edge_lines_still_wrap_onto_door_frame_and_leaf_relief", door_layers_ok,
+   {k: v for k, v in edge_report.items() if k.endswith("_door")})
+
+# ---------------------------------------------------------------------------
+# 5. Door-relief artwork for every theme
 # ---------------------------------------------------------------------------
 EXPECT_DOOR = {"02_ochre", "03_clay", "04_quiet", "05_sage", "06_terracotta", "07_slate", "08_bordeaux",
                "09_sunset", "10_sail", "11_fuji", "12_peaks"}

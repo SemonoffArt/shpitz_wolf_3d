@@ -407,7 +407,7 @@ def _band_quads(x0, x1, top_fn, bot_fn, n):
     return quads
 
 
-def _polys_mesh(name, polys, y, mat):
+def _polys_mesh(name, polys, y, mat, flip=False):
     if not polys:
         return None
     verts, faces = [], []
@@ -415,6 +415,8 @@ def _polys_mesh(name, polys, y, mat):
         poly = _ccw(poly)
         if abs(_poly_area2(poly)) < 1e-10:
             continue
+        if flip:
+            poly = list(reversed(poly))
         base = len(verts)
         verts.extend((x, y, z) for x, z in poly)
         faces.append(tuple(range(base, base + len(poly))))
@@ -430,14 +432,20 @@ def _door_art(name, top_fn, bot_fn, mat, layer, n, x0, x1):
     bevels and raised pressed bead visible.  Offsets are 2-5 mm instead of a
     single sheet floating 11-46 mm off the door.
     """
-    if x1 <= 1.756 or x0 >= 2.364:
-        return []
     quads = _band_quads(x0, x1, top_fn, bot_fn, n)
+    return _door_art_quads(name, quads, mat, layer)
+
+
+def _door_art_quads(name, quads, mat, layer):
+    """Door frame-ring + leaf layers clipped from ready convex (x,z) quads."""
     if not quads:
         return []
-    if max(max(q[2][1], q[3][1]) for q in quads) <= 0.52:
+    all_bb = _bbox([p for q in quads for p in q])
+    if all_bb[2] <= 1.756 or all_bb[0] >= 2.364:
         return []
-    if min(min(q[0][1], q[1][1]) for q in quads) >= 2.335:
+    if all_bb[3] <= 0.52:
+        return []
+    if all_bb[1] >= 2.335:
         return []
     cells = _door_cells()
     frame_polys, leaf_polys = [], []
@@ -465,6 +473,48 @@ def _door_art(name, top_fn, bot_fn, mat, layer, n, x0, x1):
     if ob:
         res.append(ob)
     return res
+
+
+def _edge_strip_quads(x_left_fn, x_right_fn, z_bot, z_top, n):
+    """Quads of a horizontal flank stripe reaching the real rear/front edges.
+
+    The left/right ends follow the body profile at z_bot and z_top (vertical
+    rear corner x=0 and the swept front edge on WOLF, vertical x=2.800 wall on
+    GROSS); the quad grid bilinearly spans the trapezoid between them.
+    """
+    xlb, xrb = x_left_fn(z_bot), x_right_fn(z_bot)
+    xlt, xrt = x_left_fn(z_top), x_right_fn(z_top)
+    quads = []
+    for i in range(n):
+        u0, u1 = i / n, (i + 1) / n
+        quads.append((
+            (xlb + (xrb - xlb) * u0, z_bot),
+            (xlb + (xrb - xlb) * u1, z_bot),
+            (xlt + (xrt - xlt) * u1, z_top),
+            (xlt + (xrt - xlt) * u0, z_top),
+        ))
+    return quads
+
+
+def side_line_to_edges(name, side, z_bot, z_top, mat, layer=0, n=96,
+                       x_left_fn=None, x_right_fn=None):
+    """Narrow side separator/line extended to BOTH edges of the flank.
+
+    Uses the real profile at the stripe's bottom/top: rear edge x_rear_prof(z)
+    (0 m at pinstripe heights) and front edge x_front_prof(z) (~2.94-2.99 m
+    WOLF, 2.800 m GROSS) instead of the old short 0.055..2.72-2.895 m span.
+    Right-side lines still wrap onto the entry-door frame/leaf relief.
+    """
+    x_left_fn = x_left_fn or x_rear_prof
+    x_right_fn = x_right_fn or x_front_prof
+    quads = _edge_strip_quads(x_left_fn, x_right_fn, z_bot, z_top, n)
+    y = (BODY_Y + LAYER_STEP * layer)
+    if side > 0:
+        ob = _polys_mesh(f"{name}_L", quads, y, mat, flip=True)
+        return [ob] if ob else []
+    out = [_polys_mesh(f"{name}_R", quads, -y, mat)]
+    out += _door_art_quads(name, quads, mat, layer)
+    return [o for o in out if o]
 
 
 def side_art(name, side, x0, x1, top_fn, bot_fn, mat, layer=0, n=64):
@@ -514,9 +564,9 @@ def _lower_mesh_copy(orig, top_z, lower_mat):
 SCHEMES = [
     dict(
         key="01_dune", name="«Дюна»", sub="Dune · живописный минимализм",
-        desc="Тёплый ivory-кузов; на кормовом борту — охра-солнце и три волны дюн (песок, тауп, персик), "
-             "как в референсе. Волны продолжаются по низу носа, солнце — на носу и над кормой; маркиза — тауп. "
-             "Дверь, лючки и окна чистые.",
+        desc="Тёплый ivory-кузов; на обоих бортах у кормы — охра-солнце и три волны дюн (песок, тауп, персик), "
+             "как в референсе. Волны огибают низ носа; на корме — только те же три полосы дюн на одной высоте "
+             "с бортами, без солнца. Маркиза — тауп. Дверь, лючки и окна чистые.",
         swatches=[("ivory", "#F6F1E6", "sky"), ("охра", "#DBA13E", "sun"), ("персик", "#F0C9A4", "dune"),
                   ("тауп", "#9A8D79", "ridge"), ("песок", "#D7C49D", "sand")],
         base="#F5F0E4", lower=None, split=0.0, seam="#B9AE9A",
@@ -747,40 +797,37 @@ def apply_scheme(s):
         surf_band("Livery_Dune_Taupe_Front", x_front_prof, +1, fy0, fy1, ft1, lambda y: ft0(y) - 0.010, m_taupe, off=0.0075)
         surf_band("Livery_Dune_Peach_Front", x_front_prof, +1, fy0, fy1, ft2, lambda y: ft1(y) - 0.010, m_peach, off=0.0100)
 
-        # ---- rear wall: sun above the window + dune waves ----
-        surf_sun("Livery_Dune_Sun_Rear", x_rear_prof, -1, 0.000, 2.070, 0.235, m_ochre)
+        # ---- rear wall: dune waves only (no sun, per latest customer request) ----
         ry0, ry1 = FY
 
-        # Same vertical THICKNESS as the flanks: every top uses the flank
-        # formula shifted by +0.145 m, while the rear stack starts at 0.945
-        # (clear above the tail lights) instead of the flanks' 0.800.  Thus
-        # sand / taupe / peach keep the exact flank height at every position
-        # across the rear wall, without hiding the dunes behind the bumper.
-        RSHIFT = 0.945 - 0.800
-
+        # Same absolute HEIGHTS as the flanks: sand starts at z=0.800 and the
+        # three wave tops use the flank formulas over the same 0..1 cycle.
+        # Rear ranges equal the flank ranges (0.800-0.898 / 0.835-1.002 /
+        # 0.923-1.128 m); the rear wall simply has no sun disc.
         def rt0(y):
             u = (y - ry0) / (ry1 - ry0)
-            return 0.872 + RSHIFT + 0.026 * math.sin(2 * math.pi * u * 0.95 + 0.45)
+            return 0.872 + 0.026 * math.sin(2 * math.pi * u * 0.95 + 0.45)
 
         def rt1(y):
             u = (y - ry0) / (ry1 - ry0)
-            return 0.968 + RSHIFT + 0.034 * math.sin(2 * math.pi * u * 1.05 + 1.85)
+            return 0.968 + 0.034 * math.sin(2 * math.pi * u * 1.05 + 1.85)
 
         def rt2(y):
             u = (y - ry0) / (ry1 - ry0)
-            return 1.078 + RSHIFT + 0.050 * math.sin(2 * math.pi * u * 1.00 + 0.15)
+            return 1.078 + 0.050 * math.sin(2 * math.pi * u * 1.00 + 0.15)
 
-        surf_band("Livery_Dune_Sand_Rear", x_rear_prof, -1, ry0, ry1, rt0, lambda y: 0.945, m_sand, off=0.0050)
+        surf_band("Livery_Dune_Sand_Rear", x_rear_prof, -1, ry0, ry1, rt0, lambda y: 0.800, m_sand, off=0.0050)
         surf_band("Livery_Dune_Taupe_Rear", x_rear_prof, -1, ry0, ry1, rt1, lambda y: rt0(y) - 0.011, m_taupe, off=0.0075)
         surf_band("Livery_Dune_Peach_Rear", x_rear_prof, -1, ry0, ry1, rt2, lambda y: rt1(y) - 0.011, m_peach, off=0.0100)
 
     elif key == "02_ochre":
         zb, zt = 1.230, 1.420
         za, zaz = 1.435, 1.465
-        # both flanks: on the right the band wraps onto the entry-door relief
+        # both flanks: full length to the real rear/front edges; right side
+        # still wraps onto the entry-door relief
         for side in (-1, 1):
-            side_art("Livery_Ochre_Band", side, 0.055, RX[1], lambda x: zt, lambda x: zb, m_ochre, n=56)
-            side_art("Livery_Ochre_Pin", side, 0.055, 2.865, lambda x: zaz, lambda x: za, m_taupe, n=56)
+            side_line_to_edges("Livery_Ochre_Band", side, zb, zt, m_ochre, n=120)
+            side_line_to_edges("Livery_Ochre_Pin", side, za, zaz, m_taupe, n=120)
         # front / rear wrap
         surf_grid("Livery_Ochre_Band_Front", x_front_prof, +1, FY[0], FY[1], zb, zt, m_ochre)
         surf_grid("Livery_Ochre_Pin_Front", x_front_prof, +1, FY[0], FY[1], za, zaz, m_taupe)
@@ -791,8 +838,8 @@ def apply_scheme(s):
         zpin = (1.385, 1.420)
         zhair = (1.435, 1.447)
         for side in (-1, 1):
-            side_art("Livery_Clay_Pin", side, 0.055, 2.875, lambda x: zpin[1], lambda x: zpin[0], m_taupe, n=56)
-            side_art("Livery_Clay_Hair", side, 0.055, 2.875, lambda x: zhair[1], lambda x: zhair[0], m_ochre, n=56)
+            side_line_to_edges("Livery_Clay_Pin", side, zpin[0], zpin[1], m_taupe, n=120)
+            side_line_to_edges("Livery_Clay_Hair", side, zhair[0], zhair[1], m_ochre, n=120)
         for nm, surf, out in (("Front", x_front_prof, +1), ("Rear", x_rear_prof, -1)):
             surf_grid(f"Livery_Clay_Pin_{nm}", surf, out, FY[0], FY[1], zpin[0], zpin[1], m_taupe)
             surf_grid(f"Livery_Clay_Hair_{nm}", surf, out, FY[0], FY[1], zhair[0], zhair[1], m_ochre)
@@ -801,8 +848,8 @@ def apply_scheme(s):
         zpin = (1.245, 1.275)
         zhair = (1.290, 1.302)
         for side in (-1, 1):
-            side_art("Livery_Quiet_Pin", side, 0.055, 2.875, lambda x: zpin[1], lambda x: zpin[0], m_ivory, n=56)
-            side_art("Livery_Quiet_Hair", side, 0.055, 2.875, lambda x: zhair[1], lambda x: zhair[0], m_ochre, n=56)
+            side_line_to_edges("Livery_Quiet_Pin", side, zpin[0], zpin[1], m_ivory, n=120)
+            side_line_to_edges("Livery_Quiet_Hair", side, zhair[0], zhair[1], m_ochre, n=120)
         for nm, surf, out in (("Front", x_front_prof, +1), ("Rear", x_rear_prof, -1)):
             surf_grid(f"Livery_Quiet_Pin_{nm}", surf, out, FY[0], FY[1], zpin[0], zpin[1], m_ivory)
             surf_grid(f"Livery_Quiet_Hair_{nm}", surf, out, FY[0], FY[1], zhair[0], zhair[1], m_ochre)
@@ -811,8 +858,8 @@ def apply_scheme(s):
         # Sage & Oat: green lower block, ochre main line + taupe hair (no sun discs)
         zpin, zhair = (1.286, 1.320), (1.328, 1.340)
         for side in (-1, 1):
-            side_art("Livery_Sage_Band", side, 0.055, RX[1], lambda x: zpin[1], lambda x: zpin[0], m_ochre, n=56)
-            side_art("Livery_Sage_Hair", side, 0.055, RX[1], lambda x: zhair[1], lambda x: zhair[0], m_taupe, n=56)
+            side_line_to_edges("Livery_Sage_Band", side, zpin[0], zpin[1], m_ochre, n=120)
+            side_line_to_edges("Livery_Sage_Hair", side, zhair[0], zhair[1], m_taupe, n=120)
         for nm, surf, out in (("Front", x_front_prof, +1), ("Rear", x_rear_prof, -1)):
             surf_grid(f"Livery_Sage_Band_{nm}", surf, out, FY[0], FY[1], zpin[0], zpin[1], m_ochre)
             surf_grid(f"Livery_Sage_Hair_{nm}", surf, out, FY[0], FY[1], zhair[0], zhair[1], m_taupe)
@@ -821,8 +868,8 @@ def apply_scheme(s):
         # Terracotta: full terracotta shell, ivory line + gold hair (no sun discs)
         zpin, zhair = (1.286, 1.312), (1.320, 1.330)
         for side in (-1, 1):
-            side_art("Livery_Terracotta_Band", side, 0.055, RX[1], lambda x: zpin[1], lambda x: zpin[0], m_ivory, n=56)
-            side_art("Livery_Terracotta_Hair", side, 0.055, RX[1], lambda x: zhair[1], lambda x: zhair[0], m_ochre, n=56)
+            side_line_to_edges("Livery_Terracotta_Band", side, zpin[0], zpin[1], m_ivory, n=120)
+            side_line_to_edges("Livery_Terracotta_Hair", side, zhair[0], zhair[1], m_ochre, n=120)
         for nm, surf, out in (("Front", x_front_prof, +1), ("Rear", x_rear_prof, -1)):
             surf_grid(f"Livery_Terracotta_Band_{nm}", surf, out, FY[0], FY[1], zpin[0], zpin[1], m_ivory)
             surf_grid(f"Livery_Terracotta_Hair_{nm}", surf, out, FY[0], FY[1], zhair[0], zhair[1], m_ochre)
@@ -831,8 +878,8 @@ def apply_scheme(s):
         # Mist & Slate: cool two-tone, ivory line + brass/ochre hair (no sun discs)
         zpin, zhair = (1.306, 1.330), (1.338, 1.350)
         for side in (-1, 1):
-            side_art("Livery_Slate_Band", side, 0.055, RX[1], lambda x: zpin[1], lambda x: zpin[0], m_ivory, n=56)
-            side_art("Livery_Slate_Hair", side, 0.055, RX[1], lambda x: zhair[1], lambda x: zhair[0], m_ochre, n=56)
+            side_line_to_edges("Livery_Slate_Band", side, zpin[0], zpin[1], m_ivory, n=120)
+            side_line_to_edges("Livery_Slate_Hair", side, zhair[0], zhair[1], m_ochre, n=120)
         for nm, surf, out in (("Front", x_front_prof, +1), ("Rear", x_rear_prof, -1)):
             surf_grid(f"Livery_Slate_Band_{nm}", surf, out, FY[0], FY[1], zpin[0], zpin[1], m_ivory)
             surf_grid(f"Livery_Slate_Hair_{nm}", surf, out, FY[0], FY[1], zhair[0], zhair[1], m_ochre)
@@ -841,8 +888,8 @@ def apply_scheme(s):
         # Bordeaux & Brass: full wine shell, ivory door/hatches, gold band + ivory hair
         zpin, zhair = (1.286, 1.312), (1.320, 1.332)
         for side in (-1, 1):
-            side_art("Livery_Bordeaux_Band", side, 0.055, RX[1], lambda x: zpin[1], lambda x: zpin[0], m_ochre, n=56)
-            side_art("Livery_Bordeaux_Hair", side, 0.055, RX[1], lambda x: zhair[1], lambda x: zhair[0], m_ivory, n=56)
+            side_line_to_edges("Livery_Bordeaux_Band", side, zpin[0], zpin[1], m_ochre, n=120)
+            side_line_to_edges("Livery_Bordeaux_Hair", side, zhair[0], zhair[1], m_ivory, n=120)
         for nm, surf, out in (("Front", x_front_prof, +1), ("Rear", x_rear_prof, -1)):
             surf_grid(f"Livery_Bordeaux_Band_{nm}", surf, out, FY[0], FY[1], zpin[0], zpin[1], m_ochre)
             surf_grid(f"Livery_Bordeaux_Hair_{nm}", surf, out, FY[0], FY[1], zhair[0], zhair[1], m_ivory)

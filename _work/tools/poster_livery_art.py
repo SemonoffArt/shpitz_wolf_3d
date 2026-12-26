@@ -360,13 +360,13 @@ def apply_poster(key, s, rl, COL):
 
         for side in (-1, 1):
             t = "R" if side < 0 else "L"
-            # sand horizon + fine ivory glint just under the windows
-            band(f"Sail_Sand_{t}", side, lambda x: 1.486, lambda x: 1.436, m_sand, layer=1, n=96)
-            band(f"Sail_Horizon_{t}", side, lambda x: 1.502, lambda x: 1.494, m_white, layer=2, n=96)
+            # sand horizon + fine ivory glint just under the windows; both
+            # separator lines run all the way to the rear/front flank edges
+            rl["side_line_to_edges"](f"Sail_Sand_{t}", side, 1.436, 1.486, m_sand, layer=1, n=120)
+            rl["side_line_to_edges"](f"Sail_Horizon_{t}", side, 1.494, 1.502, m_white, layer=2, n=120)
             # sea lapping over the sand: 1.40..SEA_TOP, painted above the sand
             # (layer 1.5) and wrapped onto the entry door's frame + leaf
-            band_range(f"Sail_SeaWrap_{t}", side, 0.0, RX[1],
-                       lambda x: SEA_TOP, lambda x: 1.40, m_sea, layer=1.5, n=40)
+            rl["side_line_to_edges"](f"Sail_SeaWrap_{t}", side, 1.40, SEA_TOP, m_sea, layer=1.5, n=120)
             # dark islands sitting on the horizon near the rear
             isl = _ridge([(0.20, 0.13, 0.035), (0.34, 0.17, 0.052),
                           (0.50, 0.14, 0.035), (0.64, 0.10, 0.020)], base=1.435)

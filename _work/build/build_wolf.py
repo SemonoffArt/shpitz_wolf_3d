@@ -68,7 +68,7 @@ ASSEMBLY_LABELS = {
     "trim": "LIGHTS_Reflectors_Mudflaps",
     "step": "ENTRY_STEP_Aluminium",
     "awning": "ACC_AWNING_UseRoof",
-    "plate": "ACC_PLATE_7777_66",
+    "plate": "ACC_PLATE_2027_66",
     "box": "ACC_DRAWBAR_BOX_GKA_L500",
 }
 
@@ -164,7 +164,7 @@ def main(with_studio=False):
         "For a clean travel/base view hide ACC_*, 07_ENTRY_STEP, 08_STABILISERS.\n"
         "Studio collection is for rendering only and is not part of the exported model.\n"
         "Windows are opaque dark-tinted (exterior-only model, no interior).\n"
-        "License plate reads 7777 | 66 RUS (customer request; region block/flag kept from the reference plate); remove ACC_PLATE to omit it.\n"
+        "License plate reads 2027 | 66 RUS (customer request; region block/flag kept from the reference plate); remove ACC_PLATE to omit it.\n"
         "GKA L500 'Лось' drawbar box: collection ACC_DRAWBAR_BOX, 80 meshes, mounted crosswise at x=3.390;\n"
         "  hides/shows in the web via the 'Кофр' button or B; excluded from Base. Run _work/tools/update_readme_note.py\n"
         "  on deliverables/Shpitz_Wolf.blend after the final save to embed the complete, current README note.\n"

@@ -24,7 +24,7 @@ NOTE = (
     "  Branding: embossed GROSS wordmark on the vertical front wall (Body_GrossEmboss; WOLF emboss removed).\n"
     "  GKA L500 box moved 0.305 m towards the front wall: centre x=3.085, body x=2.8445..3.3255 -> ~45 mm gap to wall.\n"
     "  Mudflaps behind both wheels moved outward to the tire/body edge: centre y=+/-0.865, outer edge y=+/-0.986 m.\n"
-    "  Everything else (chassis, axle, drawbar, coupling, awning x=0.190..2.620, plate 7777 | 66 RUS, step, GKA box\n"
+    "  Everything else (chassis, axle, drawbar, coupling, awning x=0.190..2.620, plate 2027 | 66 RUS, step, GKA box\n"
     "  1038 x 481 x 441 mm) is the proven WOLF hardware, unchanged.\n"
     "Objects: Camp 499 objects (488 meshes + 11 empties incl. root), ~251,180 triangles; GLB 499 nodes, livery GLBs 515 (Dune)\n"
     "  or 511 (02..08) / 525..874 (posters) nodes.  REAR BIKE RACK REMOVED: 117 BikeRack_* meshes + ACC_BIKE_RACK empty\n"
@@ -57,6 +57,13 @@ NOTE = (
     "Build sources (not tracked in git): _work/gross_build/ — build_wolf.py wrapper, wolf_common.py profile, build_body.py,\n"
     "  build_box.py (BOX_CX=3.085), build_under.py (mudflap yc=0.865), gross_liveries.py / gross_export_liveries.py.\n"
     "Full documentation: deliverables/README.md §13 and deliverables/web/README.md.\n"
+)
+NOTE += (
+    "\n\nLATEST EDITS (turn 39): license plate 2027 | 66 RUS (was 7777; packed plate_2027_66.png,\n"
+    "material LicensePlate_2027_66, group ACC_PLATE_2027_66; Camp GLB/FBX + all GROSS web liveries embed the new PNG);\n"
+    "Dune rear sun removed and rear dune stripes at flank heights 0.800-1.128 m; side separators on themes 02-08 and\n"
+    "Sail sand/horizon/sea-lap extended to both real flank edges (GROSS front x=2.800 m); choosing GROSS preloads all\n"
+    "15 GROSS web variants. See deliverables/README.md item 44 / section 13.9 and deliverables/web/README.md.\n"
 )
 note = bpy.data.texts.get("README_Shpitz_Gross")
 if note is None:

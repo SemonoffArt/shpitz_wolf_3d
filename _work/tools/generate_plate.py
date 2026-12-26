@@ -1,5 +1,5 @@
-"""Generate plate_7777_66.png -- front albedo map of the Russian licence plate "7777 | 66 RUS"
-on the rear of the Shpitz WOLF camper (customer request: replace the plate number with 7777).
+"""Generate plate_2027_66.png -- front albedo map of the Russian licence plate "2027 | 66 RUS"
+on the rear of the Shpitz WOLF and GROSS campers (customer request: replace the plate number with 2027).
 The region block (66 RUS + flag) keeps the original plate layout.  2080 x 448 px (520 x 112 mm @ 4 px/mm).
 Pure Pillow + numpy, fully procedural vector-style rendering with 4x supersampling.
 """
@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 import numpy as np
 import os
 
-OUT = r"D:\7Art\shptz\_work\textures\plate_7777_66.png"
+OUT = r"D:\7Art\shptz\_work\textures\plate_2027_66.png"
 FONTS = r"C:\Windows\Fonts"
 HERE = os.path.dirname(os.path.abspath(__file__))
 RUBIK_VAR = os.path.join(HERE, "fonts", "Rubik-Variable.ttf")   # Rubik[wght] (OFL), variable weight axis
@@ -67,14 +67,14 @@ def build():
     DIV_X, DIV_W = 1570, 14                      # centre x, stroke width
     d.rectangle(((DIV_X - DIV_W // 2) * SS, (inner_y0 - 4) * SS, (DIV_X + DIV_W // 2 - 1) * SS, (inner_y1 + 4) * SS), fill=INK)
 
-    # ---- main inscription "7777" -------------------------------------------------------------
+    # ---- main inscription "2027" -------------------------------------------------------------
     # four bold digits, centred in the main field with generous even tracking (no letters).
     DIGIT_TOP, BASE = 64.0, 380.0
     DIGIT_H = BASE - DIGIT_TOP                 # 316
     glyphs = [  # ch, target width, gap after
-        ("7", 230.0, 52.0),
-        ("7", 230.0, 52.0),
-        ("7", 230.0, 52.0),
+        ("2", 230.0, 52.0),
+        ("0", 230.0, 52.0),
+        ("2", 230.0, 52.0),
         ("7", 230.0, 0.0),
     ]
     total_w = sum(g[1] for g in glyphs) + sum(g[2] for g in glyphs)
