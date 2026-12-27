@@ -58,7 +58,8 @@ COL = dict(
 )
 
 MATS = ["Body_Gelcoat", "Body_PanelWhite", "Body_DoorWhite", "Body_Seam", "Body_WolfEmboss",
-        "Body_EmbossShadow", "Awning_Fabric", "Awning_Fabric_Dark", "Awning_Webbing", "UseRoof_Ink"]
+        "Body_EmbossShadow", "Awning_Fabric", "Awning_Fabric_Dark", "Awning_Webbing", "UseRoof_Ink",
+        "TableLid_Theme"]
 
 scene = bpy.context.scene
 SHELL = bpy.data.objects["Body_Shell"]
@@ -711,6 +712,116 @@ def reset():
             ob.data.materials[i] = m
 
 
+# ---------------------------------------------------------------------------
+# Folding-table lid: theme colour + clipped artwork on the centre leaf only
+# ---------------------------------------------------------------------------
+TABLE_LID = dict(cx=0.625, cz=1.085, w=0.730, h=0.350, r=0.014)  # 2 mm-inset art region of the 734x354 leaf
+TABLE_LID_BOTTOM = TABLE_LID["cz"] - TABLE_LID["h"] / 2
+TABLE_LID_TOP = TABLE_LID["cz"] + TABLE_LID["h"] / 2
+
+
+def _table_lid_clip_poly():
+    return WC.rounded_rect_contour(TABLE_LID["w"], TABLE_LID["h"], TABLE_LID["r"], seg=12,
+                                   cu=TABLE_LID["cx"], cv=TABLE_LID["cz"])
+
+
+def _table_lid_fill(name, mat, z0, z1):
+    """Clipped flat colour patch on the leaf (for the upper/lower split)."""
+    clip = _table_lid_clip_poly()
+    x0 = TABLE_LID["cx"] - TABLE_LID["w"] / 2
+    x1 = TABLE_LID["cx"] + TABLE_LID["w"] / 2
+    nx, nz = 48, 4
+    polys = []
+    for i in range(nx):
+        xa = x0 + (x1 - x0) * i / nx
+        xb = x0 + (x1 - x0) * (i + 1) / nx
+        for j in range(nz):
+            za = z0 + (z1 - z0) * j / nz
+            zb = z0 + (z1 - z0) * (j + 1) / nz
+            cp = _clip_convex([(xa, za), (xb, za), (xb, zb), (xa, zb)], clip)
+            if cp and abs(_poly_area2(cp)) > 1e-10:
+                polys.append(cp)
+    if polys:
+        return _polys_mesh(name, polys, -(1.0 + 0.0190 + 0.00006), mat)
+    return None
+
+
+def add_table_lid_livery(s, theme_overlays):
+    """Apply the theme ONLY to the folding-table leaf, never to its white frame.
+
+    * leaf base colour = theme base (or lower colour when the theme's split is
+      at/above the lid; for Quiet the lid is mostly lower taupe with a thin
+      upper sand strip above z=1.24 -> clipped fill patch);
+    * every right-flank theme artwork polygon is clipped to the rounded leaf
+      (730x350 mm safe inset) and copied just in front of leaf, preserving the
+      original layer order; the thick frame stays RightTrim_White;
+    * water fill neck, shower hatch and heater intake use neutral RightTrim_*
+      materials only.
+    """
+    key = s["key"]
+    split = s.get("split") or 0.0
+    lid_color = s["base"]
+    if s.get("lower"):
+        if split >= TABLE_LID_TOP:
+            lid_color = s["lower"]            # Sage / Slate / Sail / Clay: whole leaf in the lower block
+        elif split > TABLE_LID_BOTTOM:
+            lid_color = s["lower"]            # Quiet: lower taupe base, upper sand strip below
+        else:
+            lid_color = s["base"]
+    set_color("TableLid_Theme", lid_color)
+    if s.get("lower") and TABLE_LID_BOTTOM < split < TABLE_LID_TOP:
+        m_up = paint_mat("Livery_" + key + "_TableLidUpper", s["base"])
+        _table_lid_fill("TableLidUpper_" + key, m_up, split, TABLE_LID_TOP)
+
+    clip = _table_lid_clip_poly()
+    lx0 = TABLE_LID["cx"] - TABLE_LID["w"] / 2 - 0.002
+    lx1 = TABLE_LID["cx"] + TABLE_LID["w"] / 2 + 0.002
+    lz0 = TABLE_LID["cz"] - TABLE_LID["h"] / 2 - 0.002
+    lz1 = TABLE_LID["cz"] + TABLE_LID["h"] / 2 + 0.002
+    srcs = []
+    for ob in (theme_overlays or []):
+        me = ob.data
+        if not me.vertices:
+            continue
+        mw = ob.matrix_world
+        ys = [(mw @ v.co).y for v in me.vertices]
+        my = sum(ys) / len(ys)
+        if my > -0.95:                       # only right-flank overlays (door layers skipped by bbox)
+            continue
+        xs = [(mw @ v.co).x for v in me.vertices]
+        zs = [(mw @ v.co).z for v in me.vertices]
+        if max(xs) < lx0 or min(xs) > lx1 or max(zs) < lz0 or min(zs) > lz1:
+            continue
+        srcs.append((round(my, 5), ob))
+    if not srcs:
+        return
+    levels = sorted({my for my, _ in srcs})
+    rank = {y: len(levels) - 1 - i for i, y in enumerate(levels)}   # frontmost source -> highest rank
+    step = min(0.00015, 0.0023 / max(1, len(levels) - 1)) if len(levels) > 1 else 0.00015
+    groups = {}
+    for my, ob in srcs:
+        r = rank[my]
+        me = ob.data
+        me.calc_loop_triangles()
+        mw = ob.matrix_world
+        mats = list(me.materials)
+        for tri in me.loop_triangles:
+            pts = [mw @ me.vertices[vi].co for vi in tri.vertices]
+            xs = [p.x for p in pts]; zs = [p.z for p in pts]
+            if max(xs) < lx0 or min(xs) > lx1 or max(zs) < lz0 or min(zs) > lz1:
+                continue
+            cp = _clip_convex([(p.x, p.z) for p in pts], clip)
+            if len(cp) >= 3 and abs(_poly_area2(cp)) > 1e-10:
+                mat = mats[tri.material_index] if tri.material_index < len(mats) else None
+                if mat is None:
+                    continue
+                g = groups.setdefault((r, mat.name), [mat, []])
+                g[1].append(cp)
+    for (r, matname), (mat, polys) in sorted(groups.items()):
+        y = -(1.0 + 0.0190 + 0.00022 + step * r)
+        _polys_mesh(f"TableLidArt_{key}_{r}_{matname}", polys, y, mat)
+
+
 def apply_scheme(s):
     reset()
     set_color("Body_Gelcoat", s["base"])
@@ -898,6 +1009,9 @@ def apply_scheme(s):
         # Six poster minimalism themes (09..14): flat matte decal illustrations
         from poster_livery_art import apply_poster
         apply_poster(key, s, globals(), COL)
+
+    # theme picture on the folding-table leaf only (frame stays white; other fittings neutral)
+    add_table_lid_livery(s, list(overlay_objs))
 
 
 # ---------------------------------------------------------------------------

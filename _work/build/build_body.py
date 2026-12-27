@@ -530,48 +530,234 @@ def build_hatch(name, coll, sign, p, lock_at="rear", louver=True, latch=True, hi
     return objs
 
 
-def build_small_service_hatch(coll):
+def build_shower_hatch(coll):
+    """Outdoor-shower hatch on the right flank (customer photo item 3).
+
+    Larger light-grey leaf in a thin rounded white frame, chrome key lock at
+    the top centre and two small pale hinges on the bottom edge.  Located
+    just left of the wheel arch, above the arch crown; sizes follow the photo
+    scale anchored on the 0.667 m tyre (outer 264 x 182 mm).
+    """
     objs = []
     sign = -1
-    cx, cz, w, h, r = 0.92, 0.92, 0.220, 0.168, 0.020
+    cx, cz, w, h, r = 1.185, 0.858, 0.264, 0.182, 0.030
     mp = side_mapper(sign, cx, cz)
-    # thin outline/gasket
-    outer = rounded_rect_contour(w + 0.012, h + 0.012, r + 0.006, seg=8)
-    inner = rounded_rect_contour(w - 0.006, h - 0.006, r - 0.003, seg=8)
-    objs.append(make_ring_solid("ServiceHatch_Gasket", outer, inner, mp, -0.004, 0.009,
-                                material("Body_Seam"), coll, bevel=0.002, bevel_segs=2))
-    leaf = make_surface_panel("ServiceHatch_Leaf", (0, 0), w, h, r, mp, d_back=-0.002, d_front=0.014,
-                              mat=material("Body_DoorWhite"), coll=coll, seg=8,
-                              rings=(0.0, 0.5, 0.85, 1.0), bevel=0.004, bevel_segs=2)
-    objs.append(leaf)
-    # key lock near centre-right
-    lx, lz = cx - 0.012, cz + 0.012
-    ys = side_y(lx, lz)
-    objs.append(lathe_obj("ServiceHatch_KeyCylinder", [(0.0005, 0.0), (0.0095, 0.0), (0.011, 0.002), (0.010, 0.006), (0.004, 0.007), (0.0005, 0.007)],
-                          (lx, -(ys + 0.013), lz), (0, -1, 0), material("Chrome_Dull"), coll, segments=24, smooth=True))
-    objs.append(cube_obj("ServiceHatch_KeySlot", (0.003, 0.002, 0.010), loc=(lx, -(ys + 0.0215), lz),
-                         mat=material("Steel_Black"), coll=coll, bevel=0.0008, segs=1))
-    # two tiny white hinge lugs on the rear edge
-    for i, dz in enumerate((-0.045, 0.045)):
-        objs.append(cube_obj(f"ServiceHatch_Hinge_{i+1}", (0.018, 0.016, 0.030), loc=(cx - w / 2 + 0.005, -(side_y(cx - w / 2, cz + dz) + 0.018), cz + dz),
-                             mat=material("Body_PanelWhite"), coll=coll, bevel=0.004, segs=2))
+    # thin soft reveal around the moulded frame
+    outer = rounded_rect_contour(w + 0.008, h + 0.008, r + 0.004, seg=10)
+    inner = rounded_rect_contour(w - 0.005, h - 0.005, max(r - 0.002, 0.006), seg=10)
+    objs.append(make_ring_solid("ShowerHatch_Reveal", outer, inner, mp, -0.003, 0.015,
+                                material("RightTrim_Seam"), coll, bevel=0.002, bevel_segs=2))
+    # rounded outer frame (thin white lip)
+    objs.append(make_surface_ring("ShowerHatch_Frame", (0, 0), w, h, r, 0.011, mp,
+                                  d_back=-0.006, d_front=0.024, mat=material("RightTrim_White"),
+                                  coll=coll, bevel=0.006, seg=12, bevel_segs=3))
+    # recessed light-grey leaf
+    lw, lh, lr = w - 0.026, h - 0.026, max(r - 0.013, 0.012)
+    objs.append(make_surface_panel("ShowerHatch_Leaf", (0, 0), lw, lh, lr, mp,
+                                   d_back=0.004, d_front=0.017, mat=material("RightTrim_Leaf"),
+                                   coll=coll, seg=12, rings=(0.0, 0.34, 0.64, 0.86, 1.0),
+                                   bevel=0.004, bevel_segs=2))
+    # pressed inner border of the leaf (the fine outline seen in the photo)
+    objs.append(make_surface_ring("ShowerHatch_InnerLip", (0, 0), lw - 0.024, lh - 0.022,
+                                  max(lr - 0.006, 0.008), 0.0035, mp, 0.0160, 0.0188,
+                                  material("RightTrim_White"), coll, seg=10))
+    # key lock, slightly above centre, as on the photo
+    lx, lz = cx + 0.004, cz + 0.010
+    # seat the lock on the leaf face (leaf front is 17 mm proud of the shell)
+    lock_origin = (lx, -(side_y(lx, lz) + 0.017), lz)
+    objs.append(lathe_obj("ShowerHatch_LockRing",
+                          [(0.0100, 0.000), (0.0165, 0.000), (0.0175, 0.0020), (0.0160, 0.0065),
+                           (0.0135, 0.0085), (0.0105, 0.0085), (0.0100, 0.0070)],
+                          lock_origin, (0, -1, 0), material("Chrome_Dull"), coll, segments=32, smooth=True))
+    objs.append(lathe_obj("ShowerHatch_LockCylinder",
+                          [(0.0005, 0.000), (0.0088, 0.000), (0.0100, 0.0020), (0.0100, 0.0050),
+                           (0.0075, 0.0070), (0.0005, 0.0075)],
+                          (lx, lock_origin[1] + 0.0030, lz), (0, -1, 0), material("Steel_Dark"),
+                          coll, segments=28, smooth=True))
+    objs.append(cube_obj("ShowerHatch_KeySlot", (0.0026, 0.0020, 0.0085),
+                         loc=(lx, lock_origin[1] - 0.0086, lz),
+                         mat=material("Rubber_Black"), coll=coll, bevel=0.0008, segs=2))
+    # two pale hinge lugs on the bottom edge
+    for i, dx in enumerate((-0.078, 0.078)):
+        objs.append(cube_obj(f"ShowerHatch_Hinge_{i+1}", (0.034, 0.010, 0.014),
+                             loc=(cx + dx, -(side_y(cx + dx, cz - h / 2 + 0.010) + 0.019), cz - h / 2 + 0.010),
+                             mat=material("RightTrim_White"), coll=coll, bevel=0.004, segs=2))
+        objs.append(cube_obj(f"ShowerHatch_HingePin_{i+1}", (0.020, 0.004, 0.003),
+                             loc=(cx + dx, -(side_y(cx + dx, cz - h / 2 + 0.010) + 0.0245), cz - h / 2 + 0.010),
+                             mat=material("RightTrim_Seam"), coll=coll, bevel=0.001, segs=1))
     return objs
+
+
+def build_folding_table(coll):
+    """Fold-down exterior table on the right flank, closed (photo item 1).
+
+    A large white moulded frame (820 x 440 mm) with a recessed light-grey
+    leaf, dark shadow reveal, recessed grey paddle latch at the top, three
+    hinges along the bottom and two chrome frame screws.  Centre x=0.625 m,
+    z=1.085 m; the photo's scale/anchors put it 0.76 m behind the axle centre,
+    just left of the wheel arch and below the side window.
+    """
+    objs = []
+    sign = -1
+    cx, cz, w, h, r = 0.625, 1.085, 0.820, 0.440, 0.060
+    mp = side_mapper(sign, cx, cz)
+    # soft grey gasket halo behind the white frame
+    objs.append(make_surface_ring("FoldingTable_RearGasket", (0, 0), w + 0.014, h + 0.014, r + 0.007, 0.007,
+                                  mp, d_back=-0.006, d_front=0.010, mat=material("RightTrim_Seam"),
+                                  coll=coll, bevel=0.003, seg=12, bevel_segs=2))
+    # thick rounded white frame
+    fw = 0.040
+    objs.append(make_surface_ring("FoldingTable_Frame", (0, 0), w, h, r, fw, mp,
+                                  d_back=-0.008, d_front=0.028, mat=material("RightTrim_White"),
+                                  coll=coll, bevel=0.009, seg=14, bevel_segs=3))
+    iw, ih, ir = w - 2 * fw, h - 2 * fw, r - fw
+    # recessed dark shadow gap between frame and leaf
+    objs.append(make_surface_ring("FoldingTable_ShadowReveal", (0, 0), iw + 0.010, ih + 0.010,
+                                  max(ir + 0.004, 0.010), 0.010, mp, d_back=0.005, d_front=0.020,
+                                  mat=material("Plastic_Charcoal"), coll=coll, seg=12))
+    # large recessed leaf
+    objs.append(make_surface_panel("FoldingTable_Leaf", (0, 0), iw - 0.006, ih - 0.006,
+                                   max(ir - 0.004, 0.012), mp, d_back=0.004, d_front=0.019,
+                                   mat=material("TableLid_Theme"), coll=coll, seg=12,
+                                   rings=(0.0, 0.32, 0.62, 0.86, 1.0), bevel=0.004, bevel_segs=2))
+    # three metal hinges along the bottom inside edge
+    zhinge = cz - h / 2 + fw
+    for i, hx in enumerate((cx - 0.270, cx, cx + 0.270)):
+        objs.append(cube_obj(f"FoldingTable_HingePlate_{i+1}", (0.080, 0.010, 0.028),
+                             loc=(hx, -(1.0 + 0.0200), zhinge),
+                             mat=material("Aluminum_Satin"), coll=coll, bevel=0.004, segs=2))
+        objs.append(cylinder_obj(f"FoldingTable_HingeBarrel_{i+1}", 0.0095, 0.072,
+                                 loc=(hx, -(1.0 + 0.0255), zhinge + 0.002),
+                                 rot=(0, radians(90), 0), mat=material("Chrome_Dull"), coll=coll,
+                                 vertices=20, bevel=0.0015, segs=2))
+    # two chrome screws on the top frame
+    for i, sx in enumerate((cx - 0.260, cx + 0.260)):
+        sz = cz + h / 2 - 0.020
+        objs.append(cylinder_obj(f"FoldingTable_Screw_{i+1}", 0.0085, 0.006,
+                                 loc=(sx, -(1.0 + 0.0285), sz), rot=(radians(90), 0, 0),
+                                 mat=material("Chrome_Dull"), coll=coll, vertices=20, bevel=0.002, segs=2))
+        objs.append(cylinder_obj(f"FoldingTable_ScrewSlot_{i+1}", 0.0032, 0.002,
+                                 loc=(sx, -(1.0 + 0.0326), sz), rot=(radians(90), 0, 0),
+                                 mat=material("Steel_Dark"), coll=coll, vertices=12, bevel=0.0005, segs=1))
+    # top-centre recessed paddle latch (as in the photo)
+    lcx, lcz = cx + 0.026, cz + 0.116
+    lm = side_mapper(sign, lcx, lcz)
+    objs.append(make_surface_ring("FoldingTable_LatchBezel", (0, 0), 0.178, 0.034, 0.009, 0.005, lm,
+                                  d_back=0.014, d_front=0.0228, mat=material("RightTrim_Seam"),
+                                  coll=coll, bevel=0.003, seg=6, bevel_segs=2))
+    objs.append(make_surface_panel("FoldingTable_LatchPocket", (0, 0), 0.160, 0.021, 0.005, lm,
+                                   d_back=0.015, d_front=0.0216, mat=material("Plastic_Charcoal"),
+                                   coll=coll, seg=6, rings=(0.0, 0.6, 1.0)))
+    objs.append(make_surface_panel("FoldingTable_LatchPaddle", (0, 0), 0.140, 0.0135, 0.004, lm,
+                                   d_back=0.0205, d_front=0.0238, mat=material("Aluminum_Satin"),
+                                   coll=coll, seg=6, rings=(0.0, 0.6, 1.0), bevel=0.0014, bevel_segs=1))
+    objs.append(cylinder_obj("FoldingTable_LatchFingerNotch", 0.0062, 0.0030,
+                             loc=(lcx - 0.061, -(1.0 + 0.0238), lcz), rot=(radians(90), 0, 0),
+                             mat=material("Rubber_Black"), coll=coll, vertices=16, bevel=0.0008, segs=1))
+    return objs
+
+
+def build_water_fill_neck(coll):
+    """Round chrome fresh-water fill neck on the right rear flank (photo item 2).
+
+    Outer bezel Ø114 mm (photo-measured 0.114 m) with three screw heads,
+    satin-grey inner cap with six radial grip slots and a small chrome hub;
+    centred x=0.155 m, z=0.865 m, immediately left of the folding table.
+    """
+    objs = []
+    sign = -1
+    cx, cz = 0.155, 0.865
+    ys = side_y(cx, cz)
+    origin = (cx, -(ys - 0.002), cz)       # outside face sits ~2 mm proud of shell
+    axis = (0, -1, 0)
+    # bright chrome outer mounting ring, Ø114 mm
+    objs.append(lathe_obj("WaterFill_Bezel",
+                          [(0.0450, 0.000), (0.0545, 0.000), (0.0570, 0.0030), (0.0560, 0.0120),
+                           (0.0535, 0.0180), (0.0495, 0.0200), (0.0455, 0.0180), (0.0455, 0.0060)],
+                          origin, axis, material("Chrome_Dull"), coll, segments=48, smooth=True))
+    # satin-grey screw cap, slightly domed inside the bezel
+    objs.append(lathe_obj("WaterFill_Cap",
+                          [(0.0005, 0.0030), (0.0435, 0.0030), (0.0450, 0.0080), (0.0445, 0.0130),
+                           (0.0420, 0.0162), (0.0380, 0.0175), (0.0335, 0.0160), (0.0220, 0.0155),
+                           (0.0120, 0.0160), (0.0005, 0.0170)],
+                          origin, axis, material("Aluminum_Satin"), coll, segments=48, smooth=True))
+    # six radial grip grooves around the cap
+    for k in range(6):
+        ang = radians(15 + 60 * k)
+        rr = 0.0255
+        objs.append(cube_obj(f"WaterFill_Grip_{k+1}", (0.024, 0.0030, 0.0058),
+                             loc=(cx + rr * cos(ang), -(1.0 + 0.0178), cz + rr * sin(ang)),
+                             rot=(0, ang, 0), mat=material("Plastic_Charcoal"), coll=coll,
+                             bevel=0.0012, segs=2))
+    # central chrome hub with a dark lock slot
+    objs.append(lathe_obj("WaterFill_Hub",
+                          [(0.0005, 0.0000), (0.0090, 0.0000), (0.0108, 0.0020), (0.0108, 0.0050),
+                           (0.0075, 0.0070), (0.0005, 0.0070)],
+                          (cx, -(1.0 + 0.0178), cz), axis, material("Chrome_Dull"),
+                          coll, segments=28, smooth=True))
+    objs.append(cube_obj("WaterFill_HubSlot", (0.0105, 0.0025, 0.0030),
+                         loc=(cx, -(1.0 + 0.0255), cz), mat=material("Rubber_Black"),
+                         coll=coll, bevel=0.0008, segs=2))
+    # three dark screw heads on the chrome ring (top, lower-left, lower-right)
+    for k, deg in enumerate((90, 210, 330)):
+        a = radians(deg)
+        objs.append(cylinder_obj(f"WaterFill_Screw_{k+1}", 0.0042, 0.0040,
+                                 loc=(cx + 0.0512 * cos(a), -(1.0 + 0.0188), cz + 0.0512 * sin(a)),
+                                 rot=(radians(90), 0, 0), mat=material("Steel_Dark"), coll=coll,
+                                 vertices=16, bevel=0.0010, segs=2))
+        objs.append(cylinder_obj(f"WaterFill_ScrewSlot_{k+1}", 0.0017, 0.0020,
+                                 loc=(cx + 0.0512 * cos(a), -(1.0 + 0.0214), cz + 0.0512 * sin(a)),
+                                 rot=(radians(90), 0, 0), mat=material("Rubber_Black"), coll=coll,
+                                 vertices=10, bevel=0.0004, segs=1))
+    return objs
+
+
+def build_heater_intake(coll):
+    """Small white louvered heater air intake below the table (photo item 4).
+
+    Outer 90 x 84 mm rounded white frame with four tilted white slats over a
+    charcoal recess, dark corner screws; centred x=0.910 m, z=0.798 m just
+    under the table's lower-right corner and above the wheel arch.
+    """
+    objs = []
+    sign = -1
+    cx, cz, w, h, r = 0.910, 0.798, 0.090, 0.084, 0.020
+    mp = side_mapper(sign, cx, cz)
+    outer = rounded_rect_contour(w + 0.008, h + 0.008, r + 0.004, seg=10)
+    inner = rounded_rect_contour(w - 0.006, h - 0.006, max(r - 0.003, 0.006), seg=10)
+    objs.append(make_ring_solid("HeaterIntake_Reveal", outer, inner, mp, -0.003, 0.014,
+                                material("RightTrim_Seam"), coll, bevel=0.002, bevel_segs=2))
+    objs.append(make_surface_ring("HeaterIntake_Frame", (0, 0), w, h, r, 0.013, mp,
+                                  d_back=-0.004, d_front=0.022, mat=material("RightTrim_White"),
+                                  coll=coll, bevel=0.007, seg=10, bevel_segs=3))
+    iw, ih, ir = w - 0.026, h - 0.026, max(r - 0.013, 0.006)
+    # charcoal interior seen between the white slats
+    objs.append(make_surface_panel("HeaterIntake_Backing", (0, 0), iw + 0.004, ih + 0.004,
+                                   ir + 0.002, mp, d_back=0.000, d_front=0.0090,
+                                   mat=material("Plastic_Charcoal"), coll=coll, seg=8,
+                                   rings=(0.0, 0.6, 1.0)))
+    # four tilted white horizontal slats
+    for i in range(4):
+        zz = cz + (i - 1.5) * 0.0138
+        objs.append(cube_obj(f"HeaterIntake_Slat_{i+1}", (0.060, 0.010, 0.0070),
+                             loc=(cx, -(1.0 + 0.0158), zz), rot=(radians(-22), 0, 0),
+                             mat=material("RightTrim_White"), coll=coll, bevel=0.0022, segs=2))
+    # four tiny dark corner screws of the frame
+    for k, (dx, dz) in enumerate(((-0.031, 0.030), (0.031, 0.030), (-0.031, -0.030), (0.031, -0.030))):
+        objs.append(cylinder_obj(f"HeaterIntake_Screw_{k+1}", 0.0033, 0.0025,
+                                 loc=(cx + dx, -(1.0 + 0.0226), cz + dz),
+                                 rot=(radians(90), 0, 0), mat=material("Steel_Dark"), coll=coll,
+                                 vertices=14, bevel=0.0007, segs=1))
+    return objs
+
+
+# Backwards-compatible names used by older tooling.
+def build_small_service_hatch(coll):
+    return build_shower_hatch(coll)
 
 
 def build_small_louver(coll):
-    """Small flush white louver below the service hatch on the right side."""
-    objs = []
-    cx, cz = 1.075, 0.705
-    sign = -1
-    ys = side_y(cx, cz)
-    # thin surround
-    objs.append(cube_obj("SideLouver_Frame", (0.080, 0.014, 0.070), loc=(cx, -(side_y(cx, cz) + 0.006), cz),
-                         mat=material("Body_PanelWhite"), coll=coll, bevel=0.010, segs=3))
-    for i in range(5):
-        zz = cz + (i - 2) * 0.010
-        objs.append(cube_obj(f"SideLouver_Slot_{i+1}", (0.052, 0.006, 0.0042), loc=(cx, -(side_y(cx, zz) + 0.015), zz),
-                             mat=material("Plastic_Charcoal"), coll=coll, bevel=0.0018, segs=2))
-    return objs
+    return build_heater_intake(coll)
 
 
 # ---------------------------------------------------------------------------
@@ -591,8 +777,7 @@ def build_small_details(coll):
     # 4 round vents
     objs += round_vent("Vent_RightFront", coll, -1, 2.565, 1.665, radius=0.043, slats=5, chrome=True, depth=0.017)
     objs += round_vent("Vent_LeftHigh", coll, 1, 1.430, 2.360, radius=0.045, slats=5, chrome=True, depth=0.016)
-    # round chrome water outlet at right rear lower
-    objs.append(side_round_fitting("WaterOutlet_RightRear", coll, -1, 0.365, 0.985, radius=0.033))
+    # right-rear water fill neck is built in build_water_fill_neck() (larger 2027 photo layout)
     # small rectangular white vent near the top front of the left side
     mapper = side_mapper(1, 2.26, 2.355)
     vent = make_surface_panel("VentRect_LeftTop", (0, 0), 0.115, 0.060, 0.012, mapper, d_back=-0.001, d_front=0.007,
@@ -623,9 +808,12 @@ def build_small_details(coll):
             # thin dark gasket border behind
             objs.append(side_flat_panel(f"SideMarker_Gasket_{lab}{i+1}", coll, sign, mx, mz, 0.093, 0.048, r=0.014,
                                         d_front=0.004, d_back=-0.003, mat_name="Rubber_Black", bevel=0.001))
-        # small white compliance sticker at the rear lower area
-        objs.append(side_flat_panel(f"Side_ComplianceLabel_{lab}", coll, sign, 0.315, 0.820, 0.105, 0.115, r=0.008,
-                                    d_front=0.0025, d_back=-0.001, mat_name="Body_Label", bevel=0.001))
+        # Small white compliance sticker: left side only.  On the right this
+        # area is occupied by the photo-specified water fill neck / table and
+        # must stay clean (the old right sticker showed as a ghost rectangle).
+        if sign > 0:
+            objs.append(side_flat_panel(f"Side_ComplianceLabel_{lab}", coll, sign, 0.315, 0.820, 0.105, 0.115, r=0.008,
+                                        d_front=0.0025, d_back=-0.001, mat_name="Body_Label", bevel=0.001))
 
     # Round white/grey vents on the roof sides? keep it for awning brackets instead.
     return objs
@@ -642,6 +830,8 @@ def build_all(colls):
     build_door(colls["entry"])
     build_hatch("Hatch_RightUtility", colls["entry"], -1, HATCH_R, latch=True, louver=True, hinges=True, thick=0.044)
     build_hatch("Hatch_LeftUtility", colls["entry"], 1, HATCH_L, latch=True, louver=True, hinges=True, thick=0.040)
-    build_small_service_hatch(colls["entry"])
-    build_small_louver(colls["entry"])
+    build_folding_table(colls["entry"])
+    build_shower_hatch(colls["entry"])
+    build_water_fill_neck(colls["entry"])
+    build_heater_intake(colls["entry"])
     build_small_details(colls["trim"])

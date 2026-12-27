@@ -642,6 +642,8 @@ REAR_CLUSTER_Z = 0.958
 REAR_Z_SHIFT = REAR_CLUSTER_Z - 0.830      # +0.128 m
 REAR_TRIANGLE_Z = 0.862 + REAR_Z_SHIFT     # 0.990
 REAR_SMALL_Z = 0.858 + REAR_Z_SHIFT        # 0.986
+REAR_TRIANGLE_SCALE = 2.0                   # customer: red reflectors near the lamps 2x bigger
+REAR_SMALL_Y = 0.365                        # small rectangular reflector shifted inward to clear the 2x left triangle
 
 
 def build_tail_cluster(name, coll, y_center, z_center, outer_sign):
@@ -685,8 +687,8 @@ def build_tail_cluster(name, coll, y_center, z_center, outer_sign):
 
 def build_triangle_reflector(name, coll, y_center, z_center, scale=1.0):
     objs = []
-    h = 0.090 * scale
-    w = 0.098 * scale
+    h = 0.090
+    w = 0.098
     # triangle pointing up; a little rounded by bevel
     tri = [(y_center, z_center + h * 0.58), (y_center + w / 2, z_center - h * 0.42),
            (y_center - w / 2, z_center - h * 0.42)]
@@ -701,6 +703,21 @@ def build_triangle_reflector(name, coll, y_center, z_center, scale=1.0):
         objs.append(cylinder_obj(f"{name}_Stud_{i+1}", 0.0055, 0.005, loc=(-0.0235, y_center + dy, z_center + dz),
                                  rot=(0, radians(90), 0), mat=material("Chrome_Dull"), coll=coll, vertices=16,
                                  bevel=0.0015, segs=2))
+    # Scale the finished unit reflector in the YZ silhouette plane about its
+    # pivot (paint depth X and hardware thickness stay nominal).  Scaling the
+    # finished mesh -- instead of re-parametricising h/w with a fixed bevel --
+    # guarantees that every outer span and rounded corner is EXACTLY x2.
+    if abs(scale - 1.0) > 1e-9:
+        bpy.context.view_layer.update()
+        for o in objs:
+            mw = o.matrix_world.copy()
+            inv = mw.inverted()
+            for v in o.data.vertices:
+                p = mw @ v.co
+                p.y = y_center + (p.y - y_center) * scale
+                p.z = z_center + (p.z - z_center) * scale
+                v.co = inv @ p
+            o.data.update()
     return objs
 
 
@@ -711,16 +728,16 @@ def build_rear_lights(coll_trim):
     objs += build_tail_cluster("TailLight_Left", coll_trim, 0.790, zc, +1)
     objs += build_tail_cluster("TailLight_Right", coll_trim, -0.790, zc, -1)
     # triangle reflectors
-    objs += build_triangle_reflector("ReflectorTriangle_Left", coll_trim, 0.515, REAR_TRIANGLE_Z, 1.0)
-    objs += build_triangle_reflector("ReflectorTriangle_Right", coll_trim, -0.515, REAR_TRIANGLE_Z, 1.0)
+    objs += build_triangle_reflector("ReflectorTriangle_Left", coll_trim, 0.515, REAR_TRIANGLE_Z, REAR_TRIANGLE_SCALE)
+    objs += build_triangle_reflector("ReflectorTriangle_Right", coll_trim, -0.515, REAR_TRIANGLE_Z, REAR_TRIANGLE_SCALE)
     # small rectangular red reflector on the left of the plate
-    objs.append(cube_obj("ReflectorSmall_Backing", (0.008, 0.084, 0.082), loc=(-0.006, 0.400, REAR_SMALL_Z),
+    objs.append(cube_obj("ReflectorSmall_Backing", (0.008, 0.084, 0.082), loc=(-0.006, REAR_SMALL_Y, REAR_SMALL_Z),
                          mat=material("Rubber_Black"), coll=coll_trim, bevel=0.012, segs=3))
-    objs.append(cube_obj("ReflectorSmall_Red", (0.010, 0.064, 0.062), loc=(-0.012, 0.400, REAR_SMALL_Z),
+    objs.append(cube_obj("ReflectorSmall_Red", (0.010, 0.064, 0.062), loc=(-0.012, REAR_SMALL_Y, REAR_SMALL_Z),
                          mat=material("Reflector_Red"), coll=coll_trim, bevel=0.012, segs=3))
     # tiny fasteners on the small reflector
     for k, dz in enumerate((-0.020, 0.020)):
-        objs.append(bolt(f"ReflectorSmall_Stud_{k+1}", (-0.018, 0.400, REAR_SMALL_Z + dz), 0.0037, 0.003,
+        objs.append(bolt(f"ReflectorSmall_Stud_{k+1}", (-0.018, REAR_SMALL_Y, REAR_SMALL_Z + dz), 0.0037, 0.003,
                          material("Steel_Dark"), coll=coll_trim, axis="X", sides=10, bevel=0.0008))
     return objs
 

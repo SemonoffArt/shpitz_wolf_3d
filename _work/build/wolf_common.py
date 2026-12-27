@@ -854,6 +854,15 @@ def build_materials():
                                       coat_roughness=0.06)
     M["Body_EmbossShadow"] = _mat_nodes("Body_EmbossShadow", "#5f584c", metallic=0.0, roughness=0.62)
     M["Body_Label"] = _mat_nodes("Body_Label", "#e2dfd6", metallic=0.0, roughness=0.45)
+    # Turn-40 right-flank fittings: fixed white trim stays theme-neutral;
+    # only the folding-table lid is a dedicated paint surface (tinted + art).
+    M["RightTrim_White"] = _mat_nodes("RightTrim_White", "#eae7e1", metallic=0.0, roughness=0.30, coat=0.25,
+                                      coat_roughness=0.10, specular=0.5)
+    M["RightTrim_Leaf"] = _mat_nodes("RightTrim_Leaf", "#d7d6d2", metallic=0.0, roughness=0.38, coat=0.12,
+                                     coat_roughness=0.15, specular=0.42)
+    M["RightTrim_Seam"] = _mat_nodes("RightTrim_Seam", "#b9b4aa", metallic=0.0, roughness=0.55)
+    M["TableLid_Theme"] = _mat_nodes("TableLid_Theme", "#e8e5de", metallic=0.0, roughness=0.38, coat=0.12,
+                                     coat_roughness=0.15, specular=0.42)
     # glazing
     M["Glass_Tinted"] = _mat_nodes("Glass_Tinted", "#0c141c", metallic=0.35, roughness=0.045, coat=1.0,
                                    coat_roughness=0.025, specular=0.8, ior=1.52)
