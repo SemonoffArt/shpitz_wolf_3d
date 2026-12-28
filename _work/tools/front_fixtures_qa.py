@@ -1,5 +1,6 @@
-"""Blender QA for turn 43: upper front/side stripe removed; white front
-clearance lamps and white reflex reflectors added.
+"""Blender QA for turns 43 + 44: upper front/side stripe removed; front
+clearance lamps and reflex reflectors use natural clear glass-plastic
+materials (alpha blend, no emission) instead of opaque white.
 
 Run on each delivered blend (never saves):
   blender -b deliverables/Shpitz_Wolf.blend -P _work/tools/front_fixtures_qa.py
@@ -33,12 +34,13 @@ REFL_Y, REFL_Z = 0.840, 0.580
 LIGHT_PARTS = {
     "Gasket": (0.136, 0.080, "Plastic_Charcoal", 0.010),
     "Bezel": (0.126, 0.072, "Chrome_Dull", 0.018),
-    "Lens": (0.104, 0.056, "Lamp_White", 0.025),
+    "Lens": (0.104, 0.056, "Lamp_ClearPlastic", 0.025),
 }
 REFL_PARTS = {
     "Gasket": (0.122, 0.070, "RightTrim_Seam", 0.003),
-    "Lens": (0.114, 0.062, "Reflector_White", 0.008),
-    "Prism": (0.084, 0.038, "Reflector_White", 0.0105),
+    "Backing": (0.114, 0.062, "Reflector_Backing", 0.0040),
+    "Lens": (0.114, 0.062, "Reflector_ClearPlastic", 0.008),
+    "Prism": (0.084, 0.038, "Reflector_ClearPlastic", 0.0105),
 }
 passed = failed = 0
 results = []
@@ -71,6 +73,25 @@ def wb(ob):
             "z": [min(p.z for p in pts), max(p.z for p in pts)]}
 
 
+def yz_covered(ob, y, z):
+    """True if (y,z) is inside any projected polygon of ob (ignoring x)."""
+    me = ob.data
+    mw = ob.matrix_world
+    for poly in me.polygons:
+        pts = [mw @ me.vertices[i].co for i in poly.vertices]
+        inside = False
+        n = len(pts)
+        for i in range(n):
+            a, b = pts[i], pts[(i + 1) % n]
+            if (a.z > z) != (b.z > z):
+                yy = (b.y - a.y) * (z - a.z) / (b.z - a.z) + a.y
+                if y < yy:
+                    inside = not inside
+        if inside:
+            return True
+    return False
+
+
 def bsdf(m):
     return next((n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
 
@@ -87,12 +108,12 @@ ok(f"{MODEL}_upper_front_and_sides_stripe_removed_rear_belt_seam_kept",
    bpy.data.objects.get(SEAM) is None and SEAM not in bpy.data.meshes and bpy.data.objects.get(REAR_SEAM) is not None
    and seams == [REAR_SEAM], {"seams": seams, "seam_mesh_present": SEAM in bpy.data.meshes})
 
-# 2. All 12 fixtures exist, are meshes, in the trim collection and under LIGHTS_Reflectors_Mudflaps.
+# 2. All 14 fixtures exist, are meshes, in the trim collection and under LIGHTS_Reflectors_Mudflaps.
 coll = bpy.data.collections.get(COLL)
 asm = bpy.data.objects.get(ASSEMBLY)
 parent_rows = {n: (obs[n].parent.name if obs[n] and obs[n].parent else None) for n in all_names}
 coll_rows = {n: bool(obs[n] and obs[n].name in (coll.objects if coll else [])) for n in all_names}
-ok(f"{MODEL}_12_front_fixtures_present_in_trim_collection_under_lights_assembly",
+ok(f"{MODEL}_14_front_fixtures_present_in_trim_collection_under_lights_assembly",
    all(obs[n] is not None and obs[n].type == "MESH" for n in all_names)
    and all(v == ASSEMBLY for v in parent_rows.values()) and all(coll_rows.values()),
    {"parents": parent_rows, "collection": COLL, "assembly": ASSEMBLY})
@@ -106,12 +127,16 @@ for n in all_names:
     if mats != [want]:
         mat_bad.append({"name": n, "mats": mats, "want": want})
 mat_specs = {
-    "Lamp_White": ("#edf0ec", 0.14, 0.55, "#fff4dc", 0.18),
-    "Reflector_White": ("#f7f6f0", 0.20, 0.45, "#ffffff", 0.06),
+    "Lamp_ClearPlastic": dict(hex="#cbd8d4", roughness=0.11, coat=0.55, coat_roughness=0.04,
+                              alpha=0.46, specular=0.55, metallic=0.0, blend="BLEND"),
+    "Reflector_ClearPlastic": dict(hex="#e1eae6", roughness=0.10, coat=0.45, coat_roughness=0.05,
+                                   alpha=0.34, specular=0.55, metallic=0.0, blend="BLEND"),
+    "Reflector_Backing": dict(hex="#e6ece9", roughness=0.24, coat=0.30, coat_roughness=0.08,
+                              alpha=1.0, specular=0.55, metallic=0.35, blend="OPAQUE"),
 }
 mat_info = {}
 mat_spec_ok = True
-for name, (hexcol, rough, coat, emhex, emstr) in mat_specs.items():
+for name, spec in mat_specs.items():
     m = bpy.data.materials.get(name)
     b = bsdf(m) if m else None
     if b is None:
@@ -120,20 +145,36 @@ for name, (hexcol, rough, coat, emhex, emstr) in mat_specs.items():
         continue
     base = tuple(round(v, 5) for v in b.inputs["Base Color"].default_value)
     em = tuple(round(v, 5) for v in b.inputs["Emission Color"].default_value)
-    info = {"base": base, "want_base": tuple(round(v, 5) for v in srgb(hexcol)), "roughness": round(b.inputs["Roughness"].default_value, 4),
-            "coat": round(b.inputs["Coat Weight"].default_value, 4), "metallic": round(b.inputs["Metallic"].default_value, 4),
-            "emission": em, "want_emission": tuple(round(v, 5) for v in srgb(emhex)), "emission_strength": round(b.inputs["Emission Strength"].default_value, 4)}
+    spec_val = lambda key, default=0.0: round(b.inputs[key].default_value, 4) if key in b.inputs else default
+    info = {"base": base, "want_base": tuple(round(v, 5) for v in srgb(spec["hex"])),
+            "roughness": round(b.inputs["Roughness"].default_value, 4),
+            "coat": round(b.inputs["Coat Weight"].default_value, 4),
+            "coat_roughness": round(b.inputs["Coat Roughness"].default_value, 4),
+            "metallic": round(b.inputs["Metallic"].default_value, 4),
+            "alpha": spec_val("Alpha", 1.0), "specular": spec_val("Specular IOR Level", 0.5),
+            "transmission": spec_val("Transmission Weight"),
+            "emission": em, "emission_strength": round(b.inputs["Emission Strength"].default_value, 4),
+            "blend_method": getattr(m, "blend_method", None),
+            "surface_render_method": getattr(m, "surface_render_method", None)}
     mat_info[name] = info
     mat_spec_ok = mat_spec_ok and all(near(info["base"][k], info["want_base"][k], 1e-4) for k in range(3)) \
-        and near(info["roughness"], rough, 1e-4) and near(info["coat"], coat, 1e-4) and near(info["metallic"], 0.0, 1e-4) \
-        and all(near(info["emission"][k], info["want_emission"][k], 1e-4) for k in range(3)) and near(info["emission_strength"], emstr, 1e-4)
+        and near(info["roughness"], spec["roughness"], 1e-4) and near(info["coat"], spec["coat"], 1e-4) \
+        and near(info["coat_roughness"], spec["coat_roughness"], 1e-4) and near(info["metallic"], spec["metallic"], 1e-4) \
+        and near(info["alpha"], spec["alpha"], 1e-4) and near(info["specular"], spec["specular"], 1e-4) \
+        and near(info["transmission"], 0.0, 1e-4) and near(info["emission_strength"], 0.0, 1e-4) \
+        and ((info["blend_method"] == "BLEND" and info["surface_render_method"] == "BLENDED"
+              and all(near(info["emission"][k], 0.0, 1e-4) for k in range(3)))
+             if spec["blend"] == "BLEND" else info["alpha"] == 1.0 and info["blend_method"] in ("OPAQUE", "HASHED", None))
 users = {}
 for name in mat_specs:
     users[name] = sorted(o.name for o in bpy.data.objects if o.type == "MESH" and any(s.material and s.material.name == name for s in o.material_slots))
-users_ok = (users["Lamp_White"] == sorted(f"FrontMarker_{s}_Lens" for s in ("R", "L"))
-            and users["Reflector_White"] == sorted(f"FrontReflector_{s}_{p}" for s in ("R", "L") for p in ("Lens", "Prism")))
-ok(f"{MODEL}_fixtures_use_only_expected_fixed_materials_and_new_white_materials_are_exclusive",
-   not mat_bad and mat_spec_ok and users_ok, {"bad": mat_bad, "materials": mat_info, "users": users})
+users_ok = (users["Lamp_ClearPlastic"] == sorted(f"FrontMarker_{s}_Lens" for s in ("R", "L"))
+            and users["Reflector_ClearPlastic"] == sorted(f"FrontReflector_{s}_{p}" for s in ("R", "L") for p in ("Lens", "Prism"))
+            and users["Reflector_Backing"] == sorted(f"FrontReflector_{s}_Backing" for s in ("R", "L")))
+old_absent = bpy.data.materials.get("Lamp_White") is None and bpy.data.materials.get("Reflector_White") is None
+ok(f"{MODEL}_fixtures_use_only_expected_fixed_materials_clear_plastics_are_transparent_and_backing_is_opaque_reflective",
+   not mat_bad and mat_spec_ok and users_ok and old_absent,
+   {"bad": mat_bad, "materials": mat_info, "users": users, "old_white_absent": old_absent})
 
 # 4. Symmetric oval lamps: centres, widths, heights and left/right mirror equality.
 lamp_det = {}
@@ -157,7 +198,7 @@ for part in LIGHT_PARTS:
     mirror = near(abs(r["y"][0] + l["y"][1]), 0, 1e-5) and near(abs(r["y"][1] + l["y"][0]), 0, 1e-5) \
         and near(max(abs(r["z"][k] - l["z"][k]) for k in (0, 1)), 0, 1e-5) and near(max(abs(r["x"][k] - l["x"][k]) for k in (0, 1)), 0, 1e-5)
     lamp_ok = lamp_ok and mirror
-ok(f"{MODEL}_two_oval_white_marker_lamps_symmetric_with_expected_centres_and_sizes", lamp_ok, lamp_det)
+ok(f"{MODEL}_two_oval_clear_marker_lamps_symmetric_with_expected_centres_and_sizes", lamp_ok, lamp_det)
 
 # 5. Lamps protrude lens > bezel > gasket along the front normal.
 lamp_depth = {}
@@ -170,7 +211,7 @@ for s, sign in (("R", -1), ("L", 1)):
     lamp_depth[s] = {"centre_x": xs, "surface_x": round(base_x, 5), "ok": good}
 ok(f"{MODEL}_marker_lens_sits_in_front_of_chrome_bezel_and_gasket_above_theme_layers", lamp_depth_ok, lamp_depth)
 
-# 6. Symmetric rectangular reflectors with gasket < lens < prism in front.
+# 6. Symmetric rectangular reflectors: gasket < reflective backing < lens < prism.
 refl_det = {}
 refl_ok = True
 for part, (w, h, _, depth) in REFL_PARTS.items():
@@ -196,12 +237,45 @@ refl_depth = {}
 for s, sign in (("R", -1), ("L", 1)):
     xs = {p: round((bounds[f"FrontReflector_{s}_{p}"]["x"][0] + bounds[f"FrontReflector_{s}_{p}"]["x"][1]) / 2, 5) for p in REFL_PARTS}
     base_x = WC.front_surface_x(sign * REFL_Y, REFL_Z)
-    good = xs["Gasket"] < xs["Lens"] < xs["Prism"] and xs["Prism"] - base_x > 0.006
+    good = xs["Gasket"] < xs["Backing"] < xs["Lens"] < xs["Prism"] and xs["Prism"] - base_x > 0.006
     refl_ok = refl_ok and good
     refl_depth[s] = {"centre_x": xs, "surface_x": round(base_x, 5), "ok": good}
-ok(f"{MODEL}_two_white_reflectors_and_raised_prisms_symmetric_with_expected_sizes_and_depth", refl_ok, {"parts": refl_det, "depth": refl_depth})
+ok(f"{MODEL}_two_clear_reflectors_and_raised_prisms_symmetric_with_expected_sizes_and_depth", refl_ok, {"parts": refl_det, "depth": refl_depth})
 
-# 7. Clear of the front window, emboss and each other in Y/Z.
+# 7. The reflector has an opaque gasket AND an opaque reflective backing behind
+# the transparent lens/prism, covering the whole aperture: theme art cannot
+# show through, but the backing shows through the clear plastic.
+backing_ok = True
+backing_det = {}
+for s, sign in (("R", -1), ("L", 1)):
+    lens = bpy.data.objects[f"FrontReflector_{s}_Lens"]
+    prism = bpy.data.objects[f"FrontReflector_{s}_Prism"]
+    gasket = bpy.data.objects[f"FrontReflector_{s}_Gasket"]
+    backing = bpy.data.objects[f"FrontReflector_{s}_Backing"]
+    row = {"backing_bounds": wb(backing), "samples": []}
+    lens_samples = [(0.0, 0.0), (0.040, 0.020), (-0.040, 0.020), (0.040, -0.020), (-0.040, -0.020),
+                    (0.045, 0.0), (-0.045, 0.0), (0.0, 0.022), (0.0, -0.022)]
+    prism_samples = [(0.0, 0.0), (0.025, 0.010), (-0.025, 0.010), (0.025, -0.010), (-0.025, -0.010)]
+    for label, pts in (("aperture", lens_samples), ("prism", prism_samples)):
+        for dy, dz in pts:
+            y, z = sign * REFL_Y + dy, REFL_Z + dz
+            g = yz_covered(gasket, y, z)
+            bk = yz_covered(backing, y, z)
+            l = yz_covered(lens, y, z)
+            p = yz_covered(prism, y, z)
+            good = g and bk and l and (p if label == "prism" else True)
+            backing_ok = backing_ok and good
+            row["samples"].append({"surface": label, "dy": dy, "dz": dz, "gasket": g, "backing": bk, "lens": l, "prism": p, "ok": good})
+    # dimensions: backing lies entirely within the gasket outline and is fully behind the lens front
+    gb, bb, lb = wb(gasket), wb(backing), wb(lens)
+    backing_ok = backing_ok and near(bb["y"][1] - bb["y"][0], 0.114, 0.0015) and near(bb["z"][1] - bb["z"][0], 0.062, 0.0025) \
+        and bb["y"][0] >= gb["y"][0] - 1e-5 and bb["y"][1] <= gb["y"][1] + 1e-5 \
+        and bb["z"][0] >= gb["z"][0] - 1e-5 and bb["z"][1] <= gb["z"][1] + 1e-5 \
+        and (bb["x"][0] + bb["x"][1]) / 2 < (lb["x"][0] + lb["x"][1]) / 2
+    backing_det[s] = row
+ok(f"{MODEL}_opaque_reflective_backing_and_solid_gasket_cover_the_whole_reflector_aperture", backing_ok, backing_det)
+
+# 8. Clear of the front window, emboss and each other in Y/Z.
 logo_name = "Body_WolfEmboss" if MODEL == "wolf" else "Body_GrossEmboss"
 others = {"window_frame": wb(bpy.data.objects["Window_Front_Frame"]), "emboss": wb(bpy.data.objects[logo_name])}
 

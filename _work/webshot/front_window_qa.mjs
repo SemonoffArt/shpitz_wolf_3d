@@ -1,8 +1,9 @@
-// QA for the front-window move toward the right/door side (turn 42), WOLF + GROSS, all 15 variants.
+// QA for the front-window position (turns 42 + 44), WOLF + GROSS, all 15 variants.
 // Static: all 30 GLBs; runtime: all 30 loaded variants.
-// New centre y=-0.620 m (glTF across +0.620); outer frame spans y -0.940..-0.300,
-// i.e. 60 mm from the right flank y=-1.0 (was 280 mm). Sizes, height/profile,
-// topology, materials and the right-hand WOLF/GROSS emboss remain unchanged.
+// Turn-44 centre y=-0.600 m (glTF across +0.600); outer frame spans
+// y -0.920..-0.280, i.e. 80 mm from the right flank y=-1.0 (was 60 mm before
+// turn 44). Sizes, height/profile, topology, materials and the left-hand
+// WOLF/GROSS emboss remain unchanged; its clearance is 20 mm smaller.
 // Run: node _work/webshot/front_window_qa.mjs   (local server on :8765)
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
@@ -36,7 +37,7 @@ const EXPECT = {
     emboss: 'Body_GrossEmboss', embossZ: [-0.56001, -0.08431],
   },
 };
-const ACROSS = { Window_Front_Frame: [0.300, 0.940], Window_Front_Glass: [0.312, 0.928], Window_Front_InnerBead: [0.308, 0.932] };
+const ACROSS = { Window_Front_Frame: [0.280, 0.920], Window_Front_Glass: [0.292, 0.908], Window_Front_InnerBead: [0.288, 0.912] };
 const VCOUNT = { Window_Front_Frame: 720, Window_Front_Glass: 290, Window_Front_InnerBead: 720 };
 const WIN = Object.keys(VCOUNT);
 
@@ -73,7 +74,7 @@ for (const [pref, model] of [['', 'wolf'], ['gross_', 'gross']]) {
         const zmin = a[0].min[2], zmax = a[0].max[2];
         row.across[n] = [+zmin.toFixed(5), +zmax.toFixed(5)];
         const pz = near(zmin, ACROSS[n][0], 0.0002) && near(zmax, ACROSS[n][1], 0.0002)
-          && near((zmin + zmax) / 2, 0.620, 0.0002) && near(zmax - zmin, n === 'Window_Front_Frame' ? 0.640 : n === 'Window_Front_Glass' ? 0.616 : 0.624, 0.0002);
+          && near((zmin + zmax) / 2, 0.600, 0.0002) && near(zmax - zmin, n === 'Window_Front_Frame' ? 0.640 : n === 'Window_Front_Glass' ? 0.616 : 0.624, 0.0002);
         if (!pz) { placeOk = false; placeBad.push({ fn, n, z: [zmin, zmax] }); }
         const shape = near(a[0].min[0], E.x[n][0], 0.0015) && near(a[0].max[0], E.x[n][1], 0.0015)
           && near(a[0].min[1], E.up[n][0], 0.0012) && near(a[0].max[1], E.up[n][1], 0.0012);
@@ -82,13 +83,13 @@ for (const [pref, model] of [['', 'wolf'], ['gross_', 'gross']]) {
     }
     const ez = emb.length === 1 && near(emb[0].min[2], E.embossZ[0], 0.001) && near(emb[0].max[2], E.embossZ[1], 0.001);
     const gap = emb.length === 1 && p.Window_Front_Frame.length === 1 ? p.Window_Front_Frame[0].min[2] - emb[0].max[2] : null;
-    const wantGap = model === 'wolf' ? 0.40487 : 0.38431;
+    const wantGap = model === 'wolf' ? 0.38487 : 0.36431;
     if (!ez || !near(gap, wantGap, 0.002)) { clearOk = false; clearBad.push({ fn, emb, gap, wantGap }); }
     rows[fn] = row;
   }
 }
 ok('all_30_glbs_have_full_window_front_frame_glass_inner_bead_at_expected_vertex_counts', existOk, existBad);
-ok('all_30_glbs_window_is_at_new_y_minus_0p620_outer_y_minus_0p940_to_minus_0p300_gap_60mm_to_door_side', placeOk, placeBad);
+ok('all_30_glbs_window_is_at_y_minus_0p600_outer_y_minus_0p920_to_minus_0p280_gap_80mm_to_door_side', placeOk, placeBad);
 ok('all_30_glbs_window_keeps_its_size_x_bounds_height_and_profile', shapeOk, shapeBad);
 ok('all_30_glbs_keep_wolf_and_gross_emboss_unmoved_with_expected_clear_gap', clearOk, clearBad);
 
@@ -114,24 +115,24 @@ for (const model of ['wolf', 'gross']) {
     const boxes = await p.evaluate((names) => window.__trailer.meshBoxes(names, true), targets);
     const shellBoxes = await p.evaluate(() => window.__trailer.meshBoxes(['Body_Shell']));
     const wf = boxes.Window_Front_Frame, wg = boxes.Window_Front_Glass, wb = boxes.Window_Front_InnerBead, sh = shellBoxes.Body_Shell, em = boxes[E.emboss];
-    // Runtime coords: z = -Blender y - 0.1275. New frame z = 0.1725..0.8125; door-side flank z = 0.8725.
-    const rtZ = { Window_Front_Frame: [0.1725, 0.8125], Window_Front_Glass: [0.1845, 0.8005], Window_Front_InnerBead: [0.1805, 0.8045] };
+    // Runtime coords: z = -Blender y - 0.1275. New frame z = 0.1525..0.7925; door-side flank z = 0.8725.
+    const rtZ = { Window_Front_Frame: [0.1525, 0.7925], Window_Front_Glass: [0.1645, 0.7805], Window_Front_InnerBead: [0.1605, 0.7845] };
     const vals = {};
     // Lower-split themes expose Body_Shell as two material primitives (count=2).
     let good = !!(wf && wg && wb && sh && em && wf.count === 1 && wg.count === 1 && wb.count === 1 && sh.count >= 1 && em.count === 1);
     for (const [n, box] of [['Window_Front_Frame', wf], ['Window_Front_Glass', wg], ['Window_Front_InnerBead', wb]]) {
       if (!box) { good = false; continue; }
       vals[n] = { z: [box.min[2], box.max[2]], centerZ: box.center[2], up: [box.min[1], box.max[1]], size: box.size };
-      good = good && near(box.min[2], rtZ[n][0], 0.0003) && near(box.max[2], rtZ[n][1], 0.0003) && near(box.center[2], 0.4925, 0.0003)
+      good = good && near(box.min[2], rtZ[n][0], 0.0003) && near(box.max[2], rtZ[n][1], 0.0003) && near(box.center[2], 0.4725, 0.0003)
         && near(box.min[1], E.up[n][0], 0.0012) && near(box.max[1], E.up[n][1], 0.0012)
         && near(box.size[2], n === 'Window_Front_Frame' ? 0.640 : n === 'Window_Front_Glass' ? 0.616 : 0.624, 0.0003);
     }
     const gapSide = wf && sh ? +(sh.max[2] - wf.max[2]).toFixed(4) : null;
     const gapOldCentre = wf ? +(wf.center[2] - 0.2725).toFixed(4) : null;
-    good = good && near(gapSide, 0.0600, 0.0005) && Math.abs(gapOldCentre) > 0.20;
+    good = good && near(gapSide, 0.0800, 0.0005) && Math.abs(gapOldCentre) > 0.19;
     if (!good || !vals.Window_Front_Frame) runtimeBad.push({ model, id, vals, gapSide, gapOldCentre });
     const gapEmboss = wf && em ? +(wf.min[2] - em.max[2]).toFixed(4) : null;
-    const wantGap = model === 'wolf' ? 0.4049 : 0.3843;
+    const wantGap = model === 'wolf' ? 0.3849 : 0.3643;
     if (!near(gapEmboss, wantGap, 0.002)) clearBadRt.push({ model, id, gapEmboss, wantGap, em });
     // identical bounds across all 15 variants
     for (const n of WIN) {
@@ -145,7 +146,7 @@ for (const model of ['wolf', 'gross']) {
   }
   await p.close();
 }
-ok('runtime_all_15_variants_per_model_have_window_at_new_centre_60mm_from_right_flank', runtimeBad.length === 0, runtimeBad);
+ok('runtime_all_15_variants_per_model_have_window_at_new_centre_80mm_from_right_flank', runtimeBad.length === 0, runtimeBad);
 ok('runtime_window_keeps_clear_gap_to_wolf_gross_emboss_in_all_15_variants', clearBadRt.length === 0, clearBadRt);
 ok('front_window_qa_no_page_or_console_errors', errs.length === 0, errs);
 

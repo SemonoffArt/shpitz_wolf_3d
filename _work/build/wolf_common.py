@@ -58,9 +58,10 @@ FRONT_WIN_L = dict(cx=2.360, cz=1.990, w=0.340, h=0.540, r=0.065) # nominal 300 
 # adds ~10.5 mm to the projected height.  Construction size 0.3795 at
 # cz=1.877 therefore gives the specified overall 640 x 390 mm in world space,
 # centred at z=1.880.
-# Moved 220 mm towards the right/door side (y=-1): outer frame spans y
-# -0.940..-0.300, leaving 60 mm to the body side; factory was cy=-0.400.
-FRONT_WIN = dict(cy=-0.620, cz=1.777, w=0.640, h=0.3795, r=0.070)  # overall 640 x 390 (nominal 600 x 350); lowered 10 cm
+# Moved 220 mm towards the right/door side (y=-1), then 20 mm back from that
+# edge (turn 44): outer frame spans y -0.920..-0.280, leaving 80 mm to the body
+# side; factory was cy=-0.400.
+FRONT_WIN = dict(cy=-0.600, cz=1.777, w=0.640, h=0.3795, r=0.070)  # overall 640 x 390 (nominal 600 x 350); lowered 10 cm
 REAR_WIN = dict(cy=0.000, cz=1.595, w=1.240, h=0.440, r=0.110)     # nominal 1200 x 400; raised 10 cm, under rear seam
 DOOR = dict(cx=2.060, cz=1.430, w=0.600, h=1.770, r=0.082)
 HATCH_R = dict(cx=2.650, cz=0.860, w=0.480, h=0.550, r=0.095)
@@ -898,11 +899,26 @@ def build_materials():
                                emission_hex="#d21810", emission_strength=0.35)
     M["Lamp_Amber"] = _mat_nodes("Lamp_Amber", "#e39112", metallic=0.0, roughness=0.13, coat=0.7,
                                  emission_hex="#ff9b12", emission_strength=0.32)
-    # Fixed white front clearance-lamp lens and white reflex reflector (turn 43).
-    M["Lamp_White"] = _mat_nodes("Lamp_White", "#edf0ec", metallic=0.0, roughness=0.14, coat=0.55,
-                                 coat_roughness=0.05, emission_hex="#fff4dc", emission_strength=0.18)
-    M["Reflector_White"] = _mat_nodes("Reflector_White", "#f7f6f0", metallic=0.0, roughness=0.20, coat=0.45,
-                                      coat_roughness=0.08, emission_hex="#ffffff", emission_strength=0.06)
+    # Turn 44: natural clear glass/plastic front marker lenses and reflex
+    # reflectors.  Alpha-blended (glTF alphaMode BLEND), no self-emission; the
+    # chrome bezel sits behind the lamp lens, and a fixed opaque reflective
+    # backing sits behind the reflector lens/prism so artwork never shows
+    # through and the reflectors read as clear plastic over a silver-white base.
+    M["Lamp_ClearPlastic"] = _mat_nodes("Lamp_ClearPlastic", "#cbd8d4", metallic=0.0, roughness=0.11,
+                                        coat=0.55, coat_roughness=0.04, alpha=0.46, specular=0.55)
+    M["Reflector_ClearPlastic"] = _mat_nodes("Reflector_ClearPlastic", "#e1eae6", metallic=0.0, roughness=0.10,
+                                             coat=0.45, coat_roughness=0.05, alpha=0.34, specular=0.55)
+    M["Reflector_Backing"] = _mat_nodes("Reflector_Backing", "#e6ece9", metallic=0.35, roughness=0.24,
+                                        coat=0.30, coat_roughness=0.08, specular=0.55)
+    for _m in (M["Lamp_ClearPlastic"], M["Reflector_ClearPlastic"]):
+        try:
+            _m.blend_method = "BLEND"
+        except Exception:
+            pass
+        try:
+            _m.surface_render_method = "BLENDED"
+        except Exception:
+            pass
     M["Lamp_RedDeep"] = _mat_nodes("Lamp_RedDeep", "#5d0a08", metallic=0.0, roughness=0.16, coat=0.5,
                                    emission_hex="#b0120b", emission_strength=0.12)
     M["Reflector_Red"] = _mat_nodes("Reflector_Red", "#a50d0b", metallic=0.0, roughness=0.16, coat=0.6,

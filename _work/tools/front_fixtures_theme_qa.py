@@ -1,6 +1,7 @@
-"""Blender QA: verify that no livery-theme overlay covers the visible white
-front lamps (lens/chrome bezel) or white reflectors (lens/prism) in any of
-the 14 themes, and that the new fixed lamp/reflector materials never change.
+"""Blender QA: verify that no livery-theme overlay covers the visible clear
+front lamps (lens/chrome bezel) or clear reflectors (lens/prism) in any of
+the 14 themes, and that the fixed transparent lamp/reflector materials never
+change (colour, alpha, no emission).
 
 Run on each delivered blend (never saves):
   blender -b deliverables/Shpitz_Wolf.blend -P _work/tools/front_fixtures_theme_qa.py
@@ -90,12 +91,36 @@ for sign, lab in ((-1, "R"), (1, "L")):
     SAMPLES += [("reflector_lens", f"FrontReflector_{lab}_Lens", y, z, d) for y, z, d in samples_for(sign * 0.840, 0.580, 0.114, 0.062, 0.008)]
     SAMPLES += [("reflector_prism", f"FrontReflector_{lab}_Prism", y, z, d) for y, z, d in samples_for(sign * 0.840, 0.580, 0.084, 0.038, 0.0105)]
 
-FIXED_COLORS = {}
-for name, hexcol in (("Lamp_White", "#edf0ec"), ("Reflector_White", "#f7f6f0")):
+FIXED_NAMES = ("Lamp_ClearPlastic", "Reflector_ClearPlastic", "Reflector_Backing")
+WANT_ALPHA = {"Lamp_ClearPlastic": 0.46, "Reflector_ClearPlastic": 0.34, "Reflector_Backing": 1.0}
+
+
+def material_signature(name):
     b = bsdf(bpy.data.materials[name])
-    FIXED_COLORS[name] = tuple(round(v, 5) for v in b.inputs["Base Color"].default_value)
+    return {
+        "base": tuple(round(v, 5) for v in b.inputs["Base Color"].default_value),
+        "alpha": round(b.inputs["Alpha"].default_value, 5),
+        "roughness": round(b.inputs["Roughness"].default_value, 5),
+        "coat": round(b.inputs["Coat Weight"].default_value, 5),
+        "emission_strength": round(b.inputs["Emission Strength"].default_value, 5),
+        "transmission": round(b.inputs["Transmission Weight"].default_value, 5),
+        "blend": (getattr(bpy.data.materials[name], "blend_method", None),
+                  getattr(bpy.data.materials[name], "surface_render_method", None)),
+    }
+
+
+FIXED_STATE = {name: material_signature(name) for name in FIXED_NAMES}
+for name, hexcol in (("Lamp_ClearPlastic", "#cbd8d4"), ("Reflector_ClearPlastic", "#e1eae6"),
+                     ("Reflector_Backing", "#e6ece9")):
     want = tuple(round(v, 5) for v in srgb(hexcol))
-    assert all(abs(FIXED_COLORS[name][k] - want[k]) < 1e-4 for k in range(3)), (name, FIXED_COLORS[name], want)
+    sig = FIXED_STATE[name]
+    assert all(abs(sig["base"][k] - want[k]) < 1e-4 for k in range(3)), (name, sig, want)
+    assert abs(sig["alpha"] - WANT_ALPHA[name]) < 1e-4, (name, sig["alpha"])
+    assert sig["emission_strength"] == 0.0 and sig["transmission"] == 0.0, (name, sig)
+    if name == "Reflector_Backing":
+        assert sig["alpha"] == 1.0 and sig["blend"][0] in ("OPAQUE", "HASHED", None), (name, sig["blend"])
+    else:
+        assert sig["blend"] == ("BLEND", "BLENDED"), (name, sig["blend"])
 
 lamp_conf = []
 refl_conf = []
@@ -104,9 +129,8 @@ colors_ok = True
 for s in RL.SCHEMES:
     RL.apply_scheme(s)
     # fixed materials must be untouched by every theme
-    for name in ("Lamp_White", "Reflector_White"):
-        c = tuple(round(v, 5) for v in bsdf(bpy.data.materials[name]).inputs["Base Color"].default_value)
-        if c != FIXED_COLORS[name]:
+    for name in FIXED_NAMES:
+        if material_signature(name) != FIXED_STATE[name]:
             colors_ok = False
     tris = []
     for o in RL.overlay_objs:
@@ -153,14 +177,14 @@ for s in RL.SCHEMES:
     all_scheme_rows[s["key"]] = {"lamp_conflicts": len(scheme_bad_l), "reflector_conflicts": len(scheme_bad_r)}
 
 RL.reset()
-restored_colors = all(tuple(round(v, 5) for v in bsdf(bpy.data.materials[n]).inputs["Base Color"].default_value) == FIXED_COLORS[n]
-                      for n in ("Lamp_White", "Reflector_White"))
+restored_colors = all(material_signature(n) == FIXED_STATE[n] for n in FIXED_NAMES)
 ok(f"{MODEL}_all_14_themes_keep_lamp_lenses_and_chrome_bezel_rims_uncovered",
    not lamp_conf, {"conflicts": lamp_conf, "per_theme": all_scheme_rows, "samples_per_theme": len(SAMPLES)})
-ok(f"{MODEL}_all_14_themes_keep_white_reflector_lenses_and_prisms_uncovered",
+ok(f"{MODEL}_all_14_themes_keep_clear_reflector_lenses_and_prisms_uncovered",
    not refl_conf, {"conflicts": refl_conf, "per_theme": all_scheme_rows})
-ok(f"{MODEL}_fixed_Lamp_White_and_Reflector_White_colours_unchanged_in_all_14_themes_and_after_reset",
-   colors_ok and restored_colors, {"lamp": FIXED_COLORS["Lamp_White"], "reflector": FIXED_COLORS["Reflector_White"], "restored": restored_colors})
+ok(f"{MODEL}_fixed_clear_plastic_and_opaque_reflective_backing_properties_unchanged_in_all_14_themes_and_after_reset",
+   colors_ok and restored_colors, {"lamp": FIXED_STATE["Lamp_ClearPlastic"], "reflector": FIXED_STATE["Reflector_ClearPlastic"],
+                                   "backing": FIXED_STATE["Reflector_Backing"], "restored": restored_colors})
 
 report = {"model": MODEL, "passed": passed, "failed": failed, "total": passed + failed, "results": results,
           "per_theme": all_scheme_rows, "samples": len(SAMPLES)}

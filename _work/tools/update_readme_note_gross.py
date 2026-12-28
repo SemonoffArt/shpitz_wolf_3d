@@ -20,7 +20,7 @@ NOTE = (
     "  entry door (WOLF Hatch_RightUtility at x=2.650 omitted; left utility hatch + left shower window kept); all WOLF\n"
     "  windows, entry door and panoramic rear window are kept at the same positions/sizes (rear bike rack removed)\n"
     "  (right rear window x=0.720 z=1.740, left rear x=0.760 z=1.740, left shower x=2.360 z=1.990, rear panorama z=1.595,\n"
-    "  front window y=-0.620 z=1.777 on the vertical wall (60 mm from the right/door side; was -0.400), door\n"
+    "  front window y=-0.600 z=1.777 on the vertical wall (80 mm from the right/door side; was -0.620 in turn 42, factory -0.400), door\n"
     "  x=2.060 z=1.430).\n"
     "  Branding: embossed GROSS wordmark on the vertical front wall (Body_GrossEmboss; WOLF emboss removed).\n"
     "  GKA L500 box moved 0.305 m towards the front wall: centre x=3.085, body x=2.8445..3.3255 -> ~45 mm gap to wall.\n"
@@ -138,6 +138,22 @@ NOTE += (
     "  * Counts after turn 43: Camp 552 objects / 541 meshes / 274,416 tris for GROSS; WOLF 571 / 560 / 265,900\n"
     "    (+11 objects/meshes and +6,772 tris vs turn 42). Camp/Base GLB+FBX and all 30 web GLBs re-exported.\n"
     "    No previews refreshed (customer request). See deliverables/README.md item 48 / section 13.13.\n"
+)
+NOTE += (
+    "\n\nLATEST EDITS (turn 44): front lamps/reflectors are natural clear glass-plastic; front window moved 20 mm away from the right edge.\n"
+    "  * FrontMarker_R/L_Lens and FrontReflector_R/L_Lens/Prism: opaque emitting Lamp_White / Reflector_White\n"
+    "    replaced by alpha-blended clear glass-plastic Lamp_ClearPlastic (#cbd8d4, alpha 0.46, roughness 0.11,\n"
+    "    coat 0.55/0.04) and Reflector_ClearPlastic (#e1eae6, alpha 0.34, roughness 0.10, coat 0.45/0.05).\n"
+    "    No emission, no transmission; glTF alphaMode BLEND, no emissiveFactor. Chrome bezel stays behind the\n"
+    "    clear lamp lenses. Each reflector keeps its solid RightTrim_Seam gasket 122 x 70 and gains NEW opaque\n"
+    "    FrontReflector_R/L_Backing 114 x 62 (Reflector_Backing #e6ece9, metallic 0.35, roughness 0.24,\n"
+    "    coat 0.30/0.08, silver-white) at d 0.0028..0.0040 between gasket and clear lens/prism, so artwork\n"
+    "    never shows through; fixed, non-themed, 14 front fittings total with unchanged positions/sizes.\n"
+    "  * Window_Front_* moved +0.020 m along Y away from the right/door side: centre y -0.620 -> -0.600; frame\n"
+    "    y -0.920..-0.280, right gap 80 mm (was 60 mm); GROSS emboss gap 0.3643 m. Shape/topology/materials\n"
+    "    unchanged. Counts: GROSS 554 objects / 543 meshes / 276,528 tris; WOLF 573 / 562 / 268,012 (+2\n"
+    "    objects/meshes, +2,112 tris vs turn 43: two reflective backing panels). Camp/Base GLB+FBX and all 30\n"
+    "    web GLBs re-exported; no previews refreshed. See deliverables/README.md item 49 / section 13.14.\n"
 )
 note = bpy.data.texts.get("README_Shpitz_Gross")
 if note is None:

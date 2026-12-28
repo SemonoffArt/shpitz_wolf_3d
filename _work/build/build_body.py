@@ -759,14 +759,17 @@ def _ellipse_uv(w, h, n=36):
 
 
 def build_front_marker_reflectors(coll):
-    """Two oval white clearance lamps (chrome bezel) and two white reflex
-    reflectors on the front wall, symmetric about y=0.
+    """Two oval clear-plastic clearance lamps (chrome bezel) and two clear
+    reflex reflectors on the front wall, symmetric about y=0.
 
     Lamp centres: y=+-0.860, z=1.200; outer gasket 136 x 80 mm, bezel 126 x
-    72 mm, white lens 104 x 56 mm.  Reflector centres: y=+-0.840, z=0.580;
-    seam-coloured gasket 122 x 70 mm, white lens 114 x 62 mm, raised prism
+    72 mm, transparent lens 104 x 56 mm.  Reflector centres: y=+-0.840,
+    z=0.580; seam-coloured gasket 122 x 70 mm, opaque reflective backing
+    114 x 62 mm, transparent lens 114 x 62 mm, raised transparent prism
     84 x 38 mm.  All are mapped onto the front profile, so they follow the
-    swept WOLF nose and sit flush on the vertical GROSS wall.
+    swept WOLF nose and sit flush on the vertical GROSS wall.  The reflective
+    backing lies behind the clear lens/prism, so the artwork never shows
+    through the reflector.
     """
     objs = []
     for sign, lab in ((-1, "R"), (1, "L")):
@@ -778,18 +781,21 @@ def build_front_marker_reflectors(coll):
                                      0.009, 0.018, material("Chrome_Dull"), coll,
                                      rings=(0.0, 0.5, 0.82, 1.0), bevel=0.003, bevel_segs=2, center_uv=(0.0, 0.0)))
         objs.append(make_prism_solid(f"FrontMarker_{lab}_Lens", _ellipse_uv(0.104, 0.056), mp,
-                                     0.017, 0.025, material("Lamp_White"), coll,
+                                     0.017, 0.025, material("Lamp_ClearPlastic"), coll,
                                      rings=(0.0, 0.4, 0.74, 0.92, 1.0), bevel=0.004, bevel_segs=3, center_uv=(0.0, 0.0)))
 
         rp = front_mapper(sign * FRONT_REFLECTOR_Y, FRONT_REFLECTOR_Z)
         objs.append(make_surface_panel(f"FrontReflector_{lab}_Gasket", (0, 0), 0.122, 0.070, 0.009, rp,
                                        -0.001, 0.003, material("RightTrim_Seam"), coll, seg=8,
                                        rings=(0.0, 0.5, 1.0), bevel=0.0015, bevel_segs=2))
+        objs.append(make_surface_panel(f"FrontReflector_{lab}_Backing", (0, 0), 0.114, 0.062, 0.007, rp,
+                                       0.0028, 0.0040, material("Reflector_Backing"), coll, seg=10,
+                                       rings=(0.0, 0.35, 0.7, 0.92, 1.0), bevel=0.0012, bevel_segs=2))
         objs.append(make_surface_panel(f"FrontReflector_{lab}_Lens", (0, 0), 0.114, 0.062, 0.007, rp,
-                                       0.002, 0.008, material("Reflector_White"), coll, seg=10,
+                                       0.002, 0.008, material("Reflector_ClearPlastic"), coll, seg=10,
                                        rings=(0.0, 0.35, 0.7, 0.92, 1.0), bevel=0.0025, bevel_segs=2))
         objs.append(make_surface_panel(f"FrontReflector_{lab}_Prism", (0, 0), 0.084, 0.038, 0.005, rp,
-                                       0.007, 0.0105, material("Reflector_White"), coll, seg=8,
+                                       0.007, 0.0105, material("Reflector_ClearPlastic"), coll, seg=8,
                                        rings=(0.0, 0.5, 1.0), bevel=0.0015, bevel_segs=2))
     return objs
 

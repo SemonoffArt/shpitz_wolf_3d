@@ -2034,7 +2034,8 @@ window.__trailer = {
     return acc;
   },
   // Materials of named GLB meshes after runtime tuning, grouped per prefix
-  // (QA: the entry-door outer frame + hinge plates keep their fixed white).
+  // (QA: fixed materials, plus alpha-blend/transparency state of the clear
+  // front lamp and reflector plastics).
   materialInfo: (prefixes, exact = false) => {
     const w = currentWrapper;
     if (!w) return {};
@@ -2048,6 +2049,11 @@ window.__trailer = {
         color: [m.color.r, m.color.g, m.color.b].map((v) => +v.toFixed(5)),
         roughness: typeof m.roughness === 'number' ? +m.roughness.toFixed(3) : null,
         metalness: typeof m.metalness === 'number' ? +m.metalness.toFixed(3) : null,
+        opacity: typeof m.opacity === 'number' ? +m.opacity.toFixed(4) : null,
+        transparent: !!m.transparent,
+        transmission: typeof m.transmission === 'number' ? +m.transmission.toFixed(4) : null,
+        emissive: m.emissive ? [m.emissive.r, m.emissive.g, m.emissive.b].map((v) => +v.toFixed(5)) : null,
+        emissiveIntensity: typeof m.emissiveIntensity === 'number' ? +m.emissiveIntensity.toFixed(4) : null,
       }));
       if (!acc[key]) acc[key] = [];
       acc[key].push({ name: o.name, materials: mats });

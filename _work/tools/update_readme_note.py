@@ -38,8 +38,8 @@ NOTE = (
     "  (so the overall outer frame = nominal + 40 mm). All black window trim is 20 mm thick.\n"
     "  - Rear panoramic: nominal 1200 x 400 -> overall 1240 x 440 mm, r=110, centre z=1.595 (RAISED 10 cm; spans\n"
     "      1.375..1.815, 35 mm under the rear beltline seam z=1.850).\n"
-    "  - Front face: nominal 600 x 350 -> overall 640 x 390 mm, r=70, centre y=-0.620 (60 mm from the right/door\n"
-    "      side y=-1.0; was -0.400), z=1.780 (LOWERED 10 cm; spans ~1.585..1.976; construction cz=1.777); WOLF to\n"
+    "  - Front face: nominal 600 x 350 -> overall 640 x 390 mm, r=70, centre y=-0.600 (80 mm from the right/door\n"
+    "      side y=-1.0; was -0.620 in turn 42, factory -0.400), z=1.780 (LOWERED 10 cm; spans ~1.585..1.976; construction cz=1.777); WOLF to\n"
     "      its right (emboss starts at y=+0.105).\n"
     "  - Side wide windows: nominal 700 x 400 -> overall 740 x 440 mm, r=85; BOTH at the same height, centre z=1.740\n"
     "      (LOWERED 10 cm; spans 1.520..1.960); right at x=0.720, left at x=0.760.\n"
@@ -555,6 +555,28 @@ NOTE += (
     "  * Counts after turn 43: Camp 571 objects / 560 meshes / 265,900 tris for WOLF; 552 / 541 / 274,416\n"
     "    for GROSS (+11 objects/meshes and +6,772 tris vs turn 42). Camp/Base GLB+FBX and all 30 web GLBs\n"
     "    re-exported. No previews refreshed (customer request). See deliverables/README.md item 48 / section 13.13.\n"
+)
+
+NOTE += (
+    "\n\nLATEST EDITS (turn 44): front lamps/reflectors are natural clear glass-plastic; front window moved 20 mm away from the right edge.\n"
+    "  * FrontMarker_R/L_Lens and FrontReflector_R/L_Lens/Prism: the opaque emitting white materials Lamp_White /\n"
+    "    Reflector_White were replaced by alpha-blended clear glass-plastic (renamed Lamp_ClearPlastic #cbd8d4,\n"
+    "    alpha 0.46, roughness 0.11, coat 0.55/0.04; Reflector_ClearPlastic #e1eae6, alpha 0.34, roughness 0.10,\n"
+    "    coat 0.45/0.05). No emission, no transmission; glTF alphaMode BLEND and no emissiveFactor. The chrome\n"
+    "    bezel stays behind the clear lamp lenses. Each reflector keeps its solid RightTrim_Seam gasket 122 x 70\n"
+    "    and gains NEW opaque FrontReflector_R/L_Backing 114 x 62 (Reflector_Backing #e6ece9, metallic 0.35,\n"
+    "    roughness 0.24, coat 0.30/0.08, silver-white) at d 0.0028..0.0040 between gasket and clear lens/prism;\n"
+    "    the reflective backing covers the full lens aperture, so artwork never shows through. All new/fixed\n"
+    "    materials are not livery-themed; the 14 front fittings keep their positions/sizes.\n"
+    "  * Window_Front_Frame / Glass / InnerBead: moved +0.020 m along Y away from the right/door flank y=-1.0.\n"
+    "    Centre y -0.620 -> -0.600 (construction FRONT_WIN.cy=-0.600); outer frame y -0.920..-0.280; right gap\n"
+    "    80 mm (was 60 mm). X/Z, width 640 mm, height, convexity, corner radius, topology and materials unchanged;\n"
+    "    emboss clear gap 0.38485 m (WOLF) / 0.3643 m (GROSS).\n"
+    "  * Counts: WOLF 573 objects / 562 meshes / 268,012 tris; GROSS 554 / 543 / 276,528 (+2 objects/meshes,\n"
+    "    +2,112 tris vs turn 43: two reflective backing panels). Camp/Base GLB+FBX and all 30 web GLBs\n"
+    "    re-exported. app.js materialInfo now also exposes opacity, transparent,\n"
+    "    transmission, emissive and emissiveIntensity for QA. No previews refreshed (customer request).\n"
+    "    See deliverables/README.md item 49 / section 13.14.\n"
 )
 
 t = bpy.data.texts.get("README_Shpitz_Wolf") or bpy.data.texts.new("README_Shpitz_Wolf")

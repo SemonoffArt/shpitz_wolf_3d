@@ -1,6 +1,10 @@
-// QA for turn 43 (WOLF + GROSS): the thin upper front/side stripe is gone and
-// each model has two white oval clearance lamps (gasket + chrome bezel + lens)
-// and two white reflectors (gasket + lens + raised prism) on the front wall.
+// QA for turns 43 + 44 (WOLF + GROSS): the thin upper front/side stripe is gone
+// and each model has two oval clearance lamps (gasket + chrome bezel + clear
+// lens) and two clear reflectors (gasket + lens + raised prism) on the front
+// wall. Turn 44 replaces the opaque white glowing plastics with natural clear
+// glass/plastic (glTF alphaMode BLEND, alpha 0.46 lamp / 0.34 reflector, no
+// emission) and adds an opaque fixed silver-white reflective backing panel
+// behind the reflector lens/prism so theme art never shows through.
 // Static: all 30 GLBs; runtime: all 30 loaded variants.
 // Run: node _work/webshot/front_fixtures_qa.mjs   (local server on :8765)
 import puppeteer from 'puppeteer-core';
@@ -24,10 +28,11 @@ const FRONT_SEAM = 'Body_BeltSeam_FrontAndSides', REAR_SEAM = 'Body_BeltSeam_Rea
 const PARTS = {
   'FrontMarker_Gasket': { pfx: 'FrontMarker', suf: 'Gasket', mat: 'Plastic_Charcoal', w: 0.136, c: 0.860, up: { wolf: [1.16000, 1.24185], gross: [1.16000, 1.24000] }, verts: 506 },
   'FrontMarker_Bezel': { pfx: 'FrontMarker', suf: 'Bezel', mat: 'Chrome_Dull', w: 0.126, c: 0.860, up: { wolf: [1.16676, 1.23947], gross: [1.16400, 1.23600] }, verts: 506 },
-  'FrontMarker_Lens': { pfx: 'FrontMarker', suf: 'Lens', mat: 'Lamp_White', w: 0.104, c: 0.860, up: { wolf: [1.17644, 1.23327], gross: [1.17200, 1.22800] }, verts: 650 },
+  'FrontMarker_Lens': { pfx: 'FrontMarker', suf: 'Lens', mat: 'Lamp_ClearPlastic', w: 0.104, c: 0.860, up: { wolf: [1.17644, 1.23327], gross: [1.17200, 1.22800] }, verts: 650 },
   'FrontReflector_Gasket': { pfx: 'FrontReflector', suf: 'Gasket', mat: 'RightTrim_Seam', w: 0.122, c: 0.840, up: { wolf: [0.54419, 0.61488], gross: [0.54500, 0.61500] }, verts: 434 },
-  'FrontReflector_Lens': { pfx: 'FrontReflector', suf: 'Lens', mat: 'Reflector_White', w: 0.114, c: 0.840, up: { wolf: [0.54645, 0.60986], gross: [0.54900, 0.61100] }, verts: 706 },
-  'FrontReflector_Prism': { pfx: 'FrontReflector', suf: 'Prism', mat: 'Reflector_White', w: 0.084, c: 0.840, up: { wolf: [0.55743, 0.59667], gross: [0.56100, 0.59900] }, verts: 434 },
+  'FrontReflector_Backing': { pfx: 'FrontReflector', suf: 'Backing', mat: 'Reflector_Backing', w: 0.114, c: 0.840, up: { wolf: [0.54752, 0.61014], gross: [0.54900, 0.61100] }, verts: { wolf: { R: 706, L: 706 }, gross: { R: 699, L: 697 } } },
+  'FrontReflector_Lens': { pfx: 'FrontReflector', suf: 'Lens', mat: 'Reflector_ClearPlastic', w: 0.114, c: 0.840, up: { wolf: [0.54645, 0.60986], gross: [0.54900, 0.61100] }, verts: 706 },
+  'FrontReflector_Prism': { pfx: 'FrontReflector', suf: 'Prism', mat: 'Reflector_ClearPlastic', w: 0.084, c: 0.840, up: { wolf: [0.55743, 0.59667], gross: [0.56100, 0.59900] }, verts: 434 },
 };
 const TARGETS = [];
 for (const s of ['R', 'L']) for (const key of Object.keys(PARTS)) {
@@ -35,8 +40,9 @@ for (const s of ['R', 'L']) for (const key of Object.keys(PARTS)) {
 }
 const WANT_MAT = Object.fromEntries(TARGETS.map((t) => [t.name, t.spec.mat]));
 const NEW_MATS = {
-  Lamp_White: { base: [0.846873, 0.871367, 0.838799], rough: 0.14, metal: 0, em: [0.18, 0.162839, 0.128825], coat: [0.55, 0.05] },
-  Reflector_White: { base: [0.930111, 0.921582, 0.871367], rough: 0.20, metal: 0, em: [0.06, 0.06, 0.06], coat: [0.45, 0.08] },
+  Lamp_ClearPlastic: { base: [0.597202, 0.686685, 0.658375], rough: 0.11, metal: 0, alpha: 0.46, coat: [0.55, 0.04], blend: 'BLEND' },
+  Reflector_ClearPlastic: { base: [0.752942, 0.822786, 0.791298], rough: 0.10, metal: 0, alpha: 0.34, coat: [0.45, 0.05], blend: 'BLEND' },
+  Reflector_Backing: { base: [0.791298, 0.838799, 0.814847], rough: 0.24, metal: 0.35, alpha: 1.0, coat: [0.30, 0.08], blend: 'OPAQUE' },
 };
 const near = (a, b, eps) => typeof a === 'number' && Math.abs(a - b) <= eps;
 const vecNear = (a, b, eps) => Array.isArray(a) && a.length >= b.length && b.every((v, k) => near(a[k], v, eps));
@@ -51,6 +57,41 @@ function primsOf(j, name) {
     const a = j.accessors[p.attributes.POSITION];
     return { count: a.count, min: a.min, max: a.max, mat: j.materials[p.material]?.name || '' };
   });
+}
+function readAccessor(j, bin, idx, comps) {
+  const a = j.accessors[idx], bv = j.bufferViews[a.bufferView];
+  const cs = a.componentType === 5126 ? 4 : a.componentType === 5125 ? 4 : 2;
+  const stride = bv.byteStride || cs * comps;
+  const base = (bv.byteOffset || 0) + (a.byteOffset || 0);
+  const out = [];
+  for (let i = 0; i < a.count; i++) {
+    const row = [];
+    for (let c = 0; c < comps; c++) {
+      const o = base + i * stride + c * cs;
+      row.push(a.componentType === 5126 ? bin.readFloatLE(o) : a.componentType === 5125 ? bin.readUInt32LE(o) : bin.readUInt16LE(o));
+    }
+    out.push(comps === 1 ? row[0] : row);
+  }
+  return out;
+}
+// True if (across=uz, up=uy) lies inside any triangle of the named mesh in raw glTF space.
+function triCovers(j, bin, name, upY, acrossZ) {
+  const node = (j.nodes || []).find((n) => n.name === name);
+  if (!node || node.mesh == null) return false;
+  for (const p of j.meshes[node.mesh].primitives || []) {
+    const pos = readAccessor(j, bin, p.attributes.POSITION, 3);
+    const ind = readAccessor(j, bin, p.indices, 1);
+    for (let i = 0; i < ind.length; i += 3) {
+      const A = pos[ind[i]], B = pos[ind[i + 1]], C = pos[ind[i + 2]];
+      const ax = A[2], ay = A[1], bx = B[2], by = B[1], cx = C[2], cy = C[1];
+      const den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+      if (Math.abs(den) < 1e-14) continue;
+      const u = ((by - cy) * (acrossZ - cx) + (cx - bx) * (upY - cy)) / den;
+      const v = ((cy - ay) * (acrossZ - cx) + (ax - cx) * (upY - cy)) / den;
+      if (u >= -1e-7 && v >= -1e-7 && 1 - u - v >= -1e-7) return true;
+    }
+  }
+  return false;
 }
 
 // ── 1. Static: all 30 GLBs ──────────────────────────────────────────────────
@@ -67,7 +108,9 @@ for (const [pref, model] of [['', 'wolf'], ['gross_', 'gross']]) {
     if (names.includes(FRONT_SEAM) || !names.includes(REAR_SEAM)) { seamOk = false; seamBad.push({ fn, front: names.includes(FRONT_SEAM), rear: names.includes(REAR_SEAM) }); }
     for (const t of TARGETS) {
       const prims = primsOf(j, t.name);
-      const one = prims.length === 1 && prims[0].mat === WANT_MAT[t.name] && prims[0].count === t.spec.verts;
+      const wantVerts = t.spec.verts && typeof t.spec.verts[model] === 'object' ? t.spec.verts[model][t.side]
+        : (typeof t.spec.verts === 'object' ? t.spec.verts[model] : t.spec.verts);
+      const one = prims.length === 1 && prims[0].mat === WANT_MAT[t.name] && prims[0].count === wantVerts;
       if (!one) { presentOk = false; presentBad.push({ fn, name: t.name, prims: prims.map((p) => ({ mat: p.mat, count: p.count })) }); continue; }
       const p = prims[0];
       // glTF: y=up, z=across=-Blender y; R side (Blender y<0) is +z, L side is -z.
@@ -90,35 +133,67 @@ for (const [pref, model] of [['', 'wolf'], ['gross_', 'gross']]) {
     // fixed new material PBR in every GLB + exclusive users on 2 lamp lenses / 4 reflector parts
     for (const [mname, exp] of Object.entries(NEW_MATS)) {
       const m = mats.find((x) => x.name === mname); const pbr = m?.pbrMetallicRoughness || {}; const cc = m?.extensions?.KHR_materials_clearcoat || {};
-      const good = !!m && vecNear(pbr.baseColorFactor, exp.base, 0.0015) && (pbr.baseColorFactor?.[3] ?? 1) === 1
+      const blend = exp.blend === 'BLEND';
+      const good = !!m && (blend ? m.alphaMode === 'BLEND' : (m.alphaMode === undefined || m.alphaMode === 'OPAQUE'))
+        && vecNear(pbr.baseColorFactor, exp.base, 0.0015)
+        && near(pbr.baseColorFactor?.[3], exp.alpha, 0.0005)
         && near(pbr.roughnessFactor, exp.rough, 0.005) && near(pbr.metallicFactor, exp.metal, 0.001)
-        && vecNear(m.emissiveFactor, exp.em, 0.0015) && near(cc.clearcoatFactor, exp.coat[0], 0.005) && near(cc.clearcoatRoughnessFactor, exp.coat[1], 0.005);
+        && m.emissiveFactor === undefined && !m.extensions?.KHR_materials_transmission
+        && near(cc.clearcoatFactor, exp.coat[0], 0.005) && near(cc.clearcoatRoughnessFactor, exp.coat[1], 0.005);
       if (!good) { matsOk = false; matsBad.push({ fn, mname, material: m }); }
     }
-    const users = { Lamp_White: [], Reflector_White: [] };
+    for (const oldName of ['Lamp_White', 'Reflector_White']) {
+      if (mats.some((x) => x.name === oldName)) { matsOk = false; matsBad.push({ fn, oldMaterialStillPresent: oldName }); }
+    }
+    const WATCHED = ['Lamp_ClearPlastic', 'Reflector_ClearPlastic', 'Reflector_Backing'];
+    const users = { Lamp_ClearPlastic: [], Reflector_ClearPlastic: [], Reflector_Backing: [] };
     for (const nd of j.nodes || []) {
       if (nd.mesh == null) continue;
       const matsOn = [...new Set((j.meshes[nd.mesh].primitives || []).map((p) => j.materials[p.material]?.name || ''))];
-      if (matsOn.length > 1 || (matsOn.length === 1 && ['Lamp_White', 'Reflector_White', 'Plastic_Charcoal', 'Chrome_Dull', 'RightTrim_Seam'].includes(matsOn[0]))) {
+      if (matsOn.length > 1 || (matsOn.length === 1 && [...WATCHED, 'Plastic_Charcoal', 'Chrome_Dull', 'RightTrim_Seam'].includes(matsOn[0]))) {
         if (TARGETS.some((t) => t.name === nd.name)) {
           const want = WANT_MAT[nd.name];
           if (matsOn.length !== 1 || matsOn[0] !== want) { matsOk = false; matsBad.push({ fn, node: nd.name, mats: matsOn, want }); }
         }
       }
-      for (const mn of ['Lamp_White', 'Reflector_White']) if (matsOn.includes(mn)) users[mn].push(nd.name);
+      for (const mn of WATCHED) if (matsOn.includes(mn)) users[mn].push(nd.name);
     }
     const wantLampUsers = ['FrontMarker_R_Lens', 'FrontMarker_L_Lens'].sort();
     const wantReflUsers = ['FrontReflector_R_Lens', 'FrontReflector_L_Lens', 'FrontReflector_R_Prism', 'FrontReflector_L_Prism'].sort();
-    if (JSON.stringify(users.Lamp_White.sort()) !== JSON.stringify(wantLampUsers) || JSON.stringify(users.Reflector_White.sort()) !== JSON.stringify(wantReflUsers)) {
+    const wantBackingUsers = ['FrontReflector_R_Backing', 'FrontReflector_L_Backing'].sort();
+    if (JSON.stringify(users.Lamp_ClearPlastic.sort()) !== JSON.stringify(wantLampUsers) || JSON.stringify(users.Reflector_ClearPlastic.sort()) !== JSON.stringify(wantReflUsers)
+      || JSON.stringify(users.Reflector_Backing.sort()) !== JSON.stringify(wantBackingUsers)) {
       matsOk = false; matsBad.push({ fn, users });
     }
     staticRows[fn] = row;
   }
 }
 ok('all_30_glbs_have_upper_front_and_sides_stripe_removed_and_rear_belt_seam_kept', seamOk, seamBad);
-ok('all_30_glbs_have_12_front_fixtures_with_exact_unique_materials_and_vertex_counts', presentOk, presentBad);
+ok('all_30_glbs_have_14_front_fixtures_with_exact_unique_materials_and_vertex_counts', presentOk, presentBad);
 ok('all_30_glbs_fixture_bounds_match_design_and_stay_identical_across_15_themes', boundsOk, boundsBad.slice(0, 12));
-ok('all_30_glbs_fixed_white_materials_have_expected_pbr_and_are_used_only_by_new_fixtures', matsOk, matsBad);
+ok('all_30_glbs_clear_plastic_materials_are_alpha_blended_non_emissive_with_expected_pbr_and_exclusive_users', matsOk, matsBad);
+
+// In every GLB the opaque seam gasket AND the opaque reflective backing must
+// both cover the centre sample, with the clear lens/prism in front: theme art
+// can never show through, but the reflective backing does.
+let backingOk = true; const backingBad = [];
+for (const [pref, model] of [['', 'wolf'], ['gross_', 'gross']]) {
+  for (const id of IDS) {
+    const fn = id === 'white' ? (pref ? 'gross_white.glb' : 'livery_white.glb') : `${pref}livery_${id}.glb`;
+    const buf = fs.readFileSync(path.join(MODELS, fn)); const jlen = buf.readUInt32LE(12);
+    const j = JSON.parse(buf.subarray(20, 20 + jlen).toString('utf8'));
+    const bin = buf.subarray(20 + jlen + 8);
+    for (const [side, cz] of [['R', 0.84], ['L', -0.84]]) {
+      const up = 0.58;
+      const g = triCovers(j, bin, `FrontReflector_${side}_Gasket`, up, cz);
+      const bk = triCovers(j, bin, `FrontReflector_${side}_Backing`, up, cz);
+      const l = triCovers(j, bin, `FrontReflector_${side}_Lens`, up, cz);
+      const p = triCovers(j, bin, `FrontReflector_${side}_Prism`, up, cz);
+      if (!g || !bk || !l || !p) { backingOk = false; backingBad.push({ fn, side, gasketCoversCentre: g, backingCoversCentre: bk, lensCoversCentre: l, prismCoversCentre: p }); }
+    }
+  }
+}
+ok('all_30_glbs_reflectors_have_opaque_gasket_and_reflective_backing_covering_centre_under_clear_lens_prism', backingOk, backingBad.slice(0, 8));
 
 // ── 2. Runtime: all 30 loaded variants ──────────────────────────────────────
 const ARGS = ['--no-sandbox', '--disable-dev-shm-usage', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--hide-scrollbars'];
@@ -155,8 +230,12 @@ for (const model of ['wolf', 'gross']) {
       const wantZ = sign * t.spec.c - 0.1275, wantUp = t.spec.up[model];
       const mat = info && info.length === 1 && info[0].name === t.name ? info[0].materials : null;
       const expMat = NEW_MATS[t.spec.mat];
+      const opaqueMat = !!expMat && expMat.blend === 'OPAQUE';
       const materialGood = !!mat && mat.length === 1 && mat[0].name === t.spec.mat
-        && (!expMat || (vecNear(mat[0].color, expMat.base, 0.0015) && near(mat[0].roughness, expMat.rough, 0.005) && near(mat[0].metalness, expMat.metal, 0.001)));
+        && (!expMat || (vecNear(mat[0].color, expMat.base, 0.0015) && near(mat[0].roughness, expMat.rough, 0.005)
+          && near(mat[0].metalness, expMat.metal, 0.001) && near(mat[0].opacity, expMat.alpha, 0.0005)
+          && (opaqueMat ? mat[0].transparent === false : mat[0].transparent === true) && mat[0].transmission === 0
+          && Array.isArray(mat[0].emissive) && mat[0].emissive.every((v) => Math.abs(v) < 1e-6)));
       if (!materialGood) rtMatBad.push({ model, id, name: t.name, info });
       if (!bx || bx.count !== 1) { rtBad.push({ model, id, name: t.name, missing: true }); continue; }
       const geomGood = near(bx.center[2], wantZ, 0.0005) && near(bx.size[2], t.spec.w, 0.0005)
@@ -173,7 +252,7 @@ for (const model of ['wolf', 'gross']) {
   await p.close();
 }
 ok('runtime_all_15_variants_per_model_show_all_12_front_fixtures_at_identical_bounds', rtBad.length === 0, rtBad.slice(0, 10));
-ok('runtime_lamp_and_reflector_materials_keep_fixed_white_pbr_in_all_30_variants', rtMatBad.length === 0, rtMatBad.slice(0, 10));
+ok('runtime_lamp_reflector_clear_plastics_and_opaque_reflective_backing_keep_expected_pbr_in_all_30_variants', rtMatBad.length === 0, rtMatBad.slice(0, 10));
 ok('runtime_front_side_upper_stripe_missing_and_rear_belt_seam_kept_in_all_30_variants', rtSeamBad.length === 0, rtSeamBad.slice(0, 10));
 ok('front_fixtures_qa_no_page_or_console_errors', errs.length === 0, errs);
 
