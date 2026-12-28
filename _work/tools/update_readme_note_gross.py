@@ -20,7 +20,8 @@ NOTE = (
     "  entry door (WOLF Hatch_RightUtility at x=2.650 omitted; left utility hatch + left shower window kept); all WOLF\n"
     "  windows, entry door and panoramic rear window are kept at the same positions/sizes (rear bike rack removed)\n"
     "  (right rear window x=0.720 z=1.740, left rear x=0.760 z=1.740, left shower x=2.360 z=1.990, rear panorama z=1.595,\n"
-    "  front window y=-0.400 z=1.777 on the vertical wall, door x=2.060 z=1.430).\n"
+    "  front window y=-0.620 z=1.777 on the vertical wall (60 mm from the right/door side; was -0.400), door\n"
+    "  x=2.060 z=1.430).\n"
     "  Branding: embossed GROSS wordmark on the vertical front wall (Body_GrossEmboss; WOLF emboss removed).\n"
     "  GKA L500 box moved 0.305 m towards the front wall: centre x=3.085, body x=2.8445..3.3255 -> ~45 mm gap to wall.\n"
     "  Mudflaps behind both wheels moved outward to the tire/body edge: centre y=+/-0.865, outer edge y=+/-0.986 m.\n"
@@ -114,6 +115,14 @@ NOTE += (
     "  * Camp/Base GLB+FBX and all 30 web GLBs re-exported; preview images intentionally NOT refreshed (customer\n"
     "    request). QA: livery_theme_qa.py 20/20 both blends; door_frame_qa.mjs and goat_qa.mjs updated; see\n"
     "    deliverables/README.md item 46 / section 13.11.\n"
+)
+NOTE += (
+    "\n\nLATEST EDITS (turn 42): front window moved 220 mm toward the right/door side.\n"
+    "  * Window_Front_Frame / Window_Front_Glass / Window_Front_InnerBead: centre y -0.400 -> -0.620. The outer\n"
+    "    640 x 390 mm frame spans y -0.940..-0.300, leaving 60 mm to the right flank y=-1.0 (was 280 mm). X/Z,\n"
+    "    width, height, corners, topology (432/290/432 vertices) and materials are unchanged. GROSS emboss stays\n"
+    "    to the right (clear gap 0.384 m from the window edge). Both models; Camp/Base GLB+FBX and all 30 web GLBs\n"
+    "    re-exported. No previews refreshed (customer request). See deliverables/README.md item 47 / section 13.12.\n"
 )
 note = bpy.data.texts.get("README_Shpitz_Gross")
 if note is None:

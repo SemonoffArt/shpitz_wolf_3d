@@ -58,7 +58,9 @@ FRONT_WIN_L = dict(cx=2.360, cz=1.990, w=0.340, h=0.540, r=0.065) # nominal 300 
 # adds ~10.5 mm to the projected height.  Construction size 0.3795 at
 # cz=1.877 therefore gives the specified overall 640 x 390 mm in world space,
 # centred at z=1.880.
-FRONT_WIN = dict(cy=-0.400, cz=1.777, w=0.640, h=0.3795, r=0.070)  # overall 640 x 390 (nominal 600 x 350); lowered 10 cm
+# Moved 220 mm towards the right/door side (y=-1): outer frame spans y
+# -0.940..-0.300, leaving 60 mm to the body side; factory was cy=-0.400.
+FRONT_WIN = dict(cy=-0.620, cz=1.777, w=0.640, h=0.3795, r=0.070)  # overall 640 x 390 (nominal 600 x 350); lowered 10 cm
 REAR_WIN = dict(cy=0.000, cz=1.595, w=1.240, h=0.440, r=0.110)     # nominal 1200 x 400; raised 10 cm, under rear seam
 DOOR = dict(cx=2.060, cz=1.430, w=0.600, h=1.770, r=0.082)
 HATCH_R = dict(cx=2.650, cz=0.860, w=0.480, h=0.550, r=0.095)

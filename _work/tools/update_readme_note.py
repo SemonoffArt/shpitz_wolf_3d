@@ -38,8 +38,9 @@ NOTE = (
     "  (so the overall outer frame = nominal + 40 mm). All black window trim is 20 mm thick.\n"
     "  - Rear panoramic: nominal 1200 x 400 -> overall 1240 x 440 mm, r=110, centre z=1.595 (RAISED 10 cm; spans\n"
     "      1.375..1.815, 35 mm under the rear beltline seam z=1.850).\n"
-    "  - Front face: nominal 600 x 350 -> overall 640 x 390 mm, r=70, centre y=-0.400, z=1.780 (LOWERED 10 cm; world\n"
-    "      spans ~1.585..1.976; construction cz=1.777 for the convex face); WOLF to its right.\n"
+    "  - Front face: nominal 600 x 350 -> overall 640 x 390 mm, r=70, centre y=-0.620 (60 mm from the right/door\n"
+    "      side y=-1.0; was -0.400), z=1.780 (LOWERED 10 cm; spans ~1.585..1.976; construction cz=1.777); WOLF to\n"
+    "      its right (emboss starts at y=+0.105).\n"
     "  - Side wide windows: nominal 700 x 400 -> overall 740 x 440 mm, r=85; BOTH at the same height, centre z=1.740\n"
     "      (LOWERED 10 cm; spans 1.520..1.960); right at x=0.720, left at x=0.760.\n"
     "  - Left vertical shower-zone window: nominal 300 x 500 -> overall 340 x 540 mm, r=65, centre x=2.360, z=1.990\n"
@@ -525,6 +526,16 @@ NOTE += (
     "  * Exports: Camp/Base GLB+FBX and all 30 web GLBs re-exported. Preview images intentionally NOT refreshed\n"
     "    (customer request). QA: livery_theme_qa.py 20/20 on both blends; door_frame_qa.mjs and goat_qa.mjs\n"
     "    updated; see deliverables/README.md item 46 / section 13.11.\n"
+)
+
+NOTE += (
+    "\n\nLATEST EDITS (turn 42): front window moved 220 mm toward the right/door side.\n"
+    "  * Window_Front_Frame / Window_Front_Glass / Window_Front_InnerBead: centre y -0.400 -> -0.620. The outer\n"
+    "    640 x 390 mm frame spans y -0.940..-0.300, leaving 60 mm to the right flank y=-1.0 (was 280 mm). X/Z,\n"
+    "    width, height, convex curvature, r=70 corners, topology (432/290/432 vertices) and black trim/glass\n"
+    "    materials are unchanged. WOLF emboss remains to the right (clear gap 0.405 m from the window edge).\n"
+    "    Both models; Camp/Base GLB+FBX and all 30 web GLBs re-exported. No previews refreshed (customer request).\n"
+    "    See deliverables/README.md item 47 / section 13.12.\n"
 )
 
 t = bpy.data.texts.get("README_Shpitz_Wolf") or bpy.data.texts.new("README_Shpitz_Wolf")
