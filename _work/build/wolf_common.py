@@ -898,6 +898,11 @@ def build_materials():
                                emission_hex="#d21810", emission_strength=0.35)
     M["Lamp_Amber"] = _mat_nodes("Lamp_Amber", "#e39112", metallic=0.0, roughness=0.13, coat=0.7,
                                  emission_hex="#ff9b12", emission_strength=0.32)
+    # Fixed white front clearance-lamp lens and white reflex reflector (turn 43).
+    M["Lamp_White"] = _mat_nodes("Lamp_White", "#edf0ec", metallic=0.0, roughness=0.14, coat=0.55,
+                                 coat_roughness=0.05, emission_hex="#fff4dc", emission_strength=0.18)
+    M["Reflector_White"] = _mat_nodes("Reflector_White", "#f7f6f0", metallic=0.0, roughness=0.20, coat=0.45,
+                                      coat_roughness=0.08, emission_hex="#ffffff", emission_strength=0.06)
     M["Lamp_RedDeep"] = _mat_nodes("Lamp_RedDeep", "#5d0a08", metallic=0.0, roughness=0.16, coat=0.5,
                                    emission_hex="#b0120b", emission_strength=0.12)
     M["Reflector_Red"] = _mat_nodes("Reflector_Red", "#a50d0b", metallic=0.0, roughness=0.16, coat=0.6,

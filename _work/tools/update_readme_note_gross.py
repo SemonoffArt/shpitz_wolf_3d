@@ -124,6 +124,21 @@ NOTE += (
     "    to the right (clear gap 0.384 m from the window edge). Both models; Camp/Base GLB+FBX and all 30 web GLBs\n"
     "    re-exported. No previews refreshed (customer request). See deliverables/README.md item 47 / section 13.12.\n"
 )
+NOTE += (
+    "\n\nLATEST EDITS (turn 43): upper front/side stripe removed; white front marker lamps and reflectors added.\n"
+    "  * Removed the thin stripe Body_BeltSeam_FrontAndSides at z=2.140 from both flanks and the front wall;\n"
+    "    the rear belt seam Body_BeltSeam_Rear at z=1.850 is kept.\n"
+    "  * NEW 12 neutral white fittings in 06_LIGHTS_AND_TRIM under LIGHTS_Reflectors_Mudflaps:\n"
+    "    - FrontMarker_{R,L}_{Gasket,Bezel,Lens}: oval white clearance lamps at y=+-0.860,z=1.200\n"
+    "      (gasket 136 x 80 Plastic_Charcoal, chrome bezel 126 x 72 Chrome_Dull, white lens 104 x 56\n"
+    "      Lamp_White #edf0ec); on the vertical GROSS wall the lens centre stays z=1.200. Bezel/lens reach\n"
+    "      d=0.018 / 0.025 m, above every theme overlay at those parts.\n"
+    "    - FrontReflector_{R,L}_{Gasket,Lens,Prism}: white reflex reflectors at y=+-0.840,z=0.580\n"
+    "      (gasket 122 x 70 RightTrim_Seam, white lens 114 x 62 + raised prism 84 x 38 Reflector_White #f7f6f0).\n"
+    "  * Counts after turn 43: Camp 552 objects / 541 meshes / 274,416 tris for GROSS; WOLF 571 / 560 / 265,900\n"
+    "    (+11 objects/meshes and +6,772 tris vs turn 42). Camp/Base GLB+FBX and all 30 web GLBs re-exported.\n"
+    "    No previews refreshed (customer request). See deliverables/README.md item 48 / section 13.13.\n"
+)
 note = bpy.data.texts.get("README_Shpitz_Gross")
 if note is None:
     note = bpy.data.texts.new("README_Shpitz_Gross")

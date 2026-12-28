@@ -177,25 +177,9 @@ def build_corner_trims(coll):
 
 
 def build_beltline(coll):
+    """Rear belt seam only.  The thin front-and-sides upper stripe was removed
+    per the customer's turn-43 request; the rear seam at z=1.85 stays."""
     objs = []
-    # High shell joint on the flat sides and across the nose (sharp-cornered box
-    # plan); the rear face is joined lower, just above the panoramic window.
-    z = 2.140
-    xr = x_rear_prof(z)
-    xf = x_front_prof(z)
-    e = 0.0013
-    pts = []
-    for i in range(60):
-        x = lerp(xr + 0.060, xf, i / 59)
-        pts.append((x, -(1.0 + e), z))
-    for i in range(1, 41):
-        y = lerp(-(1.0 + e), 1.0 + e, i / 40)
-        pts.append((xf + e, y, z))
-    for i in range(1, 60):
-        x = lerp(xf, xr + 0.060, i / 59)
-        pts.append((x, 1.0 + e, z))
-    objs.append(sweep_tube("Body_BeltSeam_FrontAndSides", pts, 0.0034, material("Body_Seam"), coll,
-                           sides=8, closed=False, caps=True))
     zr = 1.850
     pts = []
     for i in range(56):
@@ -761,6 +745,56 @@ def build_small_louver(coll):
 
 
 # ---------------------------------------------------------------------------
+# Front white clearance lights and white reflex reflectors (turn 43; fixed
+# neutral parts, never tinted or covered by a livery theme).
+# ---------------------------------------------------------------------------
+FRONT_MARKER_Y = 0.860
+FRONT_MARKER_Z = 1.200
+FRONT_REFLECTOR_Y = 0.840
+FRONT_REFLECTOR_Z = 0.580
+
+
+def _ellipse_uv(w, h, n=36):
+    return [(0.5 * w * cos(2 * pi * i / n), 0.5 * h * sin(2 * pi * i / n)) for i in range(n)]
+
+
+def build_front_marker_reflectors(coll):
+    """Two oval white clearance lamps (chrome bezel) and two white reflex
+    reflectors on the front wall, symmetric about y=0.
+
+    Lamp centres: y=+-0.860, z=1.200; outer gasket 136 x 80 mm, bezel 126 x
+    72 mm, white lens 104 x 56 mm.  Reflector centres: y=+-0.840, z=0.580;
+    seam-coloured gasket 122 x 70 mm, white lens 114 x 62 mm, raised prism
+    84 x 38 mm.  All are mapped onto the front profile, so they follow the
+    swept WOLF nose and sit flush on the vertical GROSS wall.
+    """
+    objs = []
+    for sign, lab in ((-1, "R"), (1, "L")):
+        mp = front_mapper(sign * FRONT_MARKER_Y, FRONT_MARKER_Z)
+        objs.append(make_prism_solid(f"FrontMarker_{lab}_Gasket", _ellipse_uv(0.136, 0.080), mp,
+                                     -0.002, 0.010, material("Plastic_Charcoal"), coll,
+                                     rings=(0.0, 0.5, 0.82, 1.0), bevel=0.002, bevel_segs=2, center_uv=(0.0, 0.0)))
+        objs.append(make_prism_solid(f"FrontMarker_{lab}_Bezel", _ellipse_uv(0.126, 0.072), mp,
+                                     0.009, 0.018, material("Chrome_Dull"), coll,
+                                     rings=(0.0, 0.5, 0.82, 1.0), bevel=0.003, bevel_segs=2, center_uv=(0.0, 0.0)))
+        objs.append(make_prism_solid(f"FrontMarker_{lab}_Lens", _ellipse_uv(0.104, 0.056), mp,
+                                     0.017, 0.025, material("Lamp_White"), coll,
+                                     rings=(0.0, 0.4, 0.74, 0.92, 1.0), bevel=0.004, bevel_segs=3, center_uv=(0.0, 0.0)))
+
+        rp = front_mapper(sign * FRONT_REFLECTOR_Y, FRONT_REFLECTOR_Z)
+        objs.append(make_surface_panel(f"FrontReflector_{lab}_Gasket", (0, 0), 0.122, 0.070, 0.009, rp,
+                                       -0.001, 0.003, material("RightTrim_Seam"), coll, seg=8,
+                                       rings=(0.0, 0.5, 1.0), bevel=0.0015, bevel_segs=2))
+        objs.append(make_surface_panel(f"FrontReflector_{lab}_Lens", (0, 0), 0.114, 0.062, 0.007, rp,
+                                       0.002, 0.008, material("Reflector_White"), coll, seg=10,
+                                       rings=(0.0, 0.35, 0.7, 0.92, 1.0), bevel=0.0025, bevel_segs=2))
+        objs.append(make_surface_panel(f"FrontReflector_{lab}_Prism", (0, 0), 0.084, 0.038, 0.005, rp,
+                                       0.007, 0.0105, material("Reflector_White"), coll, seg=8,
+                                       rings=(0.0, 0.5, 1.0), bevel=0.0015, bevel_segs=2))
+    return objs
+
+
+# ---------------------------------------------------------------------------
 # Small body hardware, vents, reflectors and WOLF embossing
 # ---------------------------------------------------------------------------
 def build_small_details(coll):
@@ -835,3 +869,4 @@ def build_all(colls):
     build_water_fill_neck(colls["entry"])
     build_heater_intake(colls["entry"])
     build_small_details(colls["trim"])
+    build_front_marker_reflectors(colls["trim"])

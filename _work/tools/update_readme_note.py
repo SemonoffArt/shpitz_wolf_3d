@@ -538,6 +538,25 @@ NOTE += (
     "    See deliverables/README.md item 47 / section 13.12.\n"
 )
 
+NOTE += (
+    "\n\nLATEST EDITS (turn 43): upper front/side stripe removed; white front marker lamps and reflectors added.\n"
+    "  * Removed the thin stripe Body_BeltSeam_FrontAndSides at z=2.140 from both flanks and the front wall;\n"
+    "    the rear belt seam Body_BeltSeam_Rear at z=1.850 is kept. No other seam changed.\n"
+    "  * NEW 12 neutral white fittings in 06_LIGHTS_AND_TRIM under LIGHTS_Reflectors_Mudflaps:\n"
+    "    - FrontMarker_{R,L}_{Gasket,Bezel,Lens}: oval white front clearance lamps at y=+-0.860, z=1.200\n"
+    "      (gasket 136 x 80 mm Plastic_Charcoal, chrome bezel 126 x 72 mm Chrome_Dull, white lens 104 x 56 mm\n"
+    "      Lamp_White #edf0ec). They follow the front profile: WOLF lens world centre z=1.2049, GROSS 1.2000;\n"
+    "      bezel and lens reach d=0.018 / 0.025 m, so they sit in front of every theme overlay at those parts.\n"
+    "    - FrontReflector_{R,L}_{Gasket,Lens,Prism}: white reflex reflectors at y=+-0.840, z=0.580\n"
+    "      (seam-coloured gasket 122 x 70 mm RightTrim_Seam, white lens 114 x 62 mm + raised prism 84 x 38 mm\n"
+    "      Reflector_White #f7f6f0). R = right/door side (y<0), L = left (+y).\n"
+    "    Lamp_White and Reflector_White are fixed materials, not livery-themed; the old front/side stripe\n"
+    "    has 0 remaining nodes in all GLBs.\n"
+    "  * Counts after turn 43: Camp 571 objects / 560 meshes / 265,900 tris for WOLF; 552 / 541 / 274,416\n"
+    "    for GROSS (+11 objects/meshes and +6,772 tris vs turn 42). Camp/Base GLB+FBX and all 30 web GLBs\n"
+    "    re-exported. No previews refreshed (customer request). See deliverables/README.md item 48 / section 13.13.\n"
+)
+
 t = bpy.data.texts.get("README_Shpitz_Wolf") or bpy.data.texts.new("README_Shpitz_Wolf")
 t.clear()
 t.write(NOTE)
