@@ -78,9 +78,10 @@ ORIG_SHELL_IDX = [p.material_index for p in SHELL.data.polygons]
 HATCH_OBJS = [o for o in bpy.data.objects if o.name.startswith(("Hatch_LeftUtility_", "Hatch_RightUtility_"))]
 ORIG_HATCH_SLOTS = {o.name: [s.material for s in o.material_slots] for o in HATCH_OBJS}
 ORIG_SHELL_MESH = SHELL.data
-# Door parts whose relief is repainted in the Sail theme (lower sea reaches
-# the same waterline on the entry door as on the shell).
-DOOR_PAINT_OBJS = ("EntryDoor_Leaf", "EntryDoor_OuterFrame", "EntryDoor_PressedLine")
+# Door leaf/bead parts repainted by the Sail theme (lower sea reaches the same
+# waterline on the entry leaf as on the shell). The outer frame keeps its own
+# fixed white material and is never repainted.
+DOOR_PAINT_OBJS = ("EntryDoor_Leaf", "EntryDoor_PressedLine")
 ORIG_DOOR_MESHES = {n: bpy.data.objects[n].data for n in DOOR_PAINT_OBJS if n in bpy.data.objects}
 _work_meshes = []
 
@@ -339,25 +340,22 @@ def _ring_cells(outer, inner):
     return cells
 
 
-def _door_cells():
-    """Artwork clip regions for the entry door, measured off the real mesh.
+def _door_leaf_cells():
+    """Artwork clip cells for the entry-door leaf, measured off the real mesh.
 
-    frame: flat top of the pale outer ring  (y = -1.031, 34 mm wide)
-    leaf:  flat face of the door leaf        (y = -1.023), with the raised
-           pressed-bead footprint left clear so the relief stays visible.
+    The leaf face lies at y = -1.023; the raised pressed-bead footprint is
+    left clear so the relief stays visible.  The outer frame ring is never an
+    artwork surface: it stays fixed white in every theme.
     """
     global _DOOR_CELLS
     if _DOOR_CELLS is None:
-        frame_outer = _rrect_pts(DOOR_CX, DOOR_CZ, 0.592, 1.762, 0.078)
-        frame_inner = _rrect_pts(DOOR_CX, DOOR_CZ, 0.540, 1.710, 0.052)
         leaf_outer = _rrect_pts(DOOR_CX, DOOR_CZ, 0.508, 1.678, 0.036)
         bead_outer = _rrect_pts(DOOR_CX, DOOR_CZ, 0.416, 1.546, 0.033)
         bead_inner = _rrect_pts(DOOR_CX, DOOR_CZ, 0.406, 1.536, 0.029)
-        frame = _ring_cells(frame_outer, frame_inner)
         leaf = _ring_cells(leaf_outer, bead_outer)
         bead = _ccw(bead_inner)
         leaf.append((bead, _bbox(bead)))
-        _DOOR_CELLS = {"frame": frame, "leaf": leaf}
+        _DOOR_CELLS = leaf
     return _DOOR_CELLS
 
 
@@ -425,20 +423,19 @@ def _polys_mesh(name, polys, y, mat, flip=False):
 
 
 def _door_art(name, top_fn, bot_fn, mat, layer, n, x0, x1):
-    """Paint a flank band onto the entry door's real relief levels.
+    """Paint a flank band onto the entry-door leaf's real relief level.
 
-    The band continues behind the door on the shell as before; these two
-    extra meshes step out onto (1) the flat outer frame ring and (2) the flat
-    door leaf, clipped to the rounded contours and leaving the rubber gap,
-    bevels and raised pressed bead visible.  Offsets are 2-5 mm instead of a
-    single sheet floating 11-46 mm off the door.
+    The band continues behind the door on the shell as before; the extra mesh
+    steps out only onto the leaf, clipped to its rounded contour and leaving
+    the rubber gap, bevels and raised pressed bead visible.  The outer frame
+    ring is intentionally skipped and stays fixed white.
     """
     quads = _band_quads(x0, x1, top_fn, bot_fn, n)
     return _door_art_quads(name, quads, mat, layer)
 
 
 def _door_art_quads(name, quads, mat, layer):
-    """Door frame-ring + leaf layers clipped from ready convex (x,z) quads."""
+    """Leaf-only artwork clipped from ready convex (x,z) quads."""
     if not quads:
         return []
     all_bb = _bbox([p for q in quads for p in q])
@@ -448,32 +445,23 @@ def _door_art_quads(name, quads, mat, layer):
         return []
     if all_bb[1] >= 2.335:
         return []
-    cells = _door_cells()
-    frame_polys, leaf_polys = [], []
+    cells = _door_leaf_cells()
+    leaf_polys = []
     # 0.7 mm between paint layers (>= 6 depth codes at the default orbit);
     # leaf layers stay behind the handle base / frame top (-1.031).
-    y_frame = -(1.0 + 0.031 + 0.0032 + 0.0007 * layer)    # 3.2-8.0 mm off frame
     y_leaf = -(1.0 + 0.023 + 0.0022 + 0.0007 * min(layer, 7.5))  # 2.2-7.5 mm off leaf
     for quad in quads:
         bx0, bz0, bx1, bz1 = _bbox(quad)
         if bx1 <= 1.762 or bx0 >= 2.358 or bz1 <= 0.547 or bz0 >= 2.313:
             continue
-        for region, cells_r, out in (("frame", cells["frame"], frame_polys),
-                                     ("leaf", cells["leaf"], leaf_polys)):
-            for cell, cb in cells_r:
-                if bx1 < cb[0] or bx0 > cb[2] or bz1 < cb[1] or bz0 > cb[3]:
-                    continue
-                clipped = _clip_convex(quad, cell)
-                if clipped:
-                    out.append(clipped)
-    res = []
-    ob = _polys_mesh(f"{name}_Rdoor_frame", frame_polys, y_frame, mat)
-    if ob:
-        res.append(ob)
+        for cell, cb in cells:
+            if bx1 < cb[0] or bx0 > cb[2] or bz1 < cb[1] or bz0 > cb[3]:
+                continue
+            clipped = _clip_convex(quad, cell)
+            if clipped:
+                leaf_polys.append(clipped)
     ob = _polys_mesh(f"{name}_Rdoor_leaf", leaf_polys, y_leaf, mat)
-    if ob:
-        res.append(ob)
-    return res
+    return [ob] if ob else []
 
 
 def _edge_strip_quads(x_left_fn, x_right_fn, z_bot, z_top, n):
@@ -504,7 +492,8 @@ def side_line_to_edges(name, side, z_bot, z_top, mat, layer=0, n=96,
     Uses the real profile at the stripe's bottom/top: rear edge x_rear_prof(z)
     (0 m at pinstripe heights) and front edge x_front_prof(z) (~2.94-2.99 m
     WOLF, 2.800 m GROSS) instead of the old short 0.055..2.72-2.895 m span.
-    Right-side lines still wrap onto the entry-door frame/leaf relief.
+    Right-side lines wrap onto the entry-door leaf relief only; the white
+    outer frame is never painted.
     """
     x_left_fn = x_left_fn or x_rear_prof
     x_right_fn = x_right_fn or x_front_prof
@@ -522,7 +511,8 @@ def side_art(name, side, x0, x1, top_fn, bot_fn, mat, layer=0, n=64):
     """Flank band with the right side fitted onto the entry-door relief.
 
     The right-flank base layer runs continuously behind the door on the
-    shell; additional patches wrap onto the raised frame ring and leaf.
+    shell; an additional patch wraps onto the raised leaf only.  The outer
+    frame ring stays fixed white.
     """
     x0 = max(0.0, min(x0, ART_X_MAX))
     x1 = max(0.0, min(x1, ART_X_MAX))
@@ -682,7 +672,8 @@ def reset():
         except Exception:
             pass
     overlay_objs = []
-    # restore the original shell/door meshes before dropping the working copies
+    # restore the original shell/leaf meshes before dropping the working copies
+    # (the fixed-white outer frame is never modified by any scheme)
     SHELL.data = ORIG_SHELL_MESH
     for nm, me in ORIG_DOOR_MESHES.items():
         bpy.data.objects[nm].data = me
@@ -842,7 +833,8 @@ def apply_scheme(s):
         # so the side boundary sat at z~1.40 while the rear sat at s["split"].
         SHELL.data = _lower_mesh_copy(ORIG_SHELL_MESH, s["split"], lower_mat)
         if s.get("door_lower"):
-            # Sail: the sea reaches the same waterline on the entry door.
+            # Sail: the sea reaches the same waterline on the leaf and pressed
+            # bead only; the outer frame keeps its fixed white material.
             for nm in DOOR_PAINT_OBJS:
                 ob = bpy.data.objects.get(nm)
                 if ob is not None:

@@ -371,9 +371,9 @@ def build_door(coll):
     fw = 0.034
     inner_w, inner_h, inner_r = outer_w - 2 * fw, outer_h - 2 * fw, outer_r - fw
 
-    # pale aluminium/plastic outer door frame with rounded corners
+    # fixed white outer door frame with rounded corners (never themed)
     frame = make_surface_ring("EntryDoor_OuterFrame", (0, 0), outer_w, outer_h, outer_r, fw, mp,
-                              d_back=-0.020, d_front=0.031, mat=material("Body_PanelWhite"), coll=coll,
+                              d_back=-0.020, d_front=0.031, mat=material("EntryDoorFrame_White"), coll=coll,
                               bevel=0.009, seg=12, bevel_segs=3)
     objs.append(frame)
     # thin shadow gap
@@ -405,7 +405,7 @@ def build_door(coll):
         xh = cx + outer_w / 2 - 0.018
         ys = side_y(xh, z)
         hinge = cube_obj(f"EntryDoor_Hinge_{i+1}", (0.030, 0.034, 0.096), loc=(xh, -(ys + 0.016), z),
-                         mat=material("Body_PanelWhite"), coll=coll, bevel=0.010, segs=3)
+                         mat=material("EntryDoorFrame_White"), coll=coll, bevel=0.010, segs=3)
         objs.append(hinge)
         # hinge pin
         pin = cylinder_obj(f"EntryDoor_HingePin_{i+1}", 0.0065, 0.085, loc=(xh + 0.017, -(ys + 0.032), z),

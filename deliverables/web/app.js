@@ -2033,6 +2033,27 @@ window.__trailer = {
     }
     return acc;
   },
+  // Materials of named GLB meshes after runtime tuning, grouped per prefix
+  // (QA: the entry-door outer frame + hinge plates keep their fixed white).
+  materialInfo: (prefixes, exact = false) => {
+    const w = currentWrapper;
+    if (!w) return {};
+    const acc = {};
+    w.traverse((o) => {
+      if (!o.isMesh || !o.name) return;
+      const key = prefixes.find((p) => exact ? o.name === p : o.name.startsWith(p));
+      if (!key) return;
+      const mats = (Array.isArray(o.material) ? o.material : [o.material]).filter(Boolean).map((m) => ({
+        name: m.name || '',
+        color: [m.color.r, m.color.g, m.color.b].map((v) => +v.toFixed(5)),
+        roughness: typeof m.roughness === 'number' ? +m.roughness.toFixed(3) : null,
+        metalness: typeof m.metalness === 'number' ? +m.metalness.toFixed(3) : null,
+      }));
+      if (!acc[key]) acc[key] = [];
+      acc[key].push({ name: o.name, materials: mats });
+    });
+    return acc;
+  },
   // Forward x(z) of the shell skin: max local x of Body_Shell vertices in a
   // thin z (height) band.  A vertical GROSS front wall gives one constant x
   // for z=0.70..2.20, while the WOLF nose moves forward by ~0.4 m.

@@ -998,7 +998,7 @@ function makeGoat(opts = {}) {
     hoofprints: makeGoatHoofprints(yaw),
     kick: { x: +kick.x.toFixed(3), z: +kick.z.toFixed(3) },
     coinRoot: new THREE.Group(), coins: [],
-    coinDur: 1.55, coinImpacts: [0.24, 0.60, 0.96, 1.32],
+    coinDur: GOAT_COIN_DURATION, coinImpacts: GOAT_COIN_IMPACTS.slice(),
     coinPeriod: GOAT_COIN_PERIOD, coinT: 0, coinNext: 0,
     coinWaitT: GOAT_COIN_FIRST_MIN + rng() * GOAT_COIN_FIRST_SPAN,
     coinEvents: 0, coinStrikes: 0, coinTotal: 0, coinSymbols: {}, kickLift: 0,
@@ -1037,8 +1037,10 @@ function triggerGoatButt(a, source = 'click') {
 
 /* ── Gold currency coins kicked out by the goat's front-right silver hoof ──
    Once a minute (first burst 8-12 s after load, then one burst every 60 s
-   measured from burst start) the goat paws the roof snow four times with its
-   front-right hoof; each strike releases 1-2 gold coins (1 + 2 + 2 + 2 = 7).
+   measured from burst start) the goat paws the roof snow eight times over
+   3.10 seconds with its front-right hoof; the strikes release 1-2 gold coins
+   each (1 + 2 + 2 + 2 + 2 + 2 + 2 + 1 = 14, exactly twice the old 7-coin burst
+   over twice the old 1.55-second duration).
    Every coin carries a printed currency face on BOTH sides: $ (dollar),
    € (euro), ¥ (Chinese yuan) or ₽ (ruble) — cycling through the four designs.
    Coins arc from under the hoof, land on the open snow in front of the camper
@@ -1047,6 +1049,9 @@ function triggerGoatButt(a, source = 'click') {
    disappear.  Livery-only: no HUD/currency state is changed. */
 const GOAT_COIN_PERIOD = 60; // one coin-pawing burst per minute
 const GOAT_COIN_FIRST_MIN = 8.0, GOAT_COIN_FIRST_SPAN = 4.0;
+const GOAT_COIN_DURATION = 3.10; // twice the original 1.55 s pawing burst
+const GOAT_COIN_IMPACTS = [0.24, 0.60, 0.96, 1.32, 1.68, 2.04, 2.40, 2.76]; // eight strikes, 0.36 s apart
+const GOAT_COIN_PAYOUT = [1, 2, 2, 2, 2, 2, 2, 1]; // 14 coins per burst (was 7)
 const GOAT_COIN_HOLD = 27.5; // seconds lying on the snow before fading starts
 const GOAT_COIN_FADE = 2.5;  // smooth fade-out
 const GOAT_COIN_LIFETIME = GOAT_COIN_HOLD + GOAT_COIN_FADE; // 30 s after landing
@@ -1223,7 +1228,7 @@ function updateGoat(a, t, dt) {
     while (a.coinNext < a.coinImpacts.length && el >= a.coinImpacts[a.coinNext]) {
       a.coinNext += 1;
       a.coinStrikes += 1;
-      const n = a.coinStrikes === 1 ? 1 : 2; // 1 + 2 + 2 + 2 = 7 coins per burst
+      const n = GOAT_COIN_PAYOUT[a.coinStrikes - 1]; // 1+2+2+2+2+2+2+1 = 14 coins per burst
       for (let j = 0; j < n; j++) spawnGoatCoin(a);
     }
     if (a.coinT <= 0) a.coinWaitT = a.coinPeriod - a.coinDur;
@@ -3098,7 +3103,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
         kickFoot: { ...a.kick },
         coinPeriod: a.coinPeriod, coinWaitT: +a.coinWaitT.toFixed(2), coinT: +a.coinT.toFixed(2), coinEvents: a.coinEvents,
         coinStrikes: a.coinStrikes, coinTotal: a.coinTotal, coinsAlive: a.coins.length,
-        coinImpacts: [...a.coinImpacts], kickLift: +a.kickLift.toFixed(3),
+        coinDur: a.coinDur, coinImpacts: [...a.coinImpacts], coinPayout: GOAT_COIN_PAYOUT.slice(), kickLift: +a.kickLift.toFixed(3),
         legs: a.rig.legs.map((L) => ({ front: L.front, s: L.s, z: +L.g.rotation.z.toFixed(3), x: +L.g.rotation.x.toFixed(4) })),
         hooves: a.rig.legs.map((L) => {
           const m = L.g.children[2];

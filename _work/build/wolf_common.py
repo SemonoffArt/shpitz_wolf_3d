@@ -849,6 +849,9 @@ def build_materials():
                                        coat_roughness=0.10, specular=0.5)
     M["Body_DoorWhite"] = _mat_nodes("Body_DoorWhite", "#e8e5de", metallic=0.0, roughness=0.31, coat=0.28,
                                      coat_roughness=0.10, specular=0.5)
+    # Fixed white trim: never repainted or decorated by a livery theme.
+    M["EntryDoorFrame_White"] = _mat_nodes("EntryDoorFrame_White", "#eae7e1", metallic=0.0, roughness=0.30, coat=0.25,
+                                           coat_roughness=0.10, specular=0.5)
     M["Body_Seam"] = _mat_nodes("Body_Seam", "#b9b4aa", metallic=0.0, roughness=0.55)
     M["Body_WolfEmboss"] = _mat_nodes("Body_WolfEmboss", "#fffdf8", metallic=0.0, roughness=0.16, coat=0.55,
                                       coat_roughness=0.06)

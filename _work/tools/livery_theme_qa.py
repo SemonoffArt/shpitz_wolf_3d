@@ -1,21 +1,23 @@
-"""Geometry QA for the turn-39 livery fixes (WOLF and GROSS).
+"""Geometry and material QA for the livery themes (WOLF and GROSS).
 
 Run on each delivered blend (never saves):
   blender -b deliverables/Shpitz_Wolf.blend -P _work/tools/livery_theme_qa.py
   blender -b deliverables/Shpitz_Gross.blend -P _work/tools/livery_theme_qa.py
 
 Checks, in the actual applied livery state (the same state the exporter bakes):
-  * exact lower-colour split on shell (rear/side/flank) and Sail entry door;
+  * exact lower-colour split on shell (rear/side/flank) and Sail entry leaf;
   * Dune rear dune bands sit at the SAME absolute heights as the flanks and
     the rear sun is gone; the three remaining suns (2 side + front) are solid
     (front ring subdivided, smooth, clear of the shell);
   * separators on themes 02-08 + Sail sand/horizon/sea-lap reach the real
-    rear/front flank edges, while right-side lines still wrap onto the door;
+    rear/front flank edges, while right-side lines wrap onto the door leaf only;
   * Sail sand strip is at the same z on all four walls; the sea material and
     sea lap cover past the sand bottom (no white gap, 15 mm overlap);
-  * every drawing that crosses the right-hand entry door is split into a
-    frame-ring layer and a leaf layer, clipped to the rounded relief, kept
-    out of the rubber gap and pressed bead, and sits 2-8 mm off those faces.
+  * the entry-door outer frame has one fixed white material, unchanged in
+    colour and geometry in every theme, with zero frame artwork layers;
+  * every drawing that crosses the right-hand entry door is clipped to a leaf
+    layer only, kept out of the rubber gap and pressed bead, and sits 2-8 mm
+    off the leaf face.
 """
 from __future__ import annotations
 
@@ -36,6 +38,75 @@ import importlib
 
 RL = importlib.import_module("gross_liveries" if MODEL == "gross" else "render_liveries")
 SCHEMES = {s["key"]: s for s in RL.SCHEMES}
+
+FRAME_OBJ = bpy.data.objects["EntryDoor_OuterFrame"]
+FRAME_MESH = FRAME_OBJ.data
+FRAME_MATERIAL = "EntryDoorFrame_White"
+FRAME_MAT = bpy.data.materials.get(FRAME_MATERIAL)
+FRAME_BSDF = next((n for n in FRAME_MAT.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None) if FRAME_MAT else None
+HINGE_NAMES = [f"EntryDoor_Hinge_{i}" for i in range(1, 5)]
+
+
+def srgb(hex_color):
+    h = hex_color.strip("#")
+    vals = [int(h[i:i + 2], 16) / 255.0 for i in (0, 2, 4)]
+    return tuple(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in vals) + (1.0,)
+
+
+EXPECTED_FRAME_COLOR = tuple(round(v, 6) for v in srgb("#eae7e1"))
+FRAME_GEOM = tuple((round(v.co.x, 7), round(v.co.y, 7), round(v.co.z, 7)) for v in FRAME_MESH.vertices)
+HINGE_MESHES = {nm: bpy.data.objects[nm].data for nm in HINGE_NAMES}
+HINGE_GEOM = {nm: tuple((round(v.co.x, 7), round(v.co.y, 7), round(v.co.z, 7)) for v in me.vertices)
+              for nm, me in HINGE_MESHES.items()}
+
+
+def frame_state():
+    """Material, colour and geometry of the delivered outer frame + hinge plates."""
+    b = next((n for n in FRAME_MAT.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None) if FRAME_MAT else None
+    me = FRAME_OBJ.data
+    hinges = {}
+    for nm in HINGE_NAMES:
+        ob = bpy.data.objects[nm]
+        hm = ob.data
+        hinges[nm] = {
+            "slots": [s.material.name if s.material else None for s in ob.material_slots],
+            "polygon_slots": sorted(set(p.material_index for p in hm.polygons)),
+            "mesh_unchanged": hm == HINGE_MESHES[nm],
+            "geometry_matches_delivered": tuple(
+                (round(v.co.x, 7), round(v.co.y, 7), round(v.co.z, 7)) for v in hm.vertices
+            ) == HINGE_GEOM[nm],
+            "polygon_count": len(hm.polygons),
+        }
+    return {
+        "slots": [s.material.name if s.material else None for s in FRAME_OBJ.material_slots],
+        "same_material_objects": all(s.material == FRAME_MAT for s in FRAME_OBJ.material_slots),
+        "polygon_slots": sorted(set(p.material_index for p in me.polygons)),
+        "mesh_unchanged": me == FRAME_MESH,
+        "vertex_count": len(me.vertices), "polygon_count": len(me.polygons),
+        "geometry_matches_delivered": tuple(
+            (round(v.co.x, 7), round(v.co.y, 7), round(v.co.z, 7)) for v in me.vertices
+        ) == FRAME_GEOM,
+        "color": tuple(round(v, 6) for v in b.inputs["Base Color"].default_value) if b else None,
+        "roughness": round(b.inputs["Roughness"].default_value, 4) if b else None,
+        "metallic": round(b.inputs["Metallic"].default_value, 4) if b else None,
+        "hinges": hinges,
+    }
+
+
+def fixed_trim_ok(st):
+    """True when the frame ring and all four hinge plates keep the fixed white material."""
+    ring = (st["slots"] == [FRAME_MATERIAL] and st["same_material_objects"]
+            and st["polygon_slots"] == [0] and st["mesh_unchanged"]
+            and st["geometry_matches_delivered"] and st["color"] == EXPECTED_FRAME_COLOR)
+    h = st.get("hinges", {})
+    hinges = (set(h) == set(HINGE_NAMES) and all(
+        v["slots"] == [FRAME_MATERIAL] and v["polygon_slots"] == [0]
+        and v["mesh_unchanged"] and v["geometry_matches_delivered"] for v in h.values()))
+    return ring and hinges
+
+
+# Snapshot before any scheme is applied (the delivered factory-white state).
+FRAME_ORIG = frame_state()
 
 OUT = ROOT / "_work" / "test_shape"
 OUT.mkdir(parents=True, exist_ok=True)
@@ -66,6 +137,15 @@ def in_rrect(x, z, w, h, r, eps=0.0, cx=2.060, cz=1.430):
 
 def fmt(v):
     return round(float(v), 5)
+
+
+# ---------------------------------------------------------------------------
+# 0. Delivered outer frame + hinge plates: one fixed white material
+# ---------------------------------------------------------------------------
+ok(f"{MODEL}_delivered_entry_door_frame_and_hinge_plates_have_only_fixed_white_material",
+   FRAME_MAT is not None and fixed_trim_ok(FRAME_ORIG)
+   and abs(FRAME_ORIG["roughness"] - 0.30) < 1e-4 and abs(FRAME_ORIG["metallic"]) < 1e-4,
+   FRAME_ORIG)
 
 
 # ---------------------------------------------------------------------------
@@ -114,10 +194,11 @@ for key, split in LOWER_EXPECT.items():
     ok(f"{MODEL}_{key}_lower_split_is_exact_on_flanks_and_rear", good, det)
 
     if key == "10_sail":
-        # Shell/door share the 1.448 sea cut; the painted lap reaches 1.451.
+        # Shell and leaf/bead share the 1.448 sea cut; the painted lap reaches
+        # 1.451.  The outer frame keeps its fixed white material.
         dones = []
         door_det = {}
-        for nm in ("EntryDoor_Leaf", "EntryDoor_OuterFrame", "EntryDoor_PressedLine"):
+        for nm in ("EntryDoor_Leaf", "EntryDoor_PressedLine"):
             me = bpy.data.objects[nm].data
             li = next((i for i, m in enumerate(me.materials) if m.name.endswith("_Lower")), None)
             info = {"object": nm, "materials": [m.name for m in me.materials]}
@@ -131,7 +212,11 @@ for key, split in LOWER_EXPECT.items():
             else:
                 dones.append(False)
             door_det[nm] = info
-        ok(f"{MODEL}_sail_sea_material_reaches_same_waterline_on_door_leaf_frame_bead", len(dones) == 3 and all(dones), door_det)
+        fixed = frame_state()
+        frame_ok = fixed_trim_ok(fixed)
+        ok(f"{MODEL}_sail_sea_material_reaches_leaf_and_bead_only_frame_and_hinges_stay_fixed_white",
+           len(dones) == 2 and all(dones) and frame_ok,
+           {"leaf_and_bead": door_det, "frame": fixed})
 
 # ---------------------------------------------------------------------------
 # 2. Dune: flank/rear dune band thickness + conforming suns
@@ -275,7 +360,7 @@ ok(f"{MODEL}_sail_sand_stripe_sits_at_identical_height_on_both_flanks_front_and_
    all(abs(z[0] - 1.436) < 1e-4 and abs(z[1] - 1.486) < 1e-4 for z in sand_z.values()), sand_z)
 
 lap_names = ["Sail_SeaWrap_R_R", "Sail_SeaWrap_L_L", "Sail_SeaWrapFront", "Sail_SeaWrapRear",
-             "Sail_SeaWrap_R_Rdoor_frame", "Sail_SeaWrap_R_Rdoor_leaf"]
+             "Sail_SeaWrap_R_Rdoor_leaf"]
 lap_z = {nm: [fmt(min(v.co.z for v in bpy.data.objects[nm].data.vertices)), fmt(max(v.co.z for v in bpy.data.objects[nm].data.vertices))] for nm in lap_names}
 lap_top = max(z[1] for z in lap_z.values())
 sand_bottom = min(z[0] for z in sand_z.values())
@@ -292,16 +377,14 @@ order = {
     "left_body_lap_y": [fmt(avg_coord("Sail_SeaWrap_L_L", 1)), fmt(avg_coord("Sail_Sand_L_L", 1))],
     "front_lap_x": [fmt(avg_coord("Sail_SeaWrapFront", 0)), fmt(avg_coord("Sail_SandFront", 0))],
     "rear_lap_x": [fmt(avg_coord("Sail_SeaWrapRear", 0)), fmt(avg_coord("Sail_SandRear", 0))],
-    "door_frame_lap_y": [fmt(avg_coord("Sail_SeaWrap_R_Rdoor_frame", 1)), fmt(avg_coord("Sail_Sand_R_Rdoor_frame", 1))],
     "door_leaf_lap_y": [fmt(avg_coord("Sail_SeaWrap_R_Rdoor_leaf", 1)), fmt(avg_coord("Sail_Sand_R_Rdoor_leaf", 1))],
 }
 order_ok = (order["right_body_lap_y"][0] < order["right_body_lap_y"][1]
             and order["left_body_lap_y"][0] > order["left_body_lap_y"][1]
             and order["front_lap_x"][0] > order["front_lap_x"][1]
             and order["rear_lap_x"][0] < order["rear_lap_x"][1]
-            and order["door_frame_lap_y"][0] < order["door_frame_lap_y"][1]
             and order["door_leaf_lap_y"][0] < order["door_leaf_lap_y"][1])
-ok(f"{MODEL}_sail_sea_lap_is_painted_in_front_of_sand_on_all_walls_and_door_relief", order_ok, order)
+ok(f"{MODEL}_sail_sea_lap_is_painted_in_front_of_sand_on_all_walls_and_door_leaf", order_ok, order)
 
 # ---------------------------------------------------------------------------
 # 4. Narrow side separators run to the real rear/front edges of the flanks
@@ -352,36 +435,52 @@ for key, prefixes in EDGE_LINES.items():
         if tag == "R":
             fr = bpy.data.objects.get(doorbase + "_Rdoor_frame")
             lf = bpy.data.objects.get(doorbase + "_Rdoor_leaf")
-            has = bool(fr and lf and fr.data.vertices and lf.data.vertices)
+            has = bool(lf and lf.data.vertices and fr is None)
             edge_report[doorbase + "_door"] = has
             door_layers_ok = door_layers_ok and has
 ok(f"{MODEL}_side_separator_lines_themes02to08_and_sail_reach_real_front_and_rear_edges",
    edges_ok and len(edge_report) >= 30, edge_report)
-ok(f"{MODEL}_right_side_edge_lines_still_wrap_onto_door_frame_and_leaf_relief", door_layers_ok,
+ok(f"{MODEL}_right_side_edge_lines_wrap_onto_leaf_only_and_never_the_frame", door_layers_ok,
    {k: v for k, v in edge_report.items() if k.endswith("_door")})
 
 # ---------------------------------------------------------------------------
-# 5. Door-relief artwork for every theme
+# 5. Door-relief artwork for every theme, leaf only; frame fixed white
 # ---------------------------------------------------------------------------
-EXPECT_DOOR = {"02_ochre", "03_clay", "04_quiet", "05_sage", "06_terracotta", "07_slate", "08_bordeaux",
-               "09_sunset", "10_sail", "11_fuji", "12_peaks"}
+EXPECT_LEAF = {
+    "02_ochre": 2, "03_clay": 2, "04_quiet": 2, "05_sage": 2, "06_terracotta": 2,
+    "07_slate": 2, "08_bordeaux": 2, "09_sunset": 3, "10_sail": 4, "11_fuji": 3, "12_peaks": 5,
+}
+
+
+def overlay_frame_ring_hits():
+    """Frontmost overlay vertices landing on the frame's flat top ring."""
+    hits = []
+    for o in RL.overlay_objs:
+        for v in o.data.vertices:
+            if v.co.y < -1.0249 and in_rrect(v.co.x, v.co.z, 0.592, 1.762, 0.078, eps=2e-5) \
+                    and not in_rrect(v.co.x, v.co.z, 0.540, 1.710, 0.052, eps=-0.0008):
+                hits.append(o.name)
+                break
+    return sorted(set(hits))
+
+
 theme_report = {}
 all_ok = True
+all_frame_ok = True
 for key, s in SCHEMES.items():
     RL.apply_scheme(s)
     frames = [o for o in RL.overlay_objs if o.name.endswith("_Rdoor_frame")]
     leafs = [o for o in RL.overlay_objs if o.name.endswith("_Rdoor_leaf")]
-    expect = key in EXPECT_DOOR
-    info = {"expected": expect, "frame_meshes": len(frames), "leaf_meshes": len(leafs)}
-    good = (len(frames) > 0 and len(leafs) > 0) if expect else (len(frames) == 0 and len(leafs) == 0)
-    if frames:
-        ys = [v.co.y for o in frames for v in o.data.vertices]
-        inside_outer = all(in_rrect(v.co.x, v.co.z, 0.594, 1.764, 0.080, eps=2e-5) for o in frames for v in o.data.vertices)
-        inside_hole = any(in_rrect(v.co.x, v.co.z, 0.540, 1.710, 0.052, eps=-0.0008) for o in frames for v in o.data.vertices)
-        info["frame_y"] = [fmt(min(ys)), fmt(max(ys))]
-        info["frame_inside_real_frame"] = inside_outer
-        info["frame_avoids_gap_hole"] = not inside_hole
-        good = good and inside_outer and not inside_hole and min(ys) >= -1.041 and max(ys) <= -1.0335
+    fixed = frame_state()
+    frame_ok = fixed_trim_ok(fixed)
+    ring_hits = overlay_frame_ring_hits()
+    want_leafs = EXPECT_LEAF.get(key, 0)
+    info = {
+        "expected_leaf_meshes": want_leafs, "frame_meshes": len(frames), "leaf_meshes": len(leafs),
+        "frame": fixed, "overlay_frame_ring_hits": ring_hits, "leaf_names": sorted(o.name for o in leafs),
+    }
+    good = len(frames) == 0 and len(leafs) == want_leafs and not ring_hits
+    leaf_geo_ok = True
     if leafs:
         ys = [v.co.y for o in leafs for v in o.data.vertices]
         inside_outer = all(in_rrect(v.co.x, v.co.z, 0.508, 1.678, 0.036, eps=2e-5) for o in leafs for v in o.data.vertices)
@@ -395,19 +494,26 @@ for key, s in SCHEMES.items():
         info["leaf_inside_real_leaf"] = inside_outer
         info["leaf_leaves_pressed_bead_relief"] = not in_bead
         info["leaf_never_in_black_gap"] = not in_gap
-        good = good and inside_outer and not in_bead and not in_gap and min(ys) >= -1.031 and max(ys) <= -1.0249
+        leaf_geo_ok = inside_outer and not in_bead and not in_gap and min(ys) >= -1.031 and max(ys) <= -1.0249
+    good = good and leaf_geo_ok and frame_ok
+    info["frame_ok"] = frame_ok
+    info["leaf_geometry_ok"] = leaf_geo_ok
     info["ok"] = good
     theme_report[key] = info
     all_ok = all_ok and good
-ok(f"{MODEL}_all_drawings_touching_entry_door_wrap_onto_real_frame_and_leaf_relief",
+    all_frame_ok = all_frame_ok and frame_ok and not frames
+ok(f"{MODEL}_all_drawings_touching_entry_door_stay_on_leaf_only_and_avoid_white_frame",
    all_ok, theme_report)
+ok(f"{MODEL}_entry_door_frame_and_hinge_plates_stay_fixed_white_same_material_and_geometry_in_all_14_themes",
+   all_frame_ok, {k: v["frame"] for k, v in theme_report.items()})
 
 # reset must restore the delivered meshes exactly
 RL.reset()
 restored = (len(RL.overlay_objs) == 0 and bpy.data.objects["Body_Shell"].data == RL.ORIG_SHELL_MESH
-            and all(bpy.data.objects[nm].data == me for nm, me in RL.ORIG_DOOR_MESHES.items()))
-ok(f"{MODEL}_reset_restores_original_shell_and_door_meshes", restored,
-   {"overlays": len(RL.overlay_objs), "work_meshes_left": len(RL._work_meshes)})
+            and all(bpy.data.objects[nm].data == me for nm, me in RL.ORIG_DOOR_MESHES.items())
+            and frame_state() == FRAME_ORIG)
+ok(f"{MODEL}_reset_restores_original_shell_leaf_meshes_and_fixed_white_frame_hinges", restored,
+   {"overlays": len(RL.overlay_objs), "work_meshes_left": len(RL._work_meshes), "frame": frame_state()})
 
 report = {"model": MODEL, "blend": BLEND, "passed": passed, "failed": failed, "total": passed + failed, "results": results}
 REPORT.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")

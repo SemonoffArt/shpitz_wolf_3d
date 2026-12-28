@@ -100,6 +100,21 @@ NOTE += (
     "  * QA: right_fittings_qa.py 12/12 both blends; right_livery_qa.mjs 6/6; right_fittings_browser_qa.mjs\n"
     "    21/21 both models. See deliverables/README.md item 45 / section 13.10.\n"
 )
+NOTE += (
+    "\n\nLATEST EDITS (turn 41): entry-door outer frame locked fixed white; goat coin burst doubled.\n"
+    "  * EntryDoor_OuterFrame and its four hinge plates (EntryDoor_Hinge_1..4) now use dedicated EntryDoorFrame_White\n"
+    "    (#EAE7E1, roughness 0.30, coat 0.25) instead of themed Body_PanelWhite. The assembly stays white in the\n"
+    "    factory state and all 14 themes on GROSS + WOLF,\n"
+    "    including Quiet/Slate/Sail. Ring geometry is unchanged.\n"
+    "  * Entry-door theme art is clipped to the leaf only: no *_Rdoor_frame layers exist. Leaf layer counts stay\n"
+    "    unchanged (Ochre/Clay/Quiet/Sage/Terracotta/Slate/Bordeaux 2 each, Sunset 3, Sail 4, Fuji 3, Peaks 5;\n"
+    "    other themes 0). Sail's lower-sea split reaches the leaf and pressed bead only, never the frame.\n"
+    "  * Web goat: pawing burst 1.55 -> 3.10 s, 4 -> 8 strikes at 0.24..2.76 s; 7 -> 14 coins per burst\n"
+    "    (payout 1+2+2+2+2+2+2+1). Bursts still start every 60 s; each coin still fades 30 s after landing.\n"
+    "  * Camp/Base GLB+FBX and all 30 web GLBs re-exported; preview images intentionally NOT refreshed (customer\n"
+    "    request). QA: livery_theme_qa.py 20/20 both blends; door_frame_qa.mjs and goat_qa.mjs updated; see\n"
+    "    deliverables/README.md item 46 / section 13.11.\n"
+)
 note = bpy.data.texts.get("README_Shpitz_Gross")
 if note is None:
     note = bpy.data.texts.new("README_Shpitz_Gross")
