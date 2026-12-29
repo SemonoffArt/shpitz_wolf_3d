@@ -212,6 +212,18 @@ NOTE += (
     "    (?v=54, app.js?v=54); Camp/Base GLB+FBX and all 30 web GLBs re-exported; no previews refreshed. See item 54 / section 13.19.\n"
 )
 
+NOTE += (
+    "\n\nLATEST EDITS (turn 50): glowing camper garland; front window moved another 20 mm from the edge.\n"
+    "  * Winter camper garland (12 bulbs above the side window): normal-blended colour halo (CamperGarlandHalo),\n"
+    "    additive glow, two warm PointLights (CamperGarlandLight_1/2, 0xffc479, base 0.34, distance 1.8) and gentle\n"
+    "    twinkle update(t) from the animation loop; summer hides the decor and switches the lights off.\n"
+    "  * Front window: cy -0.600 -> -0.580 (+20 mm from the right edge): frame y -0.900..-0.260, glass\n"
+    "    -0.888..-0.272, bead -0.892..-0.268; 100 mm right gap, 1,260 mm left gap; emboss gap 0.34425 m (GROSS),\n"
+    "    0.36483 m (WOLF); shape/topology/materials unchanged.\n"
+    "  * Web asset version 54 -> 55 (?v=55, app.js?v=55). Counts unchanged: GROSS 545/534/281,088; Base\n"
+    "    417/410/219,376; WOLF 569/558/270,144. GLBs re-exported; no previews refreshed. See item 55 / section 13.20.\n"
+)
+
 note = bpy.data.texts.get("README_Shpitz_Gross")
 if note is None:
     note = bpy.data.texts.new("README_Shpitz_Gross")

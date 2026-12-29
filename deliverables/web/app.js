@@ -159,7 +159,7 @@ const MODELS = {
 };
 // Turn 47: version GLB URLs so browsers pick up re-exported models instead of
 // serving a stale cached GROSS/WOLF file after a deployment.
-const MODEL_ASSET_VERSION = '54';
+const MODEL_ASSET_VERSION = '55';
 function modelUrl(file) { return './assets/models/' + file + '?v=' + MODEL_ASSET_VERSION; }
 function vehicleKey(model, id) { return model + ':' + id; }
 function modelFile(livery, model) {
@@ -1903,6 +1903,7 @@ function animate() {
   // forest fauna: idle grazing / trotting / hopping, reactions to clicks
   if (fauna) fauna.update(t, dt);
   if (winter) winter.update(t, dt, fauna ? fauna.animals : null, forestOn);
+  if (currentWrapper && currentWrapper.userData.camperDecor) currentWrapper.userData.camperDecor.update(t);
 
   renderer.render(scene, camera);
 }

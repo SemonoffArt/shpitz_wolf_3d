@@ -451,7 +451,14 @@ function getCamperDecorAssets() {
     map: DOT_TEX, size: 0.135, sizeAttenuation: true, transparent: true, opacity: 0.85,
     vertexColors: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
   });
-  camperDecorAssets = { mats, geo, swagDefs, bulbDefs, glowGeo, glowMat, ornamentDefs, bowDefs };
+  // Turn 50: a soft normal-blended colour halo around every bulb, visible even
+  // on the bright white camper wall, plus warm point lights that actually light
+  // the wall and garland like a real string of fairy lights.
+  const haloMat = new THREE.PointsMaterial({
+    map: GLOW_TEX, size: 0.24, sizeAttenuation: true, transparent: true, opacity: 0.62,
+    vertexColors: true, depthWrite: false, blending: THREE.NormalBlending, toneMapped: false,
+  });
+  camperDecorAssets = { mats, geo, swagDefs, bulbDefs, glowGeo, glowMat, haloMat, ornamentDefs, bowDefs };
   return camperDecorAssets;
 }
 
@@ -495,10 +502,27 @@ export function createCamperDecor() {
   bulbs.instanceMatrix.needsUpdate = true;
   if (bulbs.instanceColor) bulbs.instanceColor.needsUpdate = true;
   group.add(bulbs);
+  const halo = new THREE.Points(A.glowGeo, A.haloMat);
+  halo.name = 'CamperGarlandHalo';
+  halo.frustumCulled = false;
+  group.add(halo);
   const glow = new THREE.Points(A.glowGeo, A.glowMat);
   glow.name = 'CamperGarlandGlow';
   glow.frustumCulled = false;
   group.add(glow);
+  const LIGHT_BASE = 0.34;
+  const lightGroup = makeGroup('CamperGarlandLights');
+  const garlandLights = [
+    { x: -1.52, y: 2.16, z: 1.14, phase: 0.0 },
+    { x: -0.72, y: 2.16, z: 1.14, phase: 1.9 },
+  ].map((d, i) => {
+    const L = new THREE.PointLight(0xffc479, LIGHT_BASE, 1.8, 2.0);
+    L.name = `CamperGarlandLight_${i + 1}`;
+    L.position.set(d.x, d.y, d.z);
+    L.castShadow = false;
+    lightGroup.add(L);
+    return L;
+  });
 
   // ── red bows with a little gold bell ────────────────────────────────────
   const bows = makeGroup('CamperDecorBows');
@@ -530,7 +554,21 @@ export function createCamperDecor() {
     orb.castShadow = false;
   });
 
-  function setSeason(on) { seasonOn = !!on; group.visible = seasonOn; }
+  function setSeason(on) {
+    seasonOn = !!on;
+    group.visible = seasonOn;
+    garlandLights.forEach((L) => { L.intensity = seasonOn ? LIGHT_BASE : 0; });
+  }
+  // Gentle warm twinkle on the glass bulbs/halos and the point lights.  The
+  // shared glow materials are animated only for the visible camper decor.
+  function update(t) {
+    if (!seasonOn) return;
+    const wave = (phase) => 0.5 + 0.5 * Math.sin(t * 3.2 + phase);
+    A.glowMat.opacity = 0.82 + 0.18 * wave(0.0);
+    A.haloMat.opacity = 0.56 + 0.14 * wave(0.7);
+    A.glowMat.size = 0.155 + 0.035 * wave(1.2);
+    garlandLights.forEach((L, i) => { L.intensity = LIGHT_BASE * (0.84 + 0.16 * wave(i * 2.1)); });
+  }
   function boundsOf(obj) {
     obj.updateWorldMatrix(true, true);
     const b = new THREE.Box3().setFromObject(obj);
@@ -582,10 +620,17 @@ export function createCamperDecor() {
       },
       doorZoneVertices: doorZoneVertices(),
       bulbsVisible: group.visible && bulbs.visible,
+      glowVisible: group.visible && glow.visible,
+      haloVisible: group.visible && halo.visible,
+      lights: garlandLights.length,
+      lightsOn: !!(seasonOn && group.visible && garlandLights.every((L) => L.intensity > 0.05)),
+      lightIntensity: +garlandLights.reduce((sum, L) => sum + L.intensity, 0).toFixed(3),
+      glowOpacity: +A.glowMat.opacity.toFixed(3),
+      haloOpacity: +A.haloMat.opacity.toFixed(3),
     };
   }
   setSeason(false);
-  return { group, sideRear, bows, ornaments, bulbs, glow, setSeason, debug };
+  return { group, sideRear, bows, ornaments, bulbs, halo, glow, lights: garlandLights, setSeason, update, debug };
 }
 
 /* ── Bare winter branches of the deciduous trees ──────────────────────────

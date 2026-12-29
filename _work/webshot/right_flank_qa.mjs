@@ -1,9 +1,9 @@
-// Turn-45..49 right-flank/body QA (WOLF + GROSS): street lamp 50 mm down + 50 mm
+// Turn-45..50 right-flank/body QA (WOLF + GROSS): street lamp 50 mm down + 50 mm
 // left; WOLF right hatch 530 x 550 with the heater-intake grille and 0.0308 m
 // gasket; left hatch 530 x 550, centred under the vertical left window at
 // x=2.360, gasket 0.028 m, with its latch + louver removed; amber markers are
 // symmetric (front L2/R2 at x=2.675, rear L1/R1 at x=0.625) and all on z=0.520;
-// Manrope front wordmarks with the old word bounds; GLB URLs carry the ?v=54
+// Manrope front wordmarks with the old word bounds; GLB URLs carry the ?v=55
 // cache-buster.
 // Static: all 30 GLBs. Runtime: all 30 loaded variants; one browser, one page
 // per model at a time (never parallel tabs).
@@ -212,7 +212,7 @@ for (const model of ['wolf', 'gross']) {
   await p.addStyleTag({ content: '*,*::before,*::after{transition:none!important;animation:none!important} .brand,.top-actions,.livery-info,.dock,.hint-right,.scene-caption,.fauna-tip{display:none!important}' });
   await p.evaluate(() => { window.__fauna?.setAuto(false); const s = document.getElementById('spinToggle'); if (s && s.getAttribute('aria-pressed') === 'true') s.click(); document.getElementById('seasonSummer')?.click(); });
   const fileUrls = await p.evaluate((m) => window.__trailer.files(m), model);
-  const filesGood = Object.keys(fileUrls).length === 15 && Object.values(fileUrls).every((u) => u.endsWith('?v=54'));
+  const filesGood = Object.keys(fileUrls).length === 15 && Object.values(fileUrls).every((u) => u.endsWith('?v=55'));
   if (!filesGood) { rtFilesOk = false; rtBad.push({ model, kind: 'files', sample: fileUrls.white, count: Object.keys(fileUrls).length }); }
   const pick = async (id) => {
     await p.evaluate((id) => { const b = document.querySelector(`.livery-btn[data-id="${id}"]`); if (!b) throw new Error('no livery btn ' + id); b.click(); }, id);
@@ -287,9 +287,9 @@ ok('runtime_all_15_wolf_variants_show_23_right_hatch_parts_with_wider_extent_and
 ok('runtime_all_30_variants_show_9_left_hatch_parts_530x550_centred_x2360_under_vertical_window', rtLeftOk, rtBad.filter((x) => x.kind === 'left').slice(0, 8));
 ok('runtime_all_15_gross_variants_have_no_right_hatch_as_before', rtGrossOk, rtBad.filter((x) => x.kind === 'gross_hatch_present').slice(0, 8));
 ok('runtime_all_30_variants_show_yellow_markers_symmetric_on_level_z0520', rtMarkerOk, rtBad.filter((x) => x.kind === 'marker').slice(0, 8));
-ok('runtime_both_models_build_all_15_glb_urls_with_cache_busting_version_v54', rtFilesOk, rtBad.filter((x) => x.kind === 'files').slice(0, 4));
+ok('runtime_both_models_build_all_15_glb_urls_with_cache_busting_version_v55', rtFilesOk, rtBad.filter((x) => x.kind === 'files').slice(0, 4));
 ok('right_flank_qa_no_page_or_console_errors', errs.length === 0, errs.slice(0, 12));
 const report = { passed, failed, total: passed + failed, results, detail: { rows, runtime } };
-fs.writeFileSync(path.join(OUT, 'right_flank_turn49_web_report.json'), JSON.stringify(report, null, 2));
+fs.writeFileSync(path.join(OUT, 'right_flank_turn50_web_report.json'), JSON.stringify(report, null, 2));
 console.log(`RIGHT_FLANK_QA ${passed}/${passed + failed} passed; errors=${failed}`);
 process.exit(failed ? 1 : 0);

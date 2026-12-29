@@ -1,14 +1,14 @@
-"""Blender QA for the front-window position (turns 42 + 44).
+"""Blender QA for the front-window position (turns 42 + 44 + 50).
 
 Run on each delivered blend (never saves):
   blender -b deliverables/Shpitz_Wolf.blend -P _work/tools/front_window_qa.py
   blender -b deliverables/Shpitz_Gross.blend -P _work/tools/front_window_qa.py
 
-Checks: Frame/Glass/InnerBead all sit at y centre -0.600 (outer frame
-y -0.920..-0.280, 80 mm from the right flank y=-1; turn 44 moved the turn-42
-window 20 mm away from that edge); their sizes, z/x bounds, topology and
-materials stay unchanged; the embossed WOLF/GROSS wordmark remains clear to the
-right (gap 20 mm smaller than in turn 42).
+Checks: Frame/Glass/InnerBead all sit at y centre -0.580 (outer frame
+y -0.900..-0.260, 100 mm from the right flank y=-1; turn 50 moved the window
+another 20 mm away from that edge after turn 44's 20 mm); their sizes, z/x
+bounds, topology and materials stay unchanged; the embossed WOLF/GROSS wordmark
+remains clear to the right.
 """
 from __future__ import annotations
 
@@ -60,11 +60,11 @@ bb = {n: world_bounds(o) for n, o in obs.items()}
 
 # 1. Exact target centre and width for every window mesh.
 want_y = {
-    "Window_Front_Frame": (-0.920, -0.280),
-    "Window_Front_Glass": (-0.908, -0.292),
-    "Window_Front_InnerBead": (-0.912, -0.288),
+    "Window_Front_Frame": (-0.900, -0.260),
+    "Window_Front_Glass": (-0.888, -0.272),
+    "Window_Front_InnerBead": (-0.892, -0.268),
 }
-ok(f"{MODEL}_front_window_frame_centre_y_minus_0p600_and_640mm_width",
+ok(f"{MODEL}_front_window_frame_centre_y_minus_0p580_and_640mm_width",
    close(bb["Window_Front_Frame"]["y"][0], want_y["Window_Front_Frame"][0])
    and close(bb["Window_Front_Frame"]["y"][1], want_y["Window_Front_Frame"][1]),
    rounded(bb["Window_Front_Frame"]))
@@ -78,8 +78,8 @@ ok(f"{MODEL}_front_window_glass_and_inner_bead_share_same_new_centre",
 # 2. Distance to door-side flank and clearance from left edge.
 margin = bb["Window_Front_Frame"]["y"][0] - (-1.0)
 opposite = 1.0 - bb["Window_Front_Frame"]["y"][1]
-ok(f"{MODEL}_front_window_gap_to_right_door_side_is_80mm_turn44",
-   close(margin, 0.080, 1e-4) and close(opposite, 1.280, 1e-4), {"door_side_gap_m": round(margin, 5), "left_side_gap_m": round(opposite, 5)})
+ok(f"{MODEL}_front_window_gap_to_right_door_side_is_100mm_turn50",
+   close(margin, 0.100, 1e-4) and close(opposite, 1.260, 1e-4), {"door_side_gap_m": round(margin, 5), "left_side_gap_m": round(opposite, 5)})
 
 # 3. x/z unchanged: front wall geometry and vertical height are untouched.
 base_x = {
@@ -107,7 +107,8 @@ parents = {n: obs[n].parent.name if obs[n].parent else None for n in TARGETS}
 ok(f"{MODEL}_front_window_remains_in_glazing_group_with_no_old_centre_remnant",
    parents == {n: "GLAZING_Windows" for n in TARGETS}
    and all(not close((bb[n]["y"][0] + bb[n]["y"][1]) / 2, -0.400, 0.01) for n in TARGETS)
-   and all(not close((bb[n]["y"][0] + bb[n]["y"][1]) / 2, -0.620, 0.01) for n in TARGETS),
+   and all(not close((bb[n]["y"][0] + bb[n]["y"][1]) / 2, -0.620, 0.01) for n in TARGETS)
+   and all(not close((bb[n]["y"][0] + bb[n]["y"][1]) / 2, -0.600, 0.01) for n in TARGETS),
    {"parents": parents, "centres_y": {n: round((bb[n]["y"][0] + bb[n]["y"][1]) / 2, 5) for n in TARGETS}})
 
 # 6. Embossed wordmark remains clear to the right.
@@ -115,7 +116,7 @@ logo_name = "Body_WolfEmboss" if MODEL == "wolf" else "Body_GrossEmboss"
 logo = bpy.data.objects.get(logo_name)
 lbb = world_bounds(logo)
 gap = lbb["y"][0] - bb["Window_Front_Frame"]["y"][1]
-want_gap = 0.38485 if MODEL == "wolf" else 0.3643
+want_gap = 0.36483 if MODEL == "wolf" else 0.34425
 ok(f"{MODEL}_front_window_clear_of_{logo_name}_by_expected_gap",
    close(gap, want_gap, 0.002),
    {"gap_m": round(gap, 5), "window_y_max": round(bb["Window_Front_Frame"]["y"][1], 5), "emboss_y_min": round(lbb["y"][0], 5), "emboss_bounds": rounded(lbb)})

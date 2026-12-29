@@ -658,6 +658,19 @@ NOTE += (
     "    (?v=54, app.js?v=54). Camp/Base GLB+FBX and all 30 web GLBs re-exported; no previews refreshed. See item 54 / section 13.19.\n"
 )
 
+NOTE += (
+    "\n\nLATEST EDITS (turn 50): glowing camper garland; front window moved another 20 mm away from the edge.\n"
+    "  * Winter camper garland (12 bulbs on the right flank above the side window): added a normal-blended colour halo\n"
+    "    (CamperGarlandHalo, GLOW_TEX, 0.24 m), kept/enhanced the additive glow (CamperGarlandGlow), added two warm\n"
+    "    PointLights (CamperGarlandLight_1/2, 0xffc479, base 0.34, distance 1.8) and a gentle twinkle update(t) called\n"
+    "    from the app animation loop; setSeason(false)/summer turns the lights off and hides the decor.\n"
+    "  * Front window: FRONT_WIN.cy -0.600 -> -0.580 (+20 mm away from the right/door edge y=-1): frame y\n"
+    "    -0.900..-0.260, glass -0.888..-0.272, bead -0.892..-0.268; 100 mm gap to right flank, 1,260 mm to left;\n"
+    "    x/z, width/height, topology and materials unchanged; emboss gaps 0.36483 (WOLF) / 0.34425 (GROSS).\n"
+    "  * Web: MODEL_ASSET_VERSION 54 -> 55 (?v=55, app.js?v=55). Counts unchanged: WOLF 569/558/270,144; GROSS\n"
+    "    545/534/281,088. Camp/Base GLB+FBX and all 30 web GLBs re-exported; no previews refreshed. See item 55 / section 13.20.\n"
+)
+
 t = bpy.data.texts.get("README_Shpitz_Wolf") or bpy.data.texts.new("README_Shpitz_Wolf")
 t.clear()
 t.write(NOTE)
