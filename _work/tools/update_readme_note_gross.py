@@ -192,6 +192,18 @@ NOTE += (
     "    See deliverables/README.md item 52 / section 13.17.\n"
 )
 
+NOTE += (
+    "\n\nLATEST EDITS (turn 48): left hatch under the vertical left window; yellow side markers symmetric left/right.\n"
+    "  * Hatch_LeftUtility (GROSS + WOLF): centre x 0.760 -> 2.360 = centre of vertical Window_LeftFrontNarrow; z=0.935;\n"
+    "    stays 530 x 550 R95, gasket 0.028, leaf 456 x 476, 9 parts (no latch/louver). Gasket x 2.095..2.625,\n"
+    "    z 0.660..1.210; OuterLip x 2.088..2.632, z 0.653..1.217; lock x=2.183, z=0.953; hinges x=2.605.\n"
+    "  * Yellow side markers: SideMarker_Amber_L2 + Gasket_L2 moved -45 mm to x=2.675, z=0.520, mirroring right R2;\n"
+    "    rear R1/L1 stay x=0.625, z=0.600; all left/right marker pairs are symmetric.\n"
+    "  * Web: MODEL_ASSET_VERSION 51 -> 53; every GLB URL ?v=53 and index.html app.js?v=53.\n"
+    "  * Counts unchanged: GROSS 545/534/281,088; Base 417/410/219,376; WOLF 569/558/270,144. Camp/Base GLB+FBX and\n"
+    "    all 30 web GLBs re-exported; no previews refreshed. See deliverables/README.md item 53 / section 13.18.\n"
+)
+
 note = bpy.data.texts.get("README_Shpitz_Gross")
 if note is None:
     note = bpy.data.texts.new("README_Shpitz_Gross")

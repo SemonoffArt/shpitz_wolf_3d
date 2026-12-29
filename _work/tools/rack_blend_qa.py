@@ -11,8 +11,8 @@ def chk(name, cond, detail=None):
     res.append({"name": name, "ok": bool(cond), "detail": detail})
     print(("PASS " if cond else "FAIL ") + name + ("" if cond else " " + json.dumps(detail, ensure_ascii=False)[:900]))
 for fn, rootname, exp in [
-    ("Shpitz_Wolf.blend", "Shpitz_Wolf", dict(camp_objs=569, camp_meshes=558, camp_tris=270144, base_objs=450, base_meshes=434, base_tris=208432, note="README_Shpitz_Wolf", note_min=69527, old=636)),
-    ("Shpitz_Gross.blend", "Shpitz_Gross", dict(camp_objs=545, camp_meshes=534, camp_tris=281088, base_objs=426, base_meshes=410, base_tris=219376, note="README_Shpitz_Gross", note_min=16662, old=617)),
+    ("Shpitz_Wolf.blend", "Shpitz_Wolf", dict(camp_objs=569, camp_meshes=558, camp_tris=270144, base_objs=450, base_meshes=434, base_tris=208432, note="README_Shpitz_Wolf", note_min=70620, old=636)),
+    ("Shpitz_Gross.blend", "Shpitz_Gross", dict(camp_objs=545, camp_meshes=534, camp_tris=281088, base_objs=426, base_meshes=410, base_tris=219376, note="README_Shpitz_Gross", note_min=17592, old=617)),
 ]:
     bpy.ops.wm.open_mainfile(filepath=os.path.join(ROOT, "deliverables", fn))
     name = fn.replace(".blend", "")
@@ -79,6 +79,7 @@ for fn, rootname, exp in [
         and "LATEST EDITS (turn 47)" in txt and "Manrope.ttf" in txt and "x=0.760" in txt
         and (("569 objects" in txt and "270,144" in txt and "456 x 476" in txt)
              if name == "Shpitz_Wolf" else ("545 objects" in txt and "281,088" in txt and "R fixed" in txt))
+        and "LATEST EDITS (turn 48)" in txt and "0.760 -> 2.360" in txt and "Amber_L2" in txt and "?v=53" in txt
         and (("560" in txt and "259,128" in txt) if name == "Shpitz_Wolf" else ("541" in txt and "267,644" in txt)),
         {"chars": len(txt), "newlines": txt.count("\n"), "literal_backslash_n": txt.count("\\n")})
 passed = sum(1 for r in res if r["ok"]); failed = len(res) - passed

@@ -67,10 +67,9 @@ DOOR = dict(cx=2.060, cz=1.430, w=0.600, h=1.770, r=0.082)
 # Turn 45: raised utility hatch widened 50 mm to the nose only; the rear/left
 # edge stays at x=2.410 and the hinge line moves with the new front edge.
 HATCH_R = dict(cx=2.675, cz=0.860, w=0.530, h=0.550, r=0.095)
-# Turn 47: left hatch matches the right hatch (530 x 550, R95) and is centred
-# under the left side window (SIDE_WIN_L.cx=0.760); z centre stays 0.935 so it
-# clears the lower amber marker L1 at z=0.600.
-HATCH_L = dict(cx=0.760, cz=0.935, w=0.530, h=0.550, r=0.095)
+# Turn 48: left hatch keeps the right-hatch size (530 x 550, R95) and is centred
+# under the vertical left window FRONT_WIN_L (cx=2.360); z centre stays 0.935.
+HATCH_L = dict(cx=2.360, cz=0.935, w=0.530, h=0.550, r=0.095)
 
 
 def clamp(x: float, a: float = 0.0, b: float = 1.0) -> float:

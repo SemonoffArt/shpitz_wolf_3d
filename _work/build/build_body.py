@@ -878,9 +878,10 @@ def build_small_details(coll):
     # Amber marker lights, both sides, near the front and rear lower corners
     for sign, lab in ((-1, "R"), (1, "L")):
         for i, (mx, mz) in enumerate(((0.625, 0.600), (2.720, 0.520))):
-            # Turn 46: the front-right amber marker under the utility hatch is
-            # centred on the hatch (x=2.675); the left flank stays at 2.720.
-            if sign < 0 and i == 1:
+            # Turns 46/48: both front amber markers sit at x=2.675 (right one
+            # under the hatch centre, left one mirrored across the body), z=0.520;
+            # the rear pair stays at x=0.625, z=0.600.
+            if i == 1:
                 mx = 2.675
             objs.append(side_flat_panel(f"SideMarker_Amber_{lab}{i+1}", coll, sign, mx, mz, 0.085, 0.040, r=0.012,
                                         d_front=0.008, d_back=-0.002, mat_name="Warning_Orange", bevel=0.003))

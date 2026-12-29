@@ -1,13 +1,14 @@
 """Turn-47 geometry QA for the current WOLF + GROSS blends (read-only).
 
 Checks:
-* left utility hatch is now the same size as the right hatch (530 x 550, R95),
-  centred under the left side window at x=0.760, z=0.935; its silver latch bar
-  + standoffs and 5-slot louver are gone (9 parts remain), gasket width 0.028 m;
+* left utility hatch is the same size as the right hatch (530 x 550, R95),
+  centred under the vertical left window (Window_LeftFrontNarrow) at x=2.360,
+  z=0.935; its silver latch bar + standoffs and 5-slot louver are gone (9 parts
+  remain), gasket width 0.028 m;
 * right WOLF hatch stays as after turn 46: 23 parts, 0.0308 m gasket, 530 x 550,
   heater-intake grille at x=2.675/z=0.7008, wall bar x=2.451/z=1.185;
-* front amber marker R2 is at x=2.675 on BOTH WOLF and GROSS (matches WOLF),
-  left L2 stays x=2.720;
+* front amber markers are symmetric on both flanks: R2 and L2 at x=2.675, z=0.520;
+  rear R1/L1 at x=0.625, z=0.600; both models;
 * front WOLF/GROSS wordmarks use Manrope instead of broken Bahnschrift F/R:
   main wordmarks keep the old y extents (width and window gap) and vertical
   centre; materials and word sizes stay, mesh topology changes to the clean
@@ -132,41 +133,48 @@ lockL = box(bpy.data.objects["Hatch_LeftUtility_Lock_Ring"])
 hg1 = box(bpy.data.objects["Hatch_LeftUtility_Hinge_1"])
 hg2 = box(bpy.data.objects["Hatch_LeftUtility_Hinge_2"])
 thickL = (0.530 - dim(leafL, "x") - 0.018) / 2
-left_geom_ok = (near(gL["x"][0], 0.495, 1e-4) and near(gL["x"][1], 1.025, 1e-4)
+left_geom_ok = (near(gL["x"][0], 2.095, 1e-4) and near(gL["x"][1], 2.625, 1e-4)
                 and near(gL["z"][0], 0.660, 1e-4) and near(gL["z"][1], 1.210, 1e-4)
                 and near(dim(gL, "x"), 0.530, 1e-4) and near(dim(gL, "z"), 0.550, 1e-4)
-                and near(ctr(gL, "x"), 0.760, 1e-4) and near(ctr(gL, "z"), 0.935, 1e-4)
-                and near(lipL["x"][0], 0.488, 1e-4) and near(lipL["x"][1], 1.032, 1e-4)
+                and near(ctr(gL, "x"), 2.360, 1e-4) and near(ctr(gL, "z"), 0.935, 1e-4)
+                and near(lipL["x"][0], 2.088, 1e-4) and near(lipL["x"][1], 2.632, 1e-4)
                 and near(lipL["z"][0], 0.653, 1e-4) and near(lipL["z"][1], 1.217, 1e-4)
                 and near(dim(leafL, "x"), 0.456, 2e-4) and near(dim(leafL, "z"), 0.476, 2e-4)
-                and near(ctr(leafL, "x"), 0.760, 2e-4) and near(ctr(leafL, "z"), 0.935, 2e-4)
+                and near(ctr(leafL, "x"), 2.360, 2e-4) and near(ctr(leafL, "z"), 0.935, 2e-4)
+                and near(leafL["x"][0], 2.132, 2e-4) and near(leafL["x"][1], 2.588, 2e-4)
                 and near(thickL, 0.028, 1e-4)
-                and near(ctr(lockL, "x"), 0.583, 2e-4) and near(ctr(lockL, "z"), 0.953, 2e-4)
-                and near(ctr(hg1, "x"), 1.005, 2e-4) and near(ctr(hg2, "x"), 1.005, 2e-4)
+                and near(ctr(lockL, "x"), 2.183, 2e-4) and near(ctr(lockL, "z"), 0.953, 2e-4)
+                and near(ctr(hg1, "x"), 2.605, 2e-4) and near(ctr(hg2, "x"), 2.605, 2e-4)
                 and near(ctr(hg1, "z"), 0.803, 2e-4) and near(ctr(hg2, "z"), 1.067, 2e-4)
                 and mats("Hatch_LeftUtility_Gasket") == ["Plastic_BlackTrim"]
                 and mats("Hatch_LeftUtility_OuterLip") == ["Rubber_Black"]
                 and all(o.parent and o.parent.name == "ENTRY_Door_Hatches_Vents" for o in bpy.data.objects if o.name.startswith("Hatch_LeftUtility_"))
                 and all(o.name in bpy.data.collections["03_ENTRY_AND_HATCHES"].objects for o in bpy.data.objects if o.name.startswith("Hatch_LeftUtility_")))
-# same size/radius as right hatch; x centre under Window_LeftRear; clear window above and amber below/arch
-winL = box(bpy.data.objects["Window_LeftRear_Frame"])
-markL = box(bpy.data.objects["SideMarker_Gasket_L1"])
+# same size/radius as right hatch; x centre under the vertical Window_LeftFrontNarrow;
+# clear the window above, the amber L2 to the right and the wheel arch
+winL = box(bpy.data.objects["Window_LeftFrontNarrow_Frame"])
+markL = box(bpy.data.objects["SideMarker_Gasket_L2"])
+winRear = box(bpy.data.objects["Window_LeftRear_Frame"])
 arch_ok = True
-for hx in (0.495, 0.760, 1.025):
+for hx in (2.095, 2.360, 2.625):
     dx = hx - 1.385
     if abs(dx) < 0.400:
         arch_top = 0.334 + (0.400 ** 2 - dx ** 2) ** 0.5
         if lipL["z"][0] <= arch_top + 0.01:
             arch_ok = False
 same_size = (near(dim(gL, "x"), 0.530, 1e-4) and near(dim(gL, "z"), 0.550, 1e-4)
-             and near(ctr(gL, "x"), 0.760, 1e-4))
-clear_ok = (lipL["z"][1] < winL["z"][0] - 0.25 and lipL["z"][0] > markL["z"][1] + 0.02
-            and lipL["x"][0] > 0.40 and lipL["x"][1] < 1.10 and arch_ok)
-ok(f"{MODEL}_left_hatch_matches_right_size_530x550_centred_under_left_window_x0760_with_clearances",
+             and near(ctr(gL, "x"), 2.360, 1e-4) and near(ctr(gL, "x"), ctr(winL, "x"), 1e-4))
+# L2 sits below-right of the hatch: x ranges overlap by ~3.5 mm, so clearance is
+# in Z (109 mm) - check no AABB overlap using that vertical gap.
+gap_mark_z = lipL["z"][0] - markL["z"][1]
+clear_ok = (lipL["z"][1] < winL["z"][0] - 0.25 and gap_mark_z > 0.02
+            and lipL["x"][0] > winRear["x"][1] + 0.50 and arch_ok)
+ok(f"{MODEL}_left_hatch_matches_right_size_530x550_centred_under_vertical_window_x2360_with_clearances",
    left_geom_ok and same_size and clear_ok,
    {"gasket": info(gL), "lip": info(lipL), "leaf": info(leafL), "lock": info(lockL),
-    "window_left_x": [round(ctr(winL, "x"), 5), round(dim(winL, "x"), 5)],
-    "gap_window_m": round(winL["z"][0] - lipL["z"][1], 4), "gap_amber_m": round(lipL["z"][0] - markL["z"][1], 4),
+    "vertical_window_x": [round(ctr(winL, "x"), 5), round(dim(winL, "x"), 5)],
+    "gap_vertical_window_m": round(winL["z"][0] - lipL["z"][1], 4),
+    "gap_amber_L2_z_m": round(gap_mark_z, 4), "rear_window_x_max": round(winRear["x"][1], 5),
     "arch_clear": arch_ok})
 
 # ── right hatch (WOLF only) still as turn 46 ────────────────────────────────
@@ -208,16 +216,25 @@ else:
        not any(o.name.startswith("Hatch_RightUtility_") for o in bpy.data.objects),
        {"found": names("Hatch_RightUtility_")})
 
-# ── front amber markers: R2 same as WOLF in both models; L2 stays 2.720 ─────
+# ── amber markers: both front pairs at x=2.675, both rear pairs at x=0.625 ──
 mR2 = box(bpy.data.objects["SideMarker_Amber_R2"]); gR2 = box(bpy.data.objects["SideMarker_Gasket_R2"])
-mL2 = box(bpy.data.objects["SideMarker_Amber_L2"]); mR1 = box(bpy.data.objects["SideMarker_Amber_R1"])
-marker_ok = (near(ctr(mR2, "x"), 2.675, 1e-5) and near(ctr(gR2, "x"), 2.675, 1e-5)
-             and near(ctr(mR2, "z"), 0.520, 1e-4) and near(ctr(gR2, "z"), 0.520, 1e-4)
+mL2 = box(bpy.data.objects["SideMarker_Amber_L2"]); gL2 = box(bpy.data.objects["SideMarker_Gasket_L2"])
+mR1 = box(bpy.data.objects["SideMarker_Amber_R1"]); gR1 = box(bpy.data.objects["SideMarker_Gasket_R1"])
+mL1 = box(bpy.data.objects["SideMarker_Amber_L1"]); gL1 = box(bpy.data.objects["SideMarker_Gasket_L1"])
+marker_ok = True
+for r, l, zc in ((mR2, mL2, 0.520), (gR2, gL2, 0.520), (mR1, mL1, 0.600), (gR1, gL1, 0.600)):
+    xc = 2.675 if zc < 0.55 else 0.625
+    marker_ok = marker_ok and near(ctr(r, "x"), xc, 1e-5) and near(ctr(l, "x"), xc, 1e-5)
+    marker_ok = marker_ok and near(ctr(r, "z"), zc, 1e-4) and near(ctr(l, "z"), zc, 1e-4)
+    marker_ok = marker_ok and abs(ctr(r, "y") + ctr(l, "y")) < 2e-4
+    for ax in ("x", "y", "z"):
+        marker_ok = marker_ok and near(dim(r, ax), dim(l, ax), 2e-4)
+marker_ok = (marker_ok
              and near(dim(mR2, "x"), 0.085, 2e-4) and near(dim(mR2, "z"), 0.040, 2e-4)
-             and near(dim(gR2, "x"), 0.093, 2e-4) and near(dim(gR2, "z"), 0.048, 2e-4)
-             and near(ctr(mL2, "x"), 2.720, 1e-5) and near(ctr(mR1, "x"), 0.625, 1e-5))
-ok(f"{MODEL}_right_front_amber_marker_and_gasket_at_x2675_same_as_wolf_left_l2_kept_x2720",
-   marker_ok, {"amber_R2": info(mR2), "gasket_R2": info(gR2), "amber_L2": info(mL2), "amber_R1": info(mR1)})
+             and near(dim(gR2, "x"), 0.093, 2e-4) and near(dim(gR2, "z"), 0.048, 2e-4))
+ok(f"{MODEL}_yellow_side_markers_are_left_right_symmetric_front_pair_x2675_rear_pair_x0625",
+   marker_ok, {"front_R2": info(mR2), "front_L2": info(mL2), "front_gasket_R2": info(gR2), "front_gasket_L2": info(gL2),
+               "rear_R1": info(mR1), "rear_L1": info(mL1), "rear_gasket_R1": info(gR1), "rear_gasket_L1": info(gL1)})
 
 # ── front wordmarks: clean Manrope glyphs, same main width/left edge/centre ──
 if MODEL == "wolf":

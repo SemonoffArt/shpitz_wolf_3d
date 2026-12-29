@@ -159,7 +159,7 @@ const MODELS = {
 };
 // Turn 47: version GLB URLs so browsers pick up re-exported models instead of
 // serving a stale cached GROSS/WOLF file after a deployment.
-const MODEL_ASSET_VERSION = '51';
+const MODEL_ASSET_VERSION = '53';
 function modelUrl(file) { return './assets/models/' + file + '?v=' + MODEL_ASSET_VERSION; }
 function vehicleKey(model, id) { return model + ':' + id; }
 function modelFile(livery, model) {

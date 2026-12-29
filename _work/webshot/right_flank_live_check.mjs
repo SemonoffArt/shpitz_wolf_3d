@@ -1,12 +1,13 @@
-// Live verification of turn-45..47 right-flank/body changes on GitHub Pages:
+// Live verification of turn-45..48 right-flank/body changes on GitHub Pages:
 //   - remote code matches the release; key GLBs match local byte-for-byte;
 //   - all 15 themes on WOLF + GROSS show the lowered/left-shifted porch lamp,
 //     raised round vent and raised door pull; WOLF hatch is 530 mm wide with
 //     a 30%-thinner gasket and the heater-intake grille, wall bar at z=1.185;
-//     the left hatch is 530 x 550 under the left window at x=0.760 with latch
-//     and louver removed; the right amber marker is at x=2.675 on both models;
-//     front wordmarks have clean Manrope F/R bounds; GLB URLs use ?v=51.
-// Run after the Pages workflow for the turn-47 code commit is green:
+//     the left hatch is 530 x 550 under the vertical left window at x=2.360
+//     with latch and louver removed; yellow side markers are left/right
+//     symmetric (front pair at x=2.675, rear pair at x=0.625); front wordmarks
+//     have clean Manrope F/R bounds; GLB URLs use ?v=53.
+// Run after the Pages workflow for the turn-48 code commit is green:
 //   node _work/webshot/right_flank_live_check.mjs
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
@@ -18,7 +19,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const MODELS = path.join(ROOT, 'deliverables', 'web', 'assets', 'models');
 const WEB = path.join(ROOT, 'deliverables', 'web');
 const BASE = 'https://semonoffart.github.io/shpitz_wolf_3d/';
-const OUT = 'D:/7Art/shptz/_work/theme45/live'; fs.mkdirSync(OUT, { recursive: true });
+const OUT = 'D:/7Art/shptz/_work/theme48/live'; fs.mkdirSync(OUT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0, failed = 0; const results = []; const detail = {};
 function ok(name, cond, d) { if (cond) passed++; else failed++; results.push({ name, ok: !!cond, detail: d }); console.log((cond ? 'PASS ' : 'FAIL ') + name + (cond ? '' : ' ' + JSON.stringify(d).slice(0, 2000))); }
@@ -37,7 +38,8 @@ const HATCH = ['Hatch_RightUtility_Gasket', 'Hatch_RightUtility_OuterLip', 'Hatc
 const LEFT_HATCH = ['Hatch_LeftUtility_Gasket', 'Hatch_LeftUtility_OuterLip', 'Hatch_LeftUtility_ShadowGap', 'Hatch_LeftUtility_Leaf',
   'Hatch_LeftUtility_Lock_Ring', 'Hatch_LeftUtility_Lock_KeyCylinder', 'Hatch_LeftUtility_Lock_KeySlot',
   'Hatch_LeftUtility_Hinge_1', 'Hatch_LeftUtility_Hinge_2'];
-const MARKERS = ['SideMarker_Amber_R2', 'SideMarker_Gasket_R2', 'SideMarker_Amber_L2'];
+const MARKERS = ['SideMarker_Amber_R2', 'SideMarker_Gasket_R2', 'SideMarker_Amber_L2', 'SideMarker_Gasket_L2',
+  'SideMarker_Amber_R1', 'SideMarker_Gasket_R1', 'SideMarker_Amber_L1', 'SideMarker_Gasket_L1'];
 const WORDMARKS = ['Body_WolfEmboss', 'Body_WolfEmboss_Shadow', 'Body_GrossEmboss', 'Body_GrossWord_Shadow'];
 const ALL = [...PORCH, ...VENT, ...PULL, ...HATCH, ...LEFT_HATCH, ...MARKERS, ...WORDMARKS];
 function union(boxes, names) {
@@ -72,7 +74,7 @@ for (const fn of assetKeys) {
   try { rem = await fetchBuf(BASE + 'assets/models/' + fn); } catch (e) { rem = null; }
   hashes[fn] = { bytes: rem?.length || 0, sha: rem ? sha(rem) : null, ok: !!rem && sha(rem) === sha(local) };
 }
-ok('live_deployed_key_glbs_match_local_turn47_release', Object.values(hashes).every((h) => h.ok), hashes);
+ok('live_deployed_key_glbs_match_local_turn48_release', Object.values(hashes).every((h) => h.ok), hashes);
 detail.hashes = hashes;
 
 // ── 2. Runtime: all 30 variants ─────────────────────────────────────────────
@@ -89,7 +91,7 @@ for (const model of ['wolf', 'gross']) {
   await p.evaluate(() => { const F = window.__fauna; F.setAuto(false); const s = document.getElementById('spinToggle'); if (s && s.getAttribute('aria-pressed') === 'true') s.click(); });
   await sleep(600);
   const fileUrls = await p.evaluate((m) => window.__trailer.files(m), model);
-  const fgood = Object.keys(fileUrls).length === 15 && Object.values(fileUrls).every((u) => u.endsWith('?v=51'));
+  const fgood = Object.keys(fileUrls).length === 15 && Object.values(fileUrls).every((u) => u.endsWith('?v=53'));
   if (!fgood) { filesOk = false; filesBad.push({ model, sample: fileUrls.white, count: Object.keys(fileUrls).length }); }
   const rows = {}; const badShared = [], badHatch = [], badGross = [], badMarkers = [], badLeft = [], badWord = [], badVary = []; const base = {};
   for (const id of IDS) {
@@ -112,20 +114,28 @@ for (const model of ['wolf', 'gross']) {
     if (!sharedGood) badShared.push({ id, porch: pb, vent: vb, pull: db });
     const sig = JSON.stringify([pb && pb.center, pb && pb.size, vb && vb.center, vb && vb.size, db && db.center, db && db.size]);
     if (!base.shared) base.shared = sig; else if (sig !== base.shared) { badVary.push({ id, kind: 'shared', sig, base: base.shared }); badShared.push({ id, vary: true }); }
-    const mra = boxes.SideMarker_Amber_R2, mrg = boxes.SideMarker_Gasket_R2, mla = boxes.SideMarker_Amber_L2;
-    const markerGood = !!mra && !!mrg && !!mla
+    const mra = boxes.SideMarker_Amber_R2, mrg = boxes.SideMarker_Gasket_R2, mla = boxes.SideMarker_Amber_L2, mlg = boxes.SideMarker_Gasket_L2;
+    const mra1 = boxes.SideMarker_Amber_R1, mrg1 = boxes.SideMarker_Gasket_R1, mla1 = boxes.SideMarker_Amber_L1, mlg1 = boxes.SideMarker_Gasket_L1;
+    const markerGood = !!mra && !!mrg && !!mla && !!mlg && !!mra1 && !!mrg1 && !!mla1 && !!mlg1
       && near(mra.center[0], 2.675, 0.002) && near(mra.center[1], 0.520, 0.002) && near(mra.size[0], 0.085, 0.003) && near(mra.size[1], 0.040, 0.003)
       && near(mrg.center[0], 2.675, 0.002) && near(mrg.center[1], 0.520, 0.002) && near(mrg.size[0], 0.093, 0.003) && near(mrg.size[1], 0.048, 0.003)
-      && near(mla.center[0], 2.720, 0.002) && near(mla.center[1], 0.520, 0.002);
-    if (!markerGood) badMarkers.push({ id, amberR2: mra, gasketR2: mrg, amberL2: mla });
-    const msig = JSON.stringify([mra && mra.center, mra && mra.size, mrg && mrg.center, mrg && mrg.size, mla && mla.center, mla && mla.size]);
+      && near(mla.center[0], 2.675, 0.002) && near(mla.center[1], 0.520, 0.002) && near(mla.size[0], 0.085, 0.003) && near(mla.size[1], 0.040, 0.003)
+      && near(mlg.center[0], 2.675, 0.002) && near(mlg.center[1], 0.520, 0.002) && near(mlg.size[0], 0.093, 0.003) && near(mlg.size[1], 0.048, 0.003)
+      && near(mra1.center[0], 0.625, 0.002) && near(mra1.center[1], 0.600, 0.002) && near(mrg1.center[0], 0.625, 0.002) && near(mrg1.center[1], 0.600, 0.002)
+      && near(mla1.center[0], 0.625, 0.002) && near(mla1.center[1], 0.600, 0.002) && near(mlg1.center[0], 0.625, 0.002) && near(mlg1.center[1], 0.600, 0.002)
+      && near(mla1.size[0], 0.085, 0.003) && near(mla1.size[1], 0.040, 0.003) && near(mlg1.size[0], 0.093, 0.003) && near(mlg1.size[1], 0.048, 0.003);
+    if (!markerGood) badMarkers.push({ id, amberR2: mra, gasketR2: mrg, amberL2: mla, gasketL2: mlg, amberR1: mra1, gasketR1: mrg1, amberL1: mla1, gasketL1: mlg1 });
+    const msig = JSON.stringify([mra && mra.center, mra && mra.size, mrg && mrg.center, mrg && mrg.size,
+      mla && mla.center, mla && mla.size, mlg && mlg.center, mlg && mlg.size,
+      mra1 && mra1.center, mra1 && mra1.size, mrg1 && mrg1.center, mrg1 && mrg1.size,
+      mla1 && mla1.center, mla1 && mla1.size, mlg1 && mlg1.center, mlg1 && mlg1.size]);
     if (!base.marker) base.marker = msig; else if (msig !== base.marker) { badVary.push({ id, kind: 'marker', msig, base: base.marker }); badMarkers.push({ id, vary: true }); }
     const leftB = union(boxes, LEFT_HATCH);
     const leftCount = LEFT_HATCH.filter((n) => boxes[n]).length;
     const leftGood = leftCount === 9 && !!leftB
-      && near(leftB.min[0], 0.488, 0.003) && near(leftB.max[0], 1.032, 0.003)
+      && near(leftB.min[0], 2.088, 0.003) && near(leftB.max[0], 2.632, 0.003)
       && near(leftB.min[1], 0.653, 0.003) && near(leftB.max[1], 1.217, 0.003)
-      && near(leftB.center[0], 0.760, 0.003);
+      && near(leftB.center[0], 2.360, 0.003);
     if (!leftGood) badLeft.push({ id, leftCount, leftB, leftKeys: LEFT_HATCH.filter((n) => boxes[n]) });
     const lsig = JSON.stringify([leftB && leftB.min, leftB && leftB.max, leftCount]);
     if (!base.left) base.left = lsig; else if (lsig !== base.left) { badVary.push({ id, kind: 'left', lsig, base: base.left }); badLeft.push({ id, vary: true }); }
@@ -143,7 +153,8 @@ for (const model of ['wolf', 'gross']) {
     const wsig = JSON.stringify([word && word.min, word && word.max]);
     if (!base.word) base.word = wsig; else if (wsig !== base.word) { badVary.push({ id, kind: 'word', wsig, base: base.word }); badWord.push({ id, vary: true }); }
     const row = { porch: pb && [pb.center, pb.size], vent: vb && [vb.center, vb.size], pull: db && [db.center, db.size],
-      markers: { amberR2: mra && [mra.center, mra.size], gasketR2: mrg && [mrg.center, mrg.size], amberL2: mla && [mla.center, mla.size] },
+      markers: { amberR2: mra && [mra.center, mra.size], gasketR2: mrg && [mrg.center, mrg.size], amberL2: mla && [mla.center, mla.size], gasketL2: mlg && [mlg.center, mlg.size],
+        amberR1: mra1 && [mra1.center, mra1.size], gasketR1: mrg1 && [mrg1.center, mrg1.size], amberL1: mla1 && [mla1.center, mla1.size], gasketL1: mlg1 && [mlg1.center, mlg1.size] },
       leftHatch: { count: leftCount, bbox: leftB && [leftB.min, leftB.max] }, wordmark: { main: word && [word.min, word.max], shadow: wordShadow && [wordShadow.min, wordShadow.max] } };
     if (model === 'wolf') {
       const gasket = boxes.Hatch_RightUtility_Gasket, leaf = boxes.Hatch_RightUtility_Leaf;
@@ -182,9 +193,9 @@ for (const model of ['wolf', 'gross']) {
   detail[model] = rows;
   ok(`live_${model}_all_15_variants_show_lamp_x1550_z2215_vent_z1740_and_door_pull_z1185`, badShared.length === 0, badShared);
   ok(`live_${model}_shared_part_bounds_identical_across_all_15_variants`, badVary.filter((x) => x.kind === 'shared').length === 0, badVary.filter((x) => x.kind === 'shared'));
-  ok(`live_${model}_all_15_variants_have_right_amber_marker_gasket_centred_x2675_and_left_marker_x2720`, badMarkers.length === 0, badMarkers);
+  ok(`live_${model}_all_15_variants_have_symmetric_yellow_markers_front_x2675_rear_x0625`, badMarkers.length === 0, badMarkers);
   ok(`live_${model}_marker_bounds_identical_across_all_15_variants`, badVary.filter((x) => x.kind === 'marker').length === 0, badVary.filter((x) => x.kind === 'marker'));
-  ok(`live_${model}_all_15_variants_show_9_left_hatch_parts_530x550_centred_x0760_under_left_window`, badLeft.length === 0, badLeft);
+  ok(`live_${model}_all_15_variants_show_9_left_hatch_parts_530x550_centred_x2360_under_vertical_window`, badLeft.length === 0, badLeft);
   ok(`live_${model}_left_hatch_bounds_identical_across_all_15_variants`, badVary.filter((x) => x.kind === 'left').length === 0, badVary.filter((x) => x.kind === 'left'));
   ok(`live_${model}_all_15_variants_show_clean_wordmark_bounds`, badWord.length === 0, badWord);
   ok(`live_${model}_wordmark_bounds_identical_across_all_15_variants`, badVary.filter((x) => x.kind === 'word').length === 0, badVary.filter((x) => x.kind === 'word'));
@@ -196,8 +207,8 @@ for (const model of ['wolf', 'gross']) {
   }
   await p.close();
 }
-ok('live_both_models_build_all_15_glb_urls_with_cache_busting_version_v51', filesOk, filesBad);
-ok('live_right_flank_turn47_check_no_page_or_console_errors', errs.length === 0, errs);
+ok('live_both_models_build_all_15_glb_urls_with_cache_busting_version_v53', filesOk, filesBad);
+ok('live_right_flank_turn48_check_no_page_or_console_errors', errs.length === 0, errs);
 
 const report = { url: BASE, passed, failed, total: passed + failed, results, detail };
 fs.writeFileSync(path.join(OUT, 'right_flank_live_report.json'), JSON.stringify(report, null, 2));
