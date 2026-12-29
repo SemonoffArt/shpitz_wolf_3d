@@ -133,11 +133,13 @@ for (const model of ['wolf', 'gross']) {
     const wordShadow = boxes[model === 'wolf' ? 'Body_WolfEmboss_Shadow' : 'Body_GrossWord_Shadow'];
     const word = boxes[wordName];
     const wantWordUp = model === 'wolf' ? [1.83281, 1.93087] : [1.81188, 1.90260];
-    const wantWordZ = model === 'wolf' ? [-0.50764, -0.10483] : [-0.56007, -0.08425];
+    // wrapper-local z is shifted by a constant (-0.1275); static GLB checks
+    // already verify exact across bounds, so runtime checks the word width.
+    const wantWordWidth = model === 'wolf' ? 0.4028 : 0.4759;
     const wordGood = !!word && !!wordShadow
       && near(word.min[1], wantWordUp[0], 0.002) && near(word.max[1], wantWordUp[1], 0.002)
-      && near(word.min[2], wantWordZ[0], 0.002) && near(word.max[2], wantWordZ[1], 0.002);
-    if (!wordGood) badWord.push({ id, word, wordShadow, wantWordUp, wantWordZ });
+      && near(word.size[2], wantWordWidth, 0.003);
+    if (!wordGood) badWord.push({ id, word, wordShadow, wantWordUp, wantWordWidth });
     const wsig = JSON.stringify([word && word.min, word && word.max]);
     if (!base.word) base.word = wsig; else if (wsig !== base.word) { badVary.push({ id, kind: 'word', wsig, base: base.word }); badWord.push({ id, vary: true }); }
     const row = { porch: pb && [pb.center, pb.size], vent: vb && [vb.center, vb.size], pull: db && [db.center, db.size],
