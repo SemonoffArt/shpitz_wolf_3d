@@ -1,13 +1,13 @@
-// Live verification of turn-45..48 right-flank/body changes on GitHub Pages:
+// Live verification of turn-45..49 right-flank/body changes on GitHub Pages:
 //   - remote code matches the release; key GLBs match local byte-for-byte;
 //   - all 15 themes on WOLF + GROSS show the lowered/left-shifted porch lamp,
 //     raised round vent and raised door pull; WOLF hatch is 530 mm wide with
 //     a 30%-thinner gasket and the heater-intake grille, wall bar at z=1.185;
 //     the left hatch is 530 x 550 under the vertical left window at x=2.360
 //     with latch and louver removed; yellow side markers are left/right
-//     symmetric (front pair at x=2.675, rear pair at x=0.625); front wordmarks
-//     have clean Manrope F/R bounds; GLB URLs use ?v=53.
-// Run after the Pages workflow for the turn-48 code commit is green:
+//     symmetric (front pair at x=2.675, rear pair at x=0.625) and all on
+//     z=0.520; front wordmarks have clean Manrope F/R bounds; GLB URLs use ?v=54.
+// Run after the Pages workflow for the turn-49 code commit is green:
 //   node _work/webshot/right_flank_live_check.mjs
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
@@ -19,7 +19,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const MODELS = path.join(ROOT, 'deliverables', 'web', 'assets', 'models');
 const WEB = path.join(ROOT, 'deliverables', 'web');
 const BASE = 'https://semonoffart.github.io/shpitz_wolf_3d/';
-const OUT = 'D:/7Art/shptz/_work/theme48/live'; fs.mkdirSync(OUT, { recursive: true });
+const OUT = 'D:/7Art/shptz/_work/theme49/live'; fs.mkdirSync(OUT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let passed = 0, failed = 0; const results = []; const detail = {};
 function ok(name, cond, d) { if (cond) passed++; else failed++; results.push({ name, ok: !!cond, detail: d }); console.log((cond ? 'PASS ' : 'FAIL ') + name + (cond ? '' : ' ' + JSON.stringify(d).slice(0, 2000))); }
@@ -74,7 +74,7 @@ for (const fn of assetKeys) {
   try { rem = await fetchBuf(BASE + 'assets/models/' + fn); } catch (e) { rem = null; }
   hashes[fn] = { bytes: rem?.length || 0, sha: rem ? sha(rem) : null, ok: !!rem && sha(rem) === sha(local) };
 }
-ok('live_deployed_key_glbs_match_local_turn48_release', Object.values(hashes).every((h) => h.ok), hashes);
+ok('live_deployed_key_glbs_match_local_turn49_release', Object.values(hashes).every((h) => h.ok), hashes);
 detail.hashes = hashes;
 
 // ── 2. Runtime: all 30 variants ─────────────────────────────────────────────
@@ -91,7 +91,7 @@ for (const model of ['wolf', 'gross']) {
   await p.evaluate(() => { const F = window.__fauna; F.setAuto(false); const s = document.getElementById('spinToggle'); if (s && s.getAttribute('aria-pressed') === 'true') s.click(); });
   await sleep(600);
   const fileUrls = await p.evaluate((m) => window.__trailer.files(m), model);
-  const fgood = Object.keys(fileUrls).length === 15 && Object.values(fileUrls).every((u) => u.endsWith('?v=53'));
+  const fgood = Object.keys(fileUrls).length === 15 && Object.values(fileUrls).every((u) => u.endsWith('?v=54'));
   if (!fgood) { filesOk = false; filesBad.push({ model, sample: fileUrls.white, count: Object.keys(fileUrls).length }); }
   const rows = {}; const badShared = [], badHatch = [], badGross = [], badMarkers = [], badLeft = [], badWord = [], badVary = []; const base = {};
   for (const id of IDS) {
@@ -121,8 +121,8 @@ for (const model of ['wolf', 'gross']) {
       && near(mrg.center[0], 2.675, 0.002) && near(mrg.center[1], 0.520, 0.002) && near(mrg.size[0], 0.093, 0.003) && near(mrg.size[1], 0.048, 0.003)
       && near(mla.center[0], 2.675, 0.002) && near(mla.center[1], 0.520, 0.002) && near(mla.size[0], 0.085, 0.003) && near(mla.size[1], 0.040, 0.003)
       && near(mlg.center[0], 2.675, 0.002) && near(mlg.center[1], 0.520, 0.002) && near(mlg.size[0], 0.093, 0.003) && near(mlg.size[1], 0.048, 0.003)
-      && near(mra1.center[0], 0.625, 0.002) && near(mra1.center[1], 0.600, 0.002) && near(mrg1.center[0], 0.625, 0.002) && near(mrg1.center[1], 0.600, 0.002)
-      && near(mla1.center[0], 0.625, 0.002) && near(mla1.center[1], 0.600, 0.002) && near(mlg1.center[0], 0.625, 0.002) && near(mlg1.center[1], 0.600, 0.002)
+      && near(mra1.center[0], 0.625, 0.002) && near(mra1.center[1], 0.520, 0.002) && near(mrg1.center[0], 0.625, 0.002) && near(mrg1.center[1], 0.520, 0.002)
+      && near(mla1.center[0], 0.625, 0.002) && near(mla1.center[1], 0.520, 0.002) && near(mlg1.center[0], 0.625, 0.002) && near(mlg1.center[1], 0.520, 0.002)
       && near(mla1.size[0], 0.085, 0.003) && near(mla1.size[1], 0.040, 0.003) && near(mlg1.size[0], 0.093, 0.003) && near(mlg1.size[1], 0.048, 0.003);
     if (!markerGood) badMarkers.push({ id, amberR2: mra, gasketR2: mrg, amberL2: mla, gasketL2: mlg, amberR1: mra1, gasketR1: mrg1, amberL1: mla1, gasketL1: mlg1 });
     const msig = JSON.stringify([mra && mra.center, mra && mra.size, mrg && mrg.center, mrg && mrg.size,
@@ -193,7 +193,7 @@ for (const model of ['wolf', 'gross']) {
   detail[model] = rows;
   ok(`live_${model}_all_15_variants_show_lamp_x1550_z2215_vent_z1740_and_door_pull_z1185`, badShared.length === 0, badShared);
   ok(`live_${model}_shared_part_bounds_identical_across_all_15_variants`, badVary.filter((x) => x.kind === 'shared').length === 0, badVary.filter((x) => x.kind === 'shared'));
-  ok(`live_${model}_all_15_variants_have_symmetric_yellow_markers_front_x2675_rear_x0625`, badMarkers.length === 0, badMarkers);
+  ok(`live_${model}_all_15_variants_have_symmetric_yellow_markers_on_level_z0520`, badMarkers.length === 0, badMarkers);
   ok(`live_${model}_marker_bounds_identical_across_all_15_variants`, badVary.filter((x) => x.kind === 'marker').length === 0, badVary.filter((x) => x.kind === 'marker'));
   ok(`live_${model}_all_15_variants_show_9_left_hatch_parts_530x550_centred_x2360_under_vertical_window`, badLeft.length === 0, badLeft);
   ok(`live_${model}_left_hatch_bounds_identical_across_all_15_variants`, badVary.filter((x) => x.kind === 'left').length === 0, badVary.filter((x) => x.kind === 'left'));
@@ -207,8 +207,8 @@ for (const model of ['wolf', 'gross']) {
   }
   await p.close();
 }
-ok('live_both_models_build_all_15_glb_urls_with_cache_busting_version_v53', filesOk, filesBad);
-ok('live_right_flank_turn48_check_no_page_or_console_errors', errs.length === 0, errs);
+ok('live_both_models_build_all_15_glb_urls_with_cache_busting_version_v54', filesOk, filesBad);
+ok('live_right_flank_turn49_check_no_page_or_console_errors', errs.length === 0, errs);
 
 const report = { url: BASE, passed, failed, total: passed + failed, results, detail };
 fs.writeFileSync(path.join(OUT, 'right_flank_live_report.json'), JSON.stringify(report, null, 2));

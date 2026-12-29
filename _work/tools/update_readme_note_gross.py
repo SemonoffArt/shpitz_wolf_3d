@@ -204,6 +204,14 @@ NOTE += (
     "    all 30 web GLBs re-exported; no previews refreshed. See deliverables/README.md item 53 / section 13.18.\n"
 )
 
+NOTE += (
+    "\n\nLATEST EDITS (turn 49): rear yellow side markers lowered to the front-pair level on both models.\n"
+    "  * SideMarker_Amber_R1/L1 and Gasket_R1/L1: z 0.600 -> 0.520 (-80 mm), x=0.625 unchanged; sizes unchanged.\n"
+    "  * Front R2/L2 and gaskets remain x=2.675, z=0.520; all pairs on one level and mirror-symmetric left/right.\n"
+    "  * Counts unchanged: GROSS 545/534/281,088; Base 417/410/219,376; WOLF 569/558/270,144. Web asset version 53 -> 54\n"
+    "    (?v=54, app.js?v=54); Camp/Base GLB+FBX and all 30 web GLBs re-exported; no previews refreshed. See item 54 / section 13.19.\n"
+)
+
 note = bpy.data.texts.get("README_Shpitz_Gross")
 if note is None:
     note = bpy.data.texts.new("README_Shpitz_Gross")

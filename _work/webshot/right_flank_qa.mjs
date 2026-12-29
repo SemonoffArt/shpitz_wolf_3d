@@ -1,9 +1,10 @@
-// Turn-45..48 right-flank/body QA (WOLF + GROSS): street lamp 50 mm down + 50 mm
+// Turn-45..49 right-flank/body QA (WOLF + GROSS): street lamp 50 mm down + 50 mm
 // left; WOLF right hatch 530 x 550 with the heater-intake grille and 0.0308 m
 // gasket; left hatch 530 x 550, centred under the vertical left window at
 // x=2.360, gasket 0.028 m, with its latch + louver removed; amber markers are
-// symmetric (front L2/R2 at x=2.675, rear L1/R1 at x=0.625); Manrope front
-// wordmarks with the old word bounds; GLB URLs carry the ?v=53 cache-buster.
+// symmetric (front L2/R2 at x=2.675, rear L1/R1 at x=0.625) and all on z=0.520;
+// Manrope front wordmarks with the old word bounds; GLB URLs carry the ?v=54
+// cache-buster.
 // Static: all 30 GLBs. Runtime: all 30 loaded variants; one browser, one page
 // per model at a time (never parallel tabs).
 // Run from _work/webshot:  node right_flank_qa.mjs   (local server on :8765)
@@ -96,7 +97,7 @@ for (const [pref, model] of [['', 'wolf'], ['gross_', 'gross']]) {
       && arrNear(db.center, [2.233, 1.185], 0.0006) && near(db.size[0], 0.082, 0.0015) && near(db.size[1], 0.014, 0.0015)
       && near(db.max[1], 1.192, 0.0006) && near(db.min[1], 1.178, 0.0006);
     if (!goodShared) { sharedGeomOk = false; bad.geom.push({ fn, porch: pb, vent: vb, pull: db }); }
-    // yellow side markers: left/right mirror pairs (front at 2.675, rear at 0.625)
+    // yellow side markers: mirror pairs on one level z=0.520 (front 2.675, rear 0.625)
     const mra = wbox(j, 'SideMarker_Amber_R2'), mrg = wbox(j, 'SideMarker_Gasket_R2');
     const mla = wbox(j, 'SideMarker_Amber_L2'), mlg = wbox(j, 'SideMarker_Gasket_L2');
     const mra1 = wbox(j, 'SideMarker_Amber_R1'), mrg1 = wbox(j, 'SideMarker_Gasket_R1');
@@ -108,8 +109,8 @@ for (const [pref, model] of [['', 'wolf'], ['gross_', 'gross']]) {
       && arrNear(mla.center, [2.675, 0.520], 0.0006) && arrNear(mlg.center, [2.675, 0.520], 0.0006)
       && near(mla.size[0], 0.085, 0.001) && near(mla.size[1], 0.040, 0.001)
       && near(mlg.size[0], 0.093, 0.001) && near(mlg.size[1], 0.048, 0.001)
-      && arrNear(mra1.center, [0.625, 0.600], 0.0006) && arrNear(mrg1.center, [0.625, 0.600], 0.0006)
-      && arrNear(mla1.center, [0.625, 0.600], 0.0006) && arrNear(mlg1.center, [0.625, 0.600], 0.0006)
+      && arrNear(mra1.center, [0.625, 0.520], 0.0006) && arrNear(mrg1.center, [0.625, 0.520], 0.0006)
+      && arrNear(mla1.center, [0.625, 0.520], 0.0006) && arrNear(mlg1.center, [0.625, 0.520], 0.0006)
       && near(mla1.size[0], 0.085, 0.001) && near(mla1.size[1], 0.040, 0.001)
       && near(mlg1.size[0], 0.093, 0.001) && near(mlg1.size[1], 0.048, 0.001);
     if (!markerGood) { markerOk = false; bad.marker.push({ fn, amberR2: mra, gasketR2: mrg, amberL2: mla, gasketL2: mlg,
@@ -189,11 +190,11 @@ for (const [pref, model] of [['', 'wolf'], ['gross_', 'gross']]) {
     rows[fn] = row;
   }
 }
-ok('all_30_glbs_have_expected_turn47_node_counts_6_porch_7_vent_3_pull_9_left_and_wolf_only_23_right_hatch', sharedStructOk, bad.struct.slice(0, 8));
+ok('all_30_glbs_have_expected_turn49_node_counts_6_porch_7_vent_3_pull_9_left_and_wolf_only_23_right_hatch', sharedStructOk, bad.struct.slice(0, 8));
 ok('all_30_glbs_shared_parts_match_final_bounds_lamp_x1550_z2215_vent_z1740_door_pull_z1185', sharedGeomOk, bad.geom.slice(0, 6));
 ok('all_15_wolf_glbs_hatch_530mm_thinner_gasket_heater_grille_centred_wall_bar_symmetric', hatchOk, bad.hatch.slice(0, 6));
 ok('all_30_glbs_left_hatch_9_parts_530x550_centred_x2360_under_vertical_window_no_latch_louver', leftHatchOk, bad.left.slice(0, 6));
-ok('all_30_glbs_yellow_side_markers_symmetric_front_x2675_rear_x0625_both_models', markerOk, bad.marker.slice(0, 6));
+ok('all_30_glbs_yellow_side_markers_symmetric_on_level_z0520_front_x2675_rear_x0625', markerOk, bad.marker.slice(0, 6));
 ok('all_30_glbs_front_wordmarks_keep_bounds_and_wolf_gross_materials_after_manrope_switch', wordmarkOk, bad.wordmark.slice(0, 6));
 ok('white_wolf_and_gross_glbs_keep_expected_materials_on_all_affected_parts', matsOk, bad.mats.slice(0, 10));
 
@@ -206,12 +207,12 @@ for (const model of ['wolf', 'gross']) {
   const p = await browser.newPage();
   p.on('pageerror', (e) => errs.push(`${model} PAGE ${e.message}`));
   p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|abacus|view.?counter|AudioContext/i.test(m.text())) errs.push(`${model} CON ${m.text().slice(0, 180)}`); });
-  await p.goto(`http://127.0.0.1:8765/index.html?trailer=${model}&rf48qa=${Date.now()}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
+  await p.goto(`http://127.0.0.1:8765/index.html?trailer=${model}&rf49qa=${Date.now()}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await p.waitForFunction(() => document.getElementById('loader')?.classList.contains('hidden'), { timeout: 240000, polling: 200 });
   await p.addStyleTag({ content: '*,*::before,*::after{transition:none!important;animation:none!important} .brand,.top-actions,.livery-info,.dock,.hint-right,.scene-caption,.fauna-tip{display:none!important}' });
   await p.evaluate(() => { window.__fauna?.setAuto(false); const s = document.getElementById('spinToggle'); if (s && s.getAttribute('aria-pressed') === 'true') s.click(); document.getElementById('seasonSummer')?.click(); });
   const fileUrls = await p.evaluate((m) => window.__trailer.files(m), model);
-  const filesGood = Object.keys(fileUrls).length === 15 && Object.values(fileUrls).every((u) => u.endsWith('?v=53'));
+  const filesGood = Object.keys(fileUrls).length === 15 && Object.values(fileUrls).every((u) => u.endsWith('?v=54'));
   if (!filesGood) { rtFilesOk = false; rtBad.push({ model, kind: 'files', sample: fileUrls.white, count: Object.keys(fileUrls).length }); }
   const pick = async (id) => {
     await p.evaluate((id) => { const b = document.querySelector(`.livery-btn[data-id="${id}"]`); if (!b) throw new Error('no livery btn ' + id); b.click(); }, id);
@@ -250,10 +251,10 @@ for (const model of ['wolf', 'gross']) {
       && near(mlg.center[0], 2.675, 0.001) && near(mlg.center[1], 0.520, 0.001)
       && near(mla.size[0], 0.085, 0.002) && near(mla.size[1], 0.040, 0.002)
       && near(mlg.size[0], 0.093, 0.002) && near(mlg.size[1], 0.048, 0.002)
-      && near(mra1.center[0], 0.625, 0.001) && near(mra1.center[1], 0.600, 0.001)
-      && near(mrg1.center[0], 0.625, 0.001) && near(mrg1.center[1], 0.600, 0.001)
-      && near(mla1.center[0], 0.625, 0.001) && near(mla1.center[1], 0.600, 0.001)
-      && near(mlg1.center[0], 0.625, 0.001) && near(mlg1.center[1], 0.600, 0.001)
+      && near(mra1.center[0], 0.625, 0.001) && near(mra1.center[1], 0.520, 0.001)
+      && near(mrg1.center[0], 0.625, 0.001) && near(mrg1.center[1], 0.520, 0.001)
+      && near(mla1.center[0], 0.625, 0.001) && near(mla1.center[1], 0.520, 0.001)
+      && near(mlg1.center[0], 0.625, 0.001) && near(mlg1.center[1], 0.520, 0.001)
       && near(mla1.size[0], 0.085, 0.002) && near(mla1.size[1], 0.040, 0.002)
       && near(mlg1.size[0], 0.093, 0.002) && near(mlg1.size[1], 0.048, 0.002);
     if (!markerGood) { rtMarkerOk = false; rtBad.push({ model, id, kind: 'marker', amberR2: mra, gasketR2: mrg, amberL2: mla, gasketL2: mlg,
@@ -285,10 +286,10 @@ ok('runtime_all_30_variants_show_porch_lamp_x1550_z2215_vent_z1740_and_door_pull
 ok('runtime_all_15_wolf_variants_show_23_right_hatch_parts_with_wider_extent_and_wall_bar', rtHatchOk, rtBad.filter((x) => x.kind === 'hatch').slice(0, 8));
 ok('runtime_all_30_variants_show_9_left_hatch_parts_530x550_centred_x2360_under_vertical_window', rtLeftOk, rtBad.filter((x) => x.kind === 'left').slice(0, 8));
 ok('runtime_all_15_gross_variants_have_no_right_hatch_as_before', rtGrossOk, rtBad.filter((x) => x.kind === 'gross_hatch_present').slice(0, 8));
-ok('runtime_all_30_variants_show_yellow_markers_symmetric_front_x2675_rear_x0625', rtMarkerOk, rtBad.filter((x) => x.kind === 'marker').slice(0, 8));
-ok('runtime_both_models_build_all_15_glb_urls_with_cache_busting_version_v53', rtFilesOk, rtBad.filter((x) => x.kind === 'files').slice(0, 4));
+ok('runtime_all_30_variants_show_yellow_markers_symmetric_on_level_z0520', rtMarkerOk, rtBad.filter((x) => x.kind === 'marker').slice(0, 8));
+ok('runtime_both_models_build_all_15_glb_urls_with_cache_busting_version_v54', rtFilesOk, rtBad.filter((x) => x.kind === 'files').slice(0, 4));
 ok('right_flank_qa_no_page_or_console_errors', errs.length === 0, errs.slice(0, 12));
 const report = { passed, failed, total: passed + failed, results, detail: { rows, runtime } };
-fs.writeFileSync(path.join(OUT, 'right_flank_turn48_web_report.json'), JSON.stringify(report, null, 2));
+fs.writeFileSync(path.join(OUT, 'right_flank_turn49_web_report.json'), JSON.stringify(report, null, 2));
 console.log(`RIGHT_FLANK_QA ${passed}/${passed + failed} passed; errors=${failed}`);
 process.exit(failed ? 1 : 0);

@@ -7,8 +7,8 @@ Checks:
   remain), gasket width 0.028 m;
 * right WOLF hatch stays as after turn 46: 23 parts, 0.0308 m gasket, 530 x 550,
   heater-intake grille at x=2.675/z=0.7008, wall bar x=2.451/z=1.185;
-* front amber markers are symmetric on both flanks: R2 and L2 at x=2.675, z=0.520;
-  rear R1/L1 at x=0.625, z=0.600; both models;
+* amber markers are symmetric on both flanks and on one level: front R2/L2 at
+  x=2.675, rear R1/L1 at x=0.625, all at z=0.520; both models;
 * front WOLF/GROSS wordmarks use Manrope instead of broken Bahnschrift F/R:
   main wordmarks keep the old y extents (width and window gap) and vertical
   centre; materials and word sizes stay, mesh topology changes to the clean
@@ -222,8 +222,8 @@ mL2 = box(bpy.data.objects["SideMarker_Amber_L2"]); gL2 = box(bpy.data.objects["
 mR1 = box(bpy.data.objects["SideMarker_Amber_R1"]); gR1 = box(bpy.data.objects["SideMarker_Gasket_R1"])
 mL1 = box(bpy.data.objects["SideMarker_Amber_L1"]); gL1 = box(bpy.data.objects["SideMarker_Gasket_L1"])
 marker_ok = True
-for r, l, zc in ((mR2, mL2, 0.520), (gR2, gL2, 0.520), (mR1, mL1, 0.600), (gR1, gL1, 0.600)):
-    xc = 2.675 if zc < 0.55 else 0.625
+for r, l, xc in ((mR2, mL2, 2.675), (gR2, gL2, 2.675), (mR1, mL1, 0.625), (gR1, gL1, 0.625)):
+    zc = 0.520
     marker_ok = marker_ok and near(ctr(r, "x"), xc, 1e-5) and near(ctr(l, "x"), xc, 1e-5)
     marker_ok = marker_ok and near(ctr(r, "z"), zc, 1e-4) and near(ctr(l, "z"), zc, 1e-4)
     marker_ok = marker_ok and abs(ctr(r, "y") + ctr(l, "y")) < 2e-4
@@ -232,7 +232,7 @@ for r, l, zc in ((mR2, mL2, 0.520), (gR2, gL2, 0.520), (mR1, mL1, 0.600), (gR1, 
 marker_ok = (marker_ok
              and near(dim(mR2, "x"), 0.085, 2e-4) and near(dim(mR2, "z"), 0.040, 2e-4)
              and near(dim(gR2, "x"), 0.093, 2e-4) and near(dim(gR2, "z"), 0.048, 2e-4))
-ok(f"{MODEL}_yellow_side_markers_are_left_right_symmetric_front_pair_x2675_rear_pair_x0625",
+ok(f"{MODEL}_yellow_side_markers_are_left_right_symmetric_at_same_height_z0520_front_x2675_rear_x0625",
    marker_ok, {"front_R2": info(mR2), "front_L2": info(mL2), "front_gasket_R2": info(gR2), "front_gasket_L2": info(gL2),
                "rear_R1": info(mR1), "rear_L1": info(mL1), "rear_gasket_R1": info(gR1), "rear_gasket_L1": info(gL1)})
 

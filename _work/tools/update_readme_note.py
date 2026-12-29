@@ -650,6 +650,14 @@ NOTE += (
     "    Camp/Base GLB+FBX and all 30 web GLBs re-exported; no previews refreshed. See item 53 / section 13.18.\n"
 )
 
+NOTE += (
+    "\n\nLATEST EDITS (turn 49): rear pair of yellow side markers lowered to the front-pair level.\n"
+    "  * SideMarker_Amber_R1/L1 and Gasket_R1/L1: z 0.600 -> 0.520 (-80 mm), x=0.625 unchanged; sizes 85x40 / 93x48 unchanged.\n"
+    "  * Front pair R2/L2 and gaskets stay at x=2.675, z=0.520. All four pairs now share z=0.520 and remain left/right symmetric.\n"
+    "  * No collisions with body fittings; counts unchanged: WOLF 569/558/270,144; GROSS 545/534/281,088. Web: asset version 53 -> 54\n"
+    "    (?v=54, app.js?v=54). Camp/Base GLB+FBX and all 30 web GLBs re-exported; no previews refreshed. See item 54 / section 13.19.\n"
+)
+
 t = bpy.data.texts.get("README_Shpitz_Wolf") or bpy.data.texts.new("README_Shpitz_Wolf")
 t.clear()
 t.write(NOTE)
