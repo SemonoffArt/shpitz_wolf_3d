@@ -597,6 +597,26 @@ NOTE += (
     "    GLB+FBX and all 30 web GLBs re-exported; no previews refreshed (customer request). See item 50 / section 13.15.\n"
 )
 
+NOTE += (
+    "\n\nLATEST EDITS (turn 46): thinner utility-hatch gaskets, heater-intake grille on the right hatch, amber marker centred under it.\n"
+    "  * Hatch_RightUtility (WOLF): outer footprint stays 530 x 550 mm (x 2.410..2.940, z 0.585..1.135); gasket radial\n"
+    "    width 0.044 -> 0.0308 m (-30%). Leaf grows to 450.4 x 470.4 mm (x 2.4498..2.9002, z 0.6248..1.0952); shadow\n"
+    "    gap 470.4 x 490.4 mm; lock ring x=2.5008, z=0.878; hinges x=2.920; wall latch bar stays x=2.451, z=1.185.\n"
+    "  * Hatch_RightUtility old 5-slot Louver_* removed; NEW Hatch_RightUtility_Vent_* 11 parts replicate the\n"
+    "    HeaterIntake grille under the folding table (Reveal, Frame 90 x 84 mm, Backing, 4 tilted slats, 4 screws),\n"
+    "    mounted 28 mm proud on the leaf at x=2.675, z=0.7008, same materials RightTrim_Seam / RightTrim_White /\n"
+    "    Plastic_Charcoal / Steel_Dark. HeaterIntake_* itself unchanged (11 parts, x=0.910, z=0.798).\n"
+    "  * Hatch_LeftUtility (WOLF + GROSS): outer footprint stays 455 x 565 mm (x 2.1325..2.5875, z 0.6525..1.2175);\n"
+    "    gasket radial width 0.040 -> 0.028 m (-30%); leaf 381 x 491 mm (x 2.1695..2.5505, z 0.6895..1.1805);\n"
+    "    classic 5-slot louver kept, moved with the inner edge to x=2.2455, z=0.7655; lock x=2.2205, z=0.953.\n"
+    "  * SideMarker_Amber_R2 + SideMarker_Gasket_R2 moved -45 mm to x=2.675 (hatch centre), z=0.520 unchanged; left\n"
+    "    front marker L2 stays x=2.720, rear R1 stays x=0.625.\n"
+    "  * Counts: WOLF 578 objects / 567 meshes / 270,900 tris (+5 objects/meshes and +2,888 tris: 6 old louver parts\n"
+    "    replaced by 11 heater-grille parts); Base WOLF 443 meshes / 209,188 tris. GROSS unchanged: 554 / 543 /\n"
+    "    276,528; Base 419 / 214,816. Camp/Base GLB+FBX and all 30 web GLBs re-exported; no previews refreshed.\n"
+    "    See deliverables/README.md item 51 / section 13.16.\n"
+)
+
 t = bpy.data.texts.get("README_Shpitz_Wolf") or bpy.data.texts.new("README_Shpitz_Wolf")
 t.clear()
 t.write(NOTE)

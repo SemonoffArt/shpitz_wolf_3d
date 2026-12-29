@@ -439,11 +439,12 @@ def build_door(coll):
 # Hatches
 # ---------------------------------------------------------------------------
 def build_hatch(name, coll, sign, p, lock_at="rear", louver=True, latch=True, hinges=True, thick=0.042,
-                louver_center=False, latch_at=None):
+                louver_center=False, latch_at=None, heater_louver=False):
     objs = []
     cx, cz, w, h, r = p["cx"], p["cz"], p["w"], p["h"], p["r"]
     mp = side_mapper(sign, cx, cz)
-    # robust thick rubber gasket
+    # rubber gasket around the hatch; `thick` is its radial width, while the
+    # outer footprint (w, h, r) stays fixed.  Turn 46 reduced `thick` by 30%.
     gasket = make_surface_ring(f"{name}_Gasket", (0, 0), w, h, r, thick, mp, d_back=-0.018, d_front=0.040,
                                mat=material("Plastic_BlackTrim"), coll=coll, bevel=0.010, seg=10, bevel_segs=3)
     objs.append(gasket)
@@ -485,15 +486,20 @@ def build_hatch(name, coll, sign, p, lock_at="rear", louver=True, latch=True, hi
         v_v = -h / 2 + thick + 0.085
         vx = cx + (u_v if sign < 0 else -u_v)
         vz = cz + v_v
-        ys_v = side_y(vx, vz)
-        # white surround
-        objs.append(cube_obj(f"{name}_Louver_Frame", (0.078, 0.010, 0.070), loc=(vx, sign * (ys_v + 0.028), vz),
-                             mat=material("Body_DoorWhite"), coll=coll, bevel=0.008, segs=3))
-        for i in range(5):
-            zz = vz + (i - 2) * 0.010
-            objs.append(cube_obj(f"{name}_Louver_Slot_{i+1}", (0.052, 0.004, 0.0042),
-                                 loc=(vx, sign * (ys_v + 0.034), zz),
-                                 mat=material("Plastic_Charcoal"), coll=coll, bevel=0.0018, segs=2))
+        if heater_louver:
+            # Turn 46: the right WOLF hatch reuses the heater-intake grille
+            # under the folding table, mounted 28 mm proud on the hatch leaf.
+            objs += build_heater_grille(f"{name}_Vent", coll, sign, vx, vz, base_d=0.028)
+        else:
+            ys_v = side_y(vx, vz)
+            # white surround
+            objs.append(cube_obj(f"{name}_Louver_Frame", (0.078, 0.010, 0.070), loc=(vx, sign * (ys_v + 0.028), vz),
+                                 mat=material("Body_DoorWhite"), coll=coll, bevel=0.008, segs=3))
+            for i in range(5):
+                zz = vz + (i - 2) * 0.010
+                objs.append(cube_obj(f"{name}_Louver_Slot_{i+1}", (0.052, 0.004, 0.0042),
+                                     loc=(vx, sign * (ys_v + 0.034), zz),
+                                     mat=material("Plastic_Charcoal"), coll=coll, bevel=0.0018, segs=2))
     if latch:
         if latch_at is not None:
             # Turn 45: the right silver bar is mounted on the side wall above
@@ -704,43 +710,54 @@ def build_water_fill_neck(coll):
     return objs
 
 
-def build_heater_intake(coll):
-    """Small white louvered heater air intake below the table (photo item 4).
+def build_heater_grille(prefix, coll, sign, cx, cz, base_d=0.0):
+    """White 90 x 84 mm louvered heater grille: rounded white frame, charcoal
+    recess, four tilted white slats and four dark corner screws.
 
-    Outer 90 x 84 mm rounded white frame with four tilted white slats over a
-    charcoal recess, dark corner screws; centred x=0.910 m, z=0.798 m just
-    under the table's lower-right corner and above the wheel arch.
+    `prefix_*` names the parts.  `base_d` mounts the same grille on a surface
+    proud of the side wall: 0 under the folding table, 0.028 on the right
+    WOLF hatch leaf (turn 46).  The heater intake and the hatch grille share
+    this exact geometry and materials.
     """
     objs = []
-    sign = -1
-    cx, cz, w, h, r = 0.910, 0.798, 0.090, 0.084, 0.020
+    w, h, r = 0.090, 0.084, 0.020
     mp = side_mapper(sign, cx, cz)
+
+    def gm(u, v, d):
+        return mp(u, v, base_d + d)
+
     outer = rounded_rect_contour(w + 0.008, h + 0.008, r + 0.004, seg=10)
     inner = rounded_rect_contour(w - 0.006, h - 0.006, max(r - 0.003, 0.006), seg=10)
-    objs.append(make_ring_solid("HeaterIntake_Reveal", outer, inner, mp, -0.003, 0.014,
+    objs.append(make_ring_solid(f"{prefix}_Reveal", outer, inner, gm, -0.003, 0.014,
                                 material("RightTrim_Seam"), coll, bevel=0.002, bevel_segs=2))
-    objs.append(make_surface_ring("HeaterIntake_Frame", (0, 0), w, h, r, 0.013, mp,
+    objs.append(make_surface_ring(f"{prefix}_Frame", (0, 0), w, h, r, 0.013, gm,
                                   d_back=-0.004, d_front=0.022, mat=material("RightTrim_White"),
                                   coll=coll, bevel=0.007, seg=10, bevel_segs=3))
     iw, ih, ir = w - 0.026, h - 0.026, max(r - 0.013, 0.006)
     # charcoal interior seen between the white slats
-    objs.append(make_surface_panel("HeaterIntake_Backing", (0, 0), iw + 0.004, ih + 0.004,
-                                   ir + 0.002, mp, d_back=0.000, d_front=0.0090,
+    objs.append(make_surface_panel(f"{prefix}_Backing", (0, 0), iw + 0.004, ih + 0.004,
+                                   ir + 0.002, gm, d_back=0.000, d_front=0.0090,
                                    mat=material("Plastic_Charcoal"), coll=coll, seg=8,
                                    rings=(0.0, 0.6, 1.0)))
     # four tilted white horizontal slats
     for i in range(4):
         zz = cz + (i - 1.5) * 0.0138
-        objs.append(cube_obj(f"HeaterIntake_Slat_{i+1}", (0.060, 0.010, 0.0070),
-                             loc=(cx, -(1.0 + 0.0158), zz), rot=(radians(-22), 0, 0),
+        objs.append(cube_obj(f"{prefix}_Slat_{i+1}", (0.060, 0.010, 0.0070),
+                             loc=gm(0.0, zz - cz, 0.0158), rot=(radians(-22), 0, 0),
                              mat=material("RightTrim_White"), coll=coll, bevel=0.0022, segs=2))
     # four tiny dark corner screws of the frame
     for k, (dx, dz) in enumerate(((-0.031, 0.030), (0.031, 0.030), (-0.031, -0.030), (0.031, -0.030))):
-        objs.append(cylinder_obj(f"HeaterIntake_Screw_{k+1}", 0.0033, 0.0025,
-                                 loc=(cx + dx, -(1.0 + 0.0226), cz + dz),
-                                 rot=(radians(90), 0, 0), mat=material("Steel_Dark"), coll=coll,
-                                 vertices=14, bevel=0.0007, segs=1))
+        objs.append(cylinder_obj(f"{prefix}_Screw_{k+1}", 0.0033, 0.0025,
+                                 loc=gm(dx, dz, 0.0226), rot=(radians(90), 0, 0),
+                                 mat=material("Steel_Dark"), coll=coll, vertices=14, bevel=0.0007, segs=1))
     return objs
+
+
+def build_heater_intake(coll):
+    """Small white louvered heater air intake below the table (photo item 4):
+    the shared 90 x 84 mm grille centred at x=0.910, z=0.798 on the side wall.
+    """
+    return build_heater_grille("HeaterIntake", coll, -1, 0.910, 0.798, base_d=0.0)
 
 
 # Backwards-compatible names used by older tooling.
@@ -853,6 +870,10 @@ def build_small_details(coll):
     # Amber marker lights, both sides, near the front and rear lower corners
     for sign, lab in ((-1, "R"), (1, "L")):
         for i, (mx, mz) in enumerate(((0.625, 0.600), (2.720, 0.520))):
+            # Turn 46: the front-right amber marker under the utility hatch is
+            # centred on the hatch (x=2.675); the left flank stays at 2.720.
+            if sign < 0 and i == 1:
+                mx = 2.675
             objs.append(side_flat_panel(f"SideMarker_Amber_{lab}{i+1}", coll, sign, mx, mz, 0.085, 0.040, r=0.012,
                                         d_front=0.008, d_back=-0.002, mat_name="Warning_Orange", bevel=0.003))
             # thin dark gasket border behind
@@ -880,9 +901,12 @@ def build_all(colls):
     build_door(colls["entry"])
     # Turn 45: hatch 50 mm wider towards the nose, louver centred in its leaf,
     # latch bar moved to the wall at z=1.185 (symmetry about hinge line x=2.342).
-    build_hatch("Hatch_RightUtility", colls["entry"], -1, HATCH_R, latch=True, louver=True, hinges=True, thick=0.044,
-                louver_center=True, latch_at=(2.451, 1.185))
-    build_hatch("Hatch_LeftUtility", colls["entry"], 1, HATCH_L, latch=True, louver=True, hinges=True, thick=0.040)
+    # Turn 46: gasket radial widths are 30% thinner (0.0308 vs 0.044 right;
+    # 0.028 vs 0.040 left); outer hatch footprints (HATCH_R/HATCH_L) are
+    # unchanged.  The right WOLF hatch gets the heater-intake style grille.
+    build_hatch("Hatch_RightUtility", colls["entry"], -1, HATCH_R, latch=True, louver=True, hinges=True, thick=0.0308,
+                louver_center=True, latch_at=(2.451, 1.185), heater_louver=True)
+    build_hatch("Hatch_LeftUtility", colls["entry"], 1, HATCH_L, latch=True, louver=True, hinges=True, thick=0.028)
     build_folding_table(colls["entry"])
     build_shower_hatch(colls["entry"])
     build_water_fill_neck(colls["entry"])

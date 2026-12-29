@@ -166,6 +166,17 @@ NOTE += (
     "    no previews refreshed. See deliverables/README.md item 50 / section 13.15.\n"
 )
 
+NOTE += (
+    "\n\nLATEST EDITS (turn 46): thinner left-hatch gasket and centred right amber marker; no right hatch on GROSS.\n"
+    "  * Hatch_LeftUtility: outer footprint stays 455 x 565 mm (x 2.1325..2.5875, z 0.6525..1.2175); gasket radial\n"
+    "    width 0.040 -> 0.028 m (-30%); leaf 381 x 491 mm; classic 5-slot louver kept at x=2.2455, z=0.7655;\n"
+    "    lock x=2.2205, z=0.953. The right-WOLF hatch gasket reduction and heater grille do not apply (no right hatch).\n"
+    "  * SideMarker_Amber_R2 + SideMarker_Gasket_R2 moved -45 mm to x=2.675, z=0.520 unchanged; left L2 stays x=2.720.\n"
+    "  * Counts unchanged: GROSS 554 objects / 543 meshes / 276,528 tris; Base 419 meshes / 214,816 tris. WOLF grows\n"
+    "    to 578 / 567 / 270,900. Camp/Base GLB+FBX and all 30 web GLBs re-exported; no previews refreshed.\n"
+    "    See deliverables/README.md item 51 / section 13.16.\n"
+)
+
 note = bpy.data.texts.get("README_Shpitz_Gross")
 if note is None:
     note = bpy.data.texts.new("README_Shpitz_Gross")
