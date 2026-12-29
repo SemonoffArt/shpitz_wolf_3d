@@ -155,6 +155,17 @@ NOTE += (
     "    objects/meshes, +2,112 tris vs turn 43: two reflective backing panels). Camp/Base GLB+FBX and all 30\n"
     "    web GLBs re-exported; no previews refreshed. See deliverables/README.md item 49 / section 13.14.\n"
 )
+
+NOTE += (
+    "\n\nLATEST EDITS (turn 45): right-flank adjustments; shared parts updated, GROSS still has no right hatch.\n"
+    "  * Porch light lowered 50 mm and shifted 50 mm left: x 1.600 -> 1.550, z 2.265 -> 2.215.\n"
+    "  * Vent_RightFront raised 75 mm to the side-window middle: z 1.665 -> 1.740.\n"
+    "  * EntryDoor_SilverPull + standoffs raised to z=1.185 (50 mm above WOLF hatch top / aligned with its wall bar).\n"
+    "  * The WOLF-only right utility hatch (530 mm wide, louver centred, wall bar at x=2.451 z=1.185) is still absent\n"
+    "    on GROSS. Counts unchanged: GROSS 554 / 543 / 276,528. Camp/Base GLB+FBX and all 30 web GLBs re-exported;\n"
+    "    no previews refreshed. See deliverables/README.md item 50 / section 13.15.\n"
+)
+
 note = bpy.data.texts.get("README_Shpitz_Gross")
 if note is None:
     note = bpy.data.texts.new("README_Shpitz_Gross")

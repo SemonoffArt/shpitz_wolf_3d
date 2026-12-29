@@ -579,6 +579,24 @@ NOTE += (
     "    See deliverables/README.md item 49 / section 13.14.\n"
 )
 
+NOTE += (
+    "\n\nLATEST EDITS (turn 45): right-flank adjustments from the numbered customer photo (WOLF; shared parts also on GROSS).\n"
+    "  * Porch light: lowered 50 mm and shifted 50 mm left/rearwards (x 1.600 -> 1.550, z 2.265 -> 2.215;\n"
+    "    housing 235 x 50 mm, 5 LEDs, material unchanged); clear of awning bag and above side window.\n"
+    "  * Right utility hatch (WOLF only): widened 50 mm towards the nose only, w 480 -> 530 mm, cx 2.650 -> 2.675;\n"
+    "    left edge fixed at x=2.410, right edge 2.890 -> 2.940, top/bottom unchanged z 0.585..1.135; all 18 objects\n"
+    "    rebuilt, same vertex/triangle counts; hinges now at x=2.920, lock stays at x=2.514. GROSS still omits it.\n"
+    "  * Vent_RightFront (both models): raised 75 mm to the middle of the side window, z 1.665 -> 1.740 (x=2.565).\n"
+    "  * Silver bars (both models where present): door pull + standoffs raised to z=1.185; on WOLF the hatch bar\n"
+    "    + standoffs moved from the leaf (x=2.680, z=0.711) onto the wall above the hatch at x=2.451, z=1.185.\n"
+    "    Both bars now at one level z=1.185, 50 mm above hatch top (1.135), symmetric about hinge line x=2.342\n"
+    "    at 109 mm behind (door) and 109 mm ahead (wall bar); clear of frame, lip, louver and lock.\n"
+    "  * Hatch louver (WOLF only): moved right from x=2.539 to the hatch centre x=2.675 (z centre 0.714 unchanged);\n"
+    "    frame 78 x 70 mm with 5 slots, clear of the lock at x=2.514.\n"
+    "  * Counts unchanged: WOLF 573 objects / 562 meshes / 268,012 tris; GROSS 554 / 543 / 276,528. Camp/Base\n"
+    "    GLB+FBX and all 30 web GLBs re-exported; no previews refreshed (customer request). See item 50 / section 13.15.\n"
+)
+
 t = bpy.data.texts.get("README_Shpitz_Wolf") or bpy.data.texts.new("README_Shpitz_Wolf")
 t.clear()
 t.write(NOTE)

@@ -420,8 +420,10 @@ def build_door(coll):
                        mat=material("Steel_Black"), coll=coll, bevel=0.0008, segs=1)
     objs.append(keyslot)
 
-    # silver horizontal pull lower on the leaf
-    lx, lz = cx + leaf_w / 2 - 0.085, 1.050
+    # silver horizontal pull on the leaf; turn 45 raised it to z=1.185:
+    # 50 mm above the right hatch top and 109 mm behind the hinge line x=2.342,
+    # mirroring the hatch bar 109 mm ahead of that same line.
+    lx, lz = cx + leaf_w / 2 - 0.085, 1.185
     ys = side_y(lx, lz)
     pull = cube_obj("EntryDoor_SilverPull", (0.082, 0.014, 0.014), loc=(lx, -(ys + 0.032), lz),
                     mat=material("Aluminum_Brushed"), coll=coll, bevel=0.006, segs=3)
@@ -436,7 +438,8 @@ def build_door(coll):
 # ---------------------------------------------------------------------------
 # Hatches
 # ---------------------------------------------------------------------------
-def build_hatch(name, coll, sign, p, lock_at="rear", louver=True, latch=True, hinges=True, thick=0.042):
+def build_hatch(name, coll, sign, p, lock_at="rear", louver=True, latch=True, hinges=True, thick=0.042,
+                louver_center=False, latch_at=None):
     objs = []
     cx, cz, w, h, r = p["cx"], p["cz"], p["w"], p["h"], p["r"]
     mp = side_mapper(sign, cx, cz)
@@ -476,9 +479,9 @@ def build_hatch(name, coll, sign, p, lock_at="rear", louver=True, latch=True, hi
     objs.append(cube_obj(f"{name}_Lock_KeySlot", (0.003, 0.002, 0.010), loc=(wx, sign * (ys + 0.049), wz),
                          mat=material("Steel_Black"), coll=coll, bevel=0.0008, segs=1))
 
-    # louvre vent at lower-rear area
+    # louvre vent at lower-rear area (turn 45: optionally centred in the leaf)
     if louver:
-        u_v = (-1 if sign < 0 else 1) * (w / 2 - thick - 0.085)
+        u_v = 0.0 if louver_center else (-1 if sign < 0 else 1) * (w / 2 - thick - 0.085)
         v_v = -h / 2 + thick + 0.085
         vx = cx + (u_v if sign < 0 else -u_v)
         vz = cz + v_v
@@ -492,10 +495,15 @@ def build_hatch(name, coll, sign, p, lock_at="rear", louver=True, latch=True, hi
                                  loc=(vx, sign * (ys_v + 0.034), zz),
                                  mat=material("Plastic_Charcoal"), coll=coll, bevel=0.0018, segs=2))
     if latch:
-        u_l = (1 if sign < 0 else -1) * 0.030
-        v_l = -h / 2 + thick + 0.082
-        lx = cx + (u_l if sign < 0 else -u_l)
-        lz = cz + v_l
+        if latch_at is not None:
+            # Turn 45: the right silver bar is mounted on the side wall above
+            # the hatch, symmetric to the entry-door pull about the hinge line.
+            lx, lz = latch_at
+        else:
+            u_l = (1 if sign < 0 else -1) * 0.030
+            v_l = -h / 2 + thick + 0.082
+            lx = cx + (u_l if sign < 0 else -u_l)
+            lz = cz + v_l
         ys_l = side_y(lx, lz)
         objs.append(cube_obj(f"{name}_Latch", (0.075, 0.016, 0.014), loc=(lx, sign * (ys_l + 0.032), lz),
                              mat=material("Aluminum_Brushed"), coll=coll, bevel=0.006, segs=3))
@@ -815,7 +823,8 @@ def build_small_details(coll):
                            extrude=0.0058, bevel=0.0012, spacing=1.34)
     objs.append(wolf)
     # 4 round vents
-    objs += round_vent("Vent_RightFront", coll, -1, 2.565, 1.665, radius=0.043, slats=5, chrome=True, depth=0.017)
+    # Turn 45: right round vent raised to the middle of the side window (z=1.740).
+    objs += round_vent("Vent_RightFront", coll, -1, 2.565, 1.740, radius=0.043, slats=5, chrome=True, depth=0.017)
     objs += round_vent("Vent_LeftHigh", coll, 1, 1.430, 2.360, radius=0.045, slats=5, chrome=True, depth=0.016)
     # right-rear water fill neck is built in build_water_fill_neck() (larger 2027 photo layout)
     # small rectangular white vent near the top front of the left side
@@ -828,8 +837,9 @@ def build_small_details(coll):
         objs.append(cube_obj(f"VentRect_LeftTop_Slot_{i+1}", (0.080, 0.003, 0.003), loc=p,
                              mat=material("Body_Seam"), coll=coll, bevel=0.001, segs=1))
     # Porch light: above the door, slightly to its left (towards the rear),
-    # just below the awning cassette, as in the customer's photo.
-    px, pz = 1.60, 2.265
+    # just below the awning cassette, as in the customer's photo.  Turn 45:
+    # lowered 50 mm and shifted 50 mm left (towards the rear).
+    px, pz = 1.55, 2.215
     ys = side_y(px, pz)
     housing = cube_obj("PorchLight_Housing", (0.235, 0.028, 0.050), loc=(px, -(ys + 0.013), pz),
                        mat=material("Body_PanelWhite"), coll=coll, bevel=0.018, segs=4)
@@ -868,7 +878,10 @@ def build_all(colls):
     # point of the Camp model is now the side-mounted awning roll).
     build_all_windows(colls["glazing"])
     build_door(colls["entry"])
-    build_hatch("Hatch_RightUtility", colls["entry"], -1, HATCH_R, latch=True, louver=True, hinges=True, thick=0.044)
+    # Turn 45: hatch 50 mm wider towards the nose, louver centred in its leaf,
+    # latch bar moved to the wall at z=1.185 (symmetry about hinge line x=2.342).
+    build_hatch("Hatch_RightUtility", colls["entry"], -1, HATCH_R, latch=True, louver=True, hinges=True, thick=0.044,
+                louver_center=True, latch_at=(2.451, 1.185))
     build_hatch("Hatch_LeftUtility", colls["entry"], 1, HATCH_L, latch=True, louver=True, hinges=True, thick=0.040)
     build_folding_table(colls["entry"])
     build_shower_hatch(colls["entry"])
