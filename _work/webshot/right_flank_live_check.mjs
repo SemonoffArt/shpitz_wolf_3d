@@ -1,10 +1,12 @@
-// Live verification of turn-45/46 right-flank changes on GitHub Pages:
+// Live verification of turn-45..47 right-flank/body changes on GitHub Pages:
 //   - remote code matches the release; key GLBs match local byte-for-byte;
 //   - all 15 themes on WOLF + GROSS show the lowered/left-shifted porch lamp,
 //     raised round vent and raised door pull; WOLF hatch is 530 mm wide with
 //     a 30%-thinner gasket and the heater-intake grille, wall bar at z=1.185;
-//     the right amber marker is centred at x=2.675; GROSS still has no right hatch.
-// Run after the Pages workflow for the turn-46 code commit is green:
+//     the left hatch is 530 x 550 under the left window at x=0.760 with latch
+//     and louver removed; the right amber marker is at x=2.675 on both models;
+//     front wordmarks have clean Manrope F/R bounds; GLB URLs use ?v=51.
+// Run after the Pages workflow for the turn-47 code commit is green:
 //   node _work/webshot/right_flank_live_check.mjs
 import puppeteer from 'puppeteer-core';
 import fs from 'node:fs';
@@ -32,8 +34,12 @@ const HATCH = ['Hatch_RightUtility_Gasket', 'Hatch_RightUtility_OuterLip', 'Hatc
   ...VENT_PARTS.map((s) => `Hatch_RightUtility_Vent_${s}`),
   'Hatch_RightUtility_Latch', 'Hatch_RightUtility_LatchStandoff_L', 'Hatch_RightUtility_LatchStandoff_R',
   'Hatch_RightUtility_Hinge_1', 'Hatch_RightUtility_Hinge_2'];
+const LEFT_HATCH = ['Hatch_LeftUtility_Gasket', 'Hatch_LeftUtility_OuterLip', 'Hatch_LeftUtility_ShadowGap', 'Hatch_LeftUtility_Leaf',
+  'Hatch_LeftUtility_Lock_Ring', 'Hatch_LeftUtility_Lock_KeyCylinder', 'Hatch_LeftUtility_Lock_KeySlot',
+  'Hatch_LeftUtility_Hinge_1', 'Hatch_LeftUtility_Hinge_2'];
 const MARKERS = ['SideMarker_Amber_R2', 'SideMarker_Gasket_R2', 'SideMarker_Amber_L2'];
-const ALL = [...PORCH, ...VENT, ...PULL, ...HATCH, ...MARKERS];
+const WORDMARKS = ['Body_WolfEmboss', 'Body_WolfEmboss_Shadow', 'Body_GrossEmboss', 'Body_GrossWord_Shadow'];
+const ALL = [...PORCH, ...VENT, ...PULL, ...HATCH, ...LEFT_HATCH, ...MARKERS, ...WORDMARKS];
 function union(boxes, names) {
   const bs = names.map((n) => boxes[n]); if (bs.some((b) => !b)) return null;
   const min = [0, 1, 2].map((k) => Math.min(...bs.map((b) => b.min[k])));
@@ -66,13 +72,13 @@ for (const fn of assetKeys) {
   try { rem = await fetchBuf(BASE + 'assets/models/' + fn); } catch (e) { rem = null; }
   hashes[fn] = { bytes: rem?.length || 0, sha: rem ? sha(rem) : null, ok: !!rem && sha(rem) === sha(local) };
 }
-ok('live_deployed_key_glbs_match_local_turn46_release', Object.values(hashes).every((h) => h.ok), hashes);
+ok('live_deployed_key_glbs_match_local_turn47_release', Object.values(hashes).every((h) => h.ok), hashes);
 detail.hashes = hashes;
 
 // ── 2. Runtime: all 30 variants ─────────────────────────────────────────────
 const ARGS = ['--no-sandbox', '--disable-dev-shm-usage', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--hide-scrollbars'];
 const b = await puppeteer.launch({ executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: 'new', args: [...ARGS, '--window-size=1280,900'], defaultViewport: { width: 1280, height: 900, deviceScaleFactor: 1 }, protocolTimeout: 420000 });
-const errs = [];
+const errs = []; let filesOk = true; const filesBad = [];
 for (const model of ['wolf', 'gross']) {
   const p = await b.newPage();
   p.on('pageerror', (e) => errs.push('PAGE ' + e.message));
@@ -82,7 +88,10 @@ for (const model of ['wolf', 'gross']) {
   await p.addStyleTag({ content: '*,*::before,*::after{transition:none!important;animation:none!important}' });
   await p.evaluate(() => { const F = window.__fauna; F.setAuto(false); const s = document.getElementById('spinToggle'); if (s && s.getAttribute('aria-pressed') === 'true') s.click(); });
   await sleep(600);
-  const rows = {}; const badShared = [], badHatch = [], badGross = [], badMarkers = [], badVary = []; const base = {};
+  const fileUrls = await p.evaluate((m) => window.__trailer.files(m), model);
+  const fgood = Object.keys(fileUrls).length === 15 && Object.values(fileUrls).every((u) => u.endsWith('?v=51'));
+  if (!fgood) { filesOk = false; filesBad.push({ model, sample: fileUrls.white, count: Object.keys(fileUrls).length }); }
+  const rows = {}; const badShared = [], badHatch = [], badGross = [], badMarkers = [], badLeft = [], badWord = [], badVary = []; const base = {};
   for (const id of IDS) {
     await p.evaluate((id) => document.querySelector(`.livery-btn[data-id="${id}"]`).click(), id);
     await p.waitForFunction((id, model) => { const i = window.__trailer.info(); return i.model === model && i.livery === id; }, { timeout: 180000, polling: 130 }, id, model);
@@ -111,8 +120,29 @@ for (const model of ['wolf', 'gross']) {
     if (!markerGood) badMarkers.push({ id, amberR2: mra, gasketR2: mrg, amberL2: mla });
     const msig = JSON.stringify([mra && mra.center, mra && mra.size, mrg && mrg.center, mrg && mrg.size, mla && mla.center, mla && mla.size]);
     if (!base.marker) base.marker = msig; else if (msig !== base.marker) { badVary.push({ id, kind: 'marker', msig, base: base.marker }); badMarkers.push({ id, vary: true }); }
+    const leftB = union(boxes, LEFT_HATCH);
+    const leftCount = LEFT_HATCH.filter((n) => boxes[n]).length;
+    const leftGood = leftCount === 9 && !!leftB
+      && near(leftB.min[0], 0.488, 0.003) && near(leftB.max[0], 1.032, 0.003)
+      && near(leftB.min[1], 0.653, 0.003) && near(leftB.max[1], 1.217, 0.003)
+      && near(leftB.center[0], 0.760, 0.003);
+    if (!leftGood) badLeft.push({ id, leftCount, leftB, leftKeys: LEFT_HATCH.filter((n) => boxes[n]) });
+    const lsig = JSON.stringify([leftB && leftB.min, leftB && leftB.max, leftCount]);
+    if (!base.left) base.left = lsig; else if (lsig !== base.left) { badVary.push({ id, kind: 'left', lsig, base: base.left }); badLeft.push({ id, vary: true }); }
+    const wordName = model === 'wolf' ? 'Body_WolfEmboss' : 'Body_GrossEmboss';
+    const wordShadow = boxes[model === 'wolf' ? 'Body_WolfEmboss_Shadow' : 'Body_GrossWord_Shadow'];
+    const word = boxes[wordName];
+    const wantWordUp = model === 'wolf' ? [1.83281, 1.93087] : [1.81188, 1.90260];
+    const wantWordZ = model === 'wolf' ? [-0.50764, -0.10483] : [-0.56007, -0.08425];
+    const wordGood = !!word && !!wordShadow
+      && near(word.min[1], wantWordUp[0], 0.002) && near(word.max[1], wantWordUp[1], 0.002)
+      && near(word.min[2], wantWordZ[0], 0.002) && near(word.max[2], wantWordZ[1], 0.002);
+    if (!wordGood) badWord.push({ id, word, wordShadow, wantWordUp, wantWordZ });
+    const wsig = JSON.stringify([word && word.min, word && word.max]);
+    if (!base.word) base.word = wsig; else if (wsig !== base.word) { badVary.push({ id, kind: 'word', wsig, base: base.word }); badWord.push({ id, vary: true }); }
     const row = { porch: pb && [pb.center, pb.size], vent: vb && [vb.center, vb.size], pull: db && [db.center, db.size],
-      markers: { amberR2: mra && [mra.center, mra.size], gasketR2: mrg && [mrg.center, mrg.size], amberL2: mla && [mla.center, mla.size] } };
+      markers: { amberR2: mra && [mra.center, mra.size], gasketR2: mrg && [mrg.center, mrg.size], amberL2: mla && [mla.center, mla.size] },
+      leftHatch: { count: leftCount, bbox: leftB && [leftB.min, leftB.max] }, wordmark: { main: word && [word.min, word.max], shadow: wordShadow && [wordShadow.min, wordShadow.max] } };
     if (model === 'wolf') {
       const gasket = boxes.Hatch_RightUtility_Gasket, leaf = boxes.Hatch_RightUtility_Leaf;
       const frame = boxes.Hatch_RightUtility_Vent_Frame, reveal = boxes.Hatch_RightUtility_Vent_Reveal, bar = boxes.Hatch_RightUtility_Latch;
@@ -152,6 +182,10 @@ for (const model of ['wolf', 'gross']) {
   ok(`live_${model}_shared_part_bounds_identical_across_all_15_variants`, badVary.filter((x) => x.kind === 'shared').length === 0, badVary.filter((x) => x.kind === 'shared'));
   ok(`live_${model}_all_15_variants_have_right_amber_marker_gasket_centred_x2675_and_left_marker_x2720`, badMarkers.length === 0, badMarkers);
   ok(`live_${model}_marker_bounds_identical_across_all_15_variants`, badVary.filter((x) => x.kind === 'marker').length === 0, badVary.filter((x) => x.kind === 'marker'));
+  ok(`live_${model}_all_15_variants_show_9_left_hatch_parts_530x550_centred_x0760_under_left_window`, badLeft.length === 0, badLeft);
+  ok(`live_${model}_left_hatch_bounds_identical_across_all_15_variants`, badVary.filter((x) => x.kind === 'left').length === 0, badVary.filter((x) => x.kind === 'left'));
+  ok(`live_${model}_all_15_variants_show_clean_wordmark_bounds`, badWord.length === 0, badWord);
+  ok(`live_${model}_wordmark_bounds_identical_across_all_15_variants`, badVary.filter((x) => x.kind === 'word').length === 0, badVary.filter((x) => x.kind === 'word'));
   if (model === 'wolf') {
     ok('live_wolf_all_15_themes_show_530mm_hatch_thinner_gasket_heater_grille_wall_bar_and_symmetry', badHatch.length === 0, badHatch);
     ok('live_wolf_hatch_bounds_identical_across_all_15_themes', badVary.filter((x) => x.kind === 'hatch').length === 0, badVary.filter((x) => x.kind === 'hatch'));
@@ -160,7 +194,8 @@ for (const model of ['wolf', 'gross']) {
   }
   await p.close();
 }
-ok('live_right_flank_turn46_check_no_page_or_console_errors', errs.length === 0, errs);
+ok('live_both_models_build_all_15_glb_urls_with_cache_busting_version_v51', filesOk, filesBad);
+ok('live_right_flank_turn47_check_no_page_or_console_errors', errs.length === 0, errs);
 
 const report = { url: BASE, passed, failed, total: passed + failed, results, detail };
 fs.writeFileSync(path.join(OUT, 'right_flank_live_report.json'), JSON.stringify(report, null, 2));

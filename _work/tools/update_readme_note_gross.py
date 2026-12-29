@@ -177,6 +177,21 @@ NOTE += (
     "    See deliverables/README.md item 51 / section 13.16.\n"
 )
 
+NOTE += (
+    "\n\nLATEST EDITS (turn 47): left hatch resized/moved under the left window and stripped of latch/louver; GROSS wordmark R fixed.\n"
+    "  * Hatch_LeftUtility (GROSS + WOLF): 530 x 550 mm R95 like the right hatch, centred under Window_LeftRear at\n"
+    "    x=0.760, z=0.935; gasket 0.028 m, leaf 456 x 476 mm; outer lip a 0.488..1.032, z 0.653..1.217. Removed the\n"
+    "    silver latch + 2 standoffs and the 5-slot louver (9 parts remain: Gasket, OuterLip, ShadowGap, Leaf, Lock_Ring,\n"
+    "    Lock_KeyCylinder, Lock_KeySlot, Hinge_1, Hinge_2). Right WOLF hatch unchanged (23 parts).\n"
+    "  * GROSS front wordmark now uses Manrope.ttf 0.155559 (clean R; same width/left edge, y 0.08425..0.56007,\n"
+    "    window gap 0.36425 m); WOLF WOLF wordmark also switches to Manrope for clean F.\n"
+    "  * Right amber marker R2 already at x=2.675 on GROSS too (same as WOLF). app.js now versions GLB URLs (?v=51)\n"
+    "    and index.html loads app.js?v=51 so a stale cached GROSS model is not shown.\n"
+    "  * Counts: GROSS 545 objects / 534 meshes / 281,088 tris; Base 410 meshes / 219,376 tris. WOLF 569 / 558 /\n"
+    "    270,144; Base 434 / 208,432. Camp/Base GLB+FBX and all 30 web GLBs re-exported; no previews refreshed.\n"
+    "    See deliverables/README.md item 52 / section 13.17.\n"
+)
+
 note = bpy.data.texts.get("README_Shpitz_Gross")
 if note is None:
     note = bpy.data.texts.new("README_Shpitz_Gross")

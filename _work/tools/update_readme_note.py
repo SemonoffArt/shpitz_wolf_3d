@@ -617,6 +617,26 @@ NOTE += (
     "    See deliverables/README.md item 51 / section 13.16.\n"
 )
 
+NOTE += (
+    "\n\nLATEST EDITS (turn 47): left hatch resized and re-centred under the left window; its latch/louver removed; wordmark font fixed.\n"
+    "  * Hatch_LeftUtility (WOLF + GROSS): now 530 x 550 mm R95 like the right hatch, centred under Window_LeftRear\n"
+    "    at x=0.760 (z centre 0.935 kept; clears lower amber marker L1 by 29 mm and the window by 303 mm).\n"
+    "    Gasket outer x 0.495..1.025, z 0.660..1.210; OuterLip x 0.488..1.032, z 0.653..1.217; gasket radial width\n"
+    "    0.028 m; Leaf 456 x 476 mm (x 0.532..0.988, z 0.697..1.173); lock x=0.583, z=0.953; hinges x=1.005,\n"
+    "    z=0.803/1.067. Removed 9 parts: Hatch_LeftUtility_Latch, 2 LatchStandoff_*, Louver_Frame, 5 Louver_Slot_*.\n"
+    "    Only 9 left-hatch parts remain (Gasket, OuterLip, ShadowGap, Leaf, Lock_Ring, Lock_KeyCylinder,\n"
+    "    Lock_KeySlot, Hinge_1, Hinge_2). Right hatch unchanged (23 parts, heater grille).\n"
+    "  * Front wordmarks: Bahnschrift loses strokes of F (WOLF) and R (GROSS) in Blender's mesh fill; both wordmarks\n"
+    "    now use bundled Manrope.ttf (size 0.163414 WOLF / 0.155559 GROSS) with the same widths, left edges and\n"
+    "    vertical centres as before (WOLF y 0.10483..0.50764, GROSS y 0.08425..0.56007); window gaps 0.38483 /\n"
+    "    0.36425 m. Materials and shadow offsets kept. Right amber marker R2 already at x=2.675 on both models.\n"
+    "  * Web: app.js GLB URLs now carry ?v=51 and index.html loads app.js?v=51, forcing browsers to fetch fresh\n"
+    "    GLBs (fixes stale cached GROSS model marker).\n"
+    "  * Counts: WOLF 569 objects / 558 meshes / 270,144 tris; Base 434 meshes / 208,432 tris. GROSS 545 / 534 /\n"
+    "    281,088; Base 410 / 219,376. Camp/Base GLB+FBX and all 30 web GLBs re-exported; no previews refreshed.\n"
+    "    See deliverables/README.md item 52 / section 13.17.\n"
+)
+
 t = bpy.data.texts.get("README_Shpitz_Wolf") or bpy.data.texts.new("README_Shpitz_Wolf")
 t.clear()
 t.write(NOTE)

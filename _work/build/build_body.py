@@ -20,6 +20,10 @@ from wolf_common import (
     x_front_prof, x_rear_prof, side_y,
 )
 
+# Turn 47: bundled font for the front WOLF/GROSS wordmarks (Manrope outlines
+# convert cleanly; Bahnschrift loses parts of F and R in Blender's mesh fill).
+WORDMARK_FONT = str(ROOT / "_work" / "tools" / "fonts" / "Manrope.ttf")
+
 
 # ---------------------------------------------------------------------------
 # Surface mappers.  All use (u, v, d): u horizontal, v vertical, d outward.
@@ -831,12 +835,16 @@ def build_front_marker_reflectors(coll):
 def build_small_details(coll):
     objs = []
     # WOLF embossed logotype on the front face
-    shadow = text_on_surface("Body_WolfEmboss_Shadow", "WOLF", "bahnschrift.ttf", 0.168, front_mapper(0.0, 0.0),
-                             center_u=0.313, center_v=1.866, depth=0.0006, mat=material("Body_EmbossShadow"), coll=coll,
+    # Turn 47: Bahnschrift loses parts of its F and R glyphs when converted to a
+    # mesh (overlapping contours in Blender's fill).  Manrope renders all letters
+    # cleanly; size and centres below keep the old 0.40274 m word width and the
+    # old left edge / vertical centre.
+    shadow = text_on_surface("Body_WolfEmboss_Shadow", "WOLF", WORDMARK_FONT, 0.163414, front_mapper(0.0, 0.0),
+                             center_u=0.31243, center_v=1.876475, depth=0.0006, mat=material("Body_EmbossShadow"), coll=coll,
                              extrude=0.0012, bevel=0.0002, spacing=1.34)
     objs.append(shadow)
-    wolf = text_on_surface("Body_WolfEmboss", "WOLF", "bahnschrift.ttf", 0.168, front_mapper(0.0, 0.0),
-                           center_u=0.307, center_v=1.874, depth=0.0008, mat=material("Body_WolfEmboss"), coll=coll,
+    wolf = text_on_surface("Body_WolfEmboss", "WOLF", WORDMARK_FONT, 0.163414, front_mapper(0.0, 0.0),
+                           center_u=0.30643, center_v=1.884475, depth=0.0008, mat=material("Body_WolfEmboss"), coll=coll,
                            extrude=0.0058, bevel=0.0012, spacing=1.34)
     objs.append(wolf)
     # 4 round vents
@@ -906,7 +914,10 @@ def build_all(colls):
     # unchanged.  The right WOLF hatch gets the heater-intake style grille.
     build_hatch("Hatch_RightUtility", colls["entry"], -1, HATCH_R, latch=True, louver=True, hinges=True, thick=0.0308,
                 louver_center=True, latch_at=(2.451, 1.185), heater_louver=True)
-    build_hatch("Hatch_LeftUtility", colls["entry"], 1, HATCH_L, latch=True, louver=True, hinges=True, thick=0.028)
+    # Turn 47: left hatch now matches the right one in size (HATCH_L 530 x 550)
+    # and is centred under the left side window (x=0.760).  Its silver latch bar
+    # + standoffs and the 5-slot louver were removed per the marked photo.
+    build_hatch("Hatch_LeftUtility", colls["entry"], 1, HATCH_L, latch=False, louver=False, hinges=True, thick=0.028)
     build_folding_table(colls["entry"])
     build_shower_hatch(colls["entry"])
     build_water_fill_neck(colls["entry"])

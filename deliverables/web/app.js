@@ -157,6 +157,10 @@ const MODELS = {
   wolf: { id: 'wolf', name: 'WOLF', brand: 'SHPITZ WOLF', title: 'Shpitz WOLF', filePrefix: 'livery_', moduleMm: 3100 },
   gross: { id: 'gross', name: 'GROSS', brand: 'SHPITZ GROSS', title: 'Shpitz GROSS', filePrefix: 'gross_', moduleMm: 2800 },
 };
+// Turn 47: version GLB URLs so browsers pick up re-exported models instead of
+// serving a stale cached GROSS/WOLF file after a deployment.
+const MODEL_ASSET_VERSION = '51';
+function modelUrl(file) { return './assets/models/' + file + '?v=' + MODEL_ASSET_VERSION; }
 function vehicleKey(model, id) { return model + ':' + id; }
 function modelFile(livery, model) {
   if (model !== 'gross') return livery.file;
@@ -1145,7 +1149,7 @@ function ensureLivery(livery, model = currentModel) {
   if (vehicles.has(key)) return Promise.resolve(vehicles.get(key));
   if (loadingPromises.has(key)) return loadingPromises.get(key);
   setBtnLoading(livery.id, true);
-  const p = loadGLB('./assets/models/' + modelFile(livery, model), null)
+  const p = loadGLB(modelUrl(modelFile(livery, model)), null)
     .then((gltf) => {
       const wrapper = prepareVehicle(livery, gltf, model);
       vehicles.set(key, wrapper);
@@ -1952,7 +1956,7 @@ async function boot() {
 
     // the factory-white WOLF model is first; it becomes interactive as soon as it is parsed
     const white = LIVERIES[0];
-    const gltfWhite = await loadGLB('./assets/models/' + white.file, (p) => setLoader(6 + p * 70, 'Загружаем заводской белый WOLF…'));
+    const gltfWhite = await loadGLB(modelUrl(white.file), (p) => setLoader(6 + p * 70, 'Загружаем заводской белый WOLF…'));
     vehicles.set(vehicleKey('wolf', white.id), prepareVehicle(white, gltfWhite, 'wolf'));
     const whiteBtn = liveryList.querySelector(`[data-id="${white.id}"]`);
     if (whiteBtn) whiteBtn.dataset.loaded = 'true';
@@ -2002,7 +2006,7 @@ window.__trailer = {
   cached: () => Array.from(vehicles.keys()),
   loaded: (model = currentModel) => LIVERIES.filter((l) => vehicles.has(vehicleKey(model, l.id))).map((l) => l.id),
   prefetching: (model = currentModel) => prefetchRuns.has(model),
-  files: (model = currentModel) => Object.fromEntries(LIVERIES.map((l) => [l.id, './assets/models/' + modelFile(l, model)])),
+  files: (model = currentModel) => Object.fromEntries(LIVERIES.map((l) => [l.id, modelUrl(modelFile(l, model))])),
   // Wrapper-local bounding boxes of named GLB parts (QA: geometry of both
   // bodies, hatch presence, window positions, GROSS emboss).
   meshBoxes: (prefixes, exact = false) => {
