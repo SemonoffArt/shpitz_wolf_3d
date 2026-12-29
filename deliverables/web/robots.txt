@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://semonoffart.github.io/shpitz_wolf_3d/sitemap.xml

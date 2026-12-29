@@ -1315,10 +1315,9 @@ function updateSceneCaption() {
 }
 
 function updateDocumentTitle() {
-  const brand = currentModel === 'gross' ? 'Shpitz GROSS / PETSUN' : 'Shpitz WOLF / PETSUN';
-  document.title = winterOn
-    ? `${brand} — зимняя поляна у леса`
-    : `${brand} — на лесной поляне`;
+  const model = currentModel === 'gross' ? 'Shpitz GROSS' : 'Shpitz WOLF';
+  const season = winterOn ? 'зимняя поляна' : 'летняя поляна';
+  document.title = `${model} — 3D-модель кемпера PETSUN · ${season}`;
 }
 
 // Keeps the trailer buttons, <html data-trailer>, brand card and document

@@ -149,6 +149,17 @@ html[data-season="winter"] .atmosphere {
   line-height: 1.05;
   color: var(--ink);
 }
+.brand h1 .brand-title { display: block; }
+.brand h1 .brand-tagline {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  letter-spacing: 0;
+  color: var(--ink-soft);
+}
 .brand-hint {
   display: flex;
   flex-wrap: wrap;
@@ -845,7 +856,18 @@ html[data-season="winter"] .scene-caption .dot { background: #ffe3ad; box-shadow
     background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none;
     pointer-events: none;
   }
-  .brand > .brand-mark, .brand-copy > :not(.brand-meta) { display: none !important; }
+  .brand > .brand-mark, .brand-copy > :not(.brand-meta):not(h1) { display: none !important; }
+  /* Keep the page's semantic H1 available to screen readers and crawlers on phones. */
+  .brand-copy > h1 {
+    display: block !important;
+    position: absolute;
+    width: 1px; height: 1px;
+    margin: -1px; padding: 0; border: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
   .brand-meta {
     margin: 0; padding: 5px 10px;
     flex-wrap: nowrap; gap: 4px 10px;
@@ -898,6 +920,7 @@ html[data-season="winter"] .scene-caption .dot { background: #ffe3ad; box-shadow
 }
 @media (max-width: 420px) {
   /* Keep the three top-row groups inside a 360–400 px phone viewport. */
+  .brand-link-github { display: none; }
   .model-btn svg { display: none; }
   .model-btn { padding: 0 8px; }
   .forest-toggle { padding: 7px 8px 7px 7px; gap: 6px; }
