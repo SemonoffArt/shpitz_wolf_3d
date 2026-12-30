@@ -11,7 +11,7 @@ def chk(name, cond, detail=None):
     res.append({"name": name, "ok": bool(cond), "detail": detail})
     print(("PASS " if cond else "FAIL ") + name + ("" if cond else " " + json.dumps(detail, ensure_ascii=False)[:900]))
 for fn, rootname, exp in [
-    ("Shpitz_Wolf.blend", "Shpitz_Wolf", dict(camp_objs=569, camp_meshes=558, camp_tris=270144, base_objs=450, base_meshes=434, base_tris=208432, note="README_Shpitz_Wolf", note_min=72300, old=636)),
+    ("Shpitz_Wolf.blend", "Shpitz_Wolf", dict(camp_objs=569, camp_meshes=558, camp_tris=270144, base_objs=450, base_meshes=434, base_tris=208432, note="README_Shpitz_Wolf", note_min=73773, old=636)),
     ("Shpitz_Gross.blend", "Shpitz_Gross", dict(camp_objs=545, camp_meshes=534, camp_tris=281088, base_objs=426, base_meshes=410, base_tris=219376, note="README_Shpitz_Gross", note_min=19045, old=617)),
 ]:
     bpy.ops.wm.open_mainfile(filepath=os.path.join(ROOT, "deliverables", fn))
@@ -82,6 +82,8 @@ for fn, rootname, exp in [
         and "LATEST EDITS (turn 48)" in txt and "0.760 -> 2.360" in txt and "Amber_L2" in txt and "?v=53" in txt
         and "LATEST EDITS (turn 49)" in txt and "0.600 -> 0.520" in txt and "?v=54" in txt
         and "LATEST EDITS (turn 50)" in txt and "CamperGarlandHalo" in txt and "100 mm" in txt and "?v=55" in txt
+        and (("LATEST EDITS (turn 51)" in txt and "C2 quintic" in txt and "?v=56" in txt and "87.2 mm" in txt)
+             if name == "Shpitz_Wolf" else ("LATEST EDITS (turn 51)" not in txt))
         and (("560" in txt and "259,128" in txt) if name == "Shpitz_Wolf" else ("541" in txt and "267,644" in txt)),
         {"chars": len(txt), "newlines": txt.count("\n"), "literal_backslash_n": txt.count("\\n")})
 passed = sum(1 for r in res if r["ok"]); failed = len(res) - passed

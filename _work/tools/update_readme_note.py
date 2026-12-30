@@ -671,6 +671,23 @@ NOTE += (
     "    545/534/281,088. Camp/Base GLB+FBX and all 30 web GLBs re-exported; no previews refreshed. See item 55 / section 13.20.\n"
 )
 
+NOTE += (
+    "\n\nLATEST EDITS (turn 51): WOLF roof-to-front-wall shoulder smoothed (GROSS geometry untouched).\n"
+    "  * Cause: the C2 cubic profile reached the flat roof with a ~38-39 deg kink, and the black perimeter trim used\n"
+    "    only 120 uniform z-samples along the nose, which turned the junction into a visible step on both front corners.\n"
+    "  * WOLF front profile above z=2.332109 is now a C2 quintic in x, t=(x0-x)/L: join (z0=2.332109, x0=2.649089),\n"
+    "    roof anchor (xr=2.325084, z=2.470) unchanged; value/slope/curvature match the old cubic at the join, and\n"
+    "    z'(1)=z''(1)=0 gives a horizontal, curvature-free tangent into the flat roof. Rounding adds up to 87.2 mm\n"
+    "    outward at z~2.455 (max inward deviation 0.05 mm); the lower profile below the join is unchanged.\n"
+    "  * Body_Shell front points above the join are t-sampled along the blend (48 shoulder points); both\n"
+    "    Body_PerimeterTrim_L/R spend 40 of their 120 nose samples on the shoulder and 80 on the lower nose\n"
+    "    (41 ring centers incl. roof anchor, ~8 mm spacing, max segment-angle jump 1.92 deg, exact L/R symmetry).\n"
+    "  * Counts unchanged: WOLF 569/558/270,144; Base 441/434/208,432; Body_Shell 842 verts / 1146 faces; each\n"
+    "    trim 4074 verts / 4062 faces; GROSS 545/534/281,088 untouched (file remains at its prior export).\n"
+    "    Web: MODEL_ASSET_VERSION 55 -> 56 (?v=56), index.html app.js?v=56 -> 57. Camp/Base GLB+FBX and the\n"
+    "    15 WOLF livery GLBs were re-exported; no previews refreshed. See item 56 / section 13.21.\n"
+)
+
 t = bpy.data.texts.get("README_Shpitz_Wolf") or bpy.data.texts.new("README_Shpitz_Wolf")
 t.clear()
 t.write(NOTE)

@@ -150,8 +150,114 @@ def x_rear_prof(z: float) -> float:
     return 0.0
 
 
+# Turn 51: the cubic table above approached the flat roof with x' != 0
+# (about 39 deg vs the roof), which read as a step where the front wall meets
+# the roof.  From the tangent join z0 upward the front contour is now a C2
+# quintic z(t) in x, t = (x0 - x) / (x0 - xr), with matching value/slope/
+# curvature at z0 and z(t) = Z_TOP, z'(1) = z''(1) = 0 at the roof.  This is
+# tangent-continuous with both the old front curve and the flat roof.  The
+# parameters are solved from the table at import so regenerating
+# profile_smooth_data.py keeps the join consistent.
+def _pp_eval_d1(poly, z: float) -> float:
+    """First derivative dx/dz of a cubic PPoly-style table."""
+    import bisect
+    br, c = poly
+    z = min(max(z, br[0]), br[-1])
+    i = bisect.bisect_right(br, z) - 1
+    if i >= len(br) - 1:
+        i = len(br) - 2
+    t = z - br[i]
+    return float((3.0 * c[0, i] * t + 2.0 * c[1, i]) * t + c[2, i])
+
+
+def _pp_eval_d2(poly, z: float) -> float:
+    """Second derivative d2x/dz2 of a cubic PPoly-style table."""
+    import bisect
+    br, c = poly
+    z = min(max(z, br[0]), br[-1])
+    i = bisect.bisect_right(br, z) - 1
+    if i >= len(br) - 1:
+        i = len(br) - 2
+    t = z - br[i]
+    return float(6.0 * c[0, i] * t + 2.0 * c[1, i])
+
+
+def _solve_front_roof_blend():
+    """C2 front-wall -> roof blend (value, x0, xr, L, quintic coefficients)."""
+    import math
+    zt = Z_TOP
+    xr = _pp_eval(_PROFILE_F, zt)
+
+    def match(z):
+        # Tangency condition for a circle touching the roof at (xr, 2.47):
+        # q = h (sqrt(1 + k^2) - k), q = Z_TOP - z, h = x(z) - xr,
+        # k = |dx/dz|.  Its root is where the old curve and the roof tangent
+        # can be joined smoothly; we start the C2 blend there.
+        dx = _pp_eval_d1(_PROFILE_F, z)
+        q = zt - z
+        h = _pp_eval(_PROFILE_F, z) - xr
+        k = abs(dx)
+        return q - h * (math.sqrt(1.0 + k * k) - k)
+
+    lo, hi = 2.30, 2.46
+    for _ in range(80):
+        mid = 0.5 * (lo + hi)
+        if match(lo) * match(mid) <= 0.0:
+            hi = mid
+        else:
+            lo = mid
+    z0 = 0.5 * (lo + hi)
+    x0 = _pp_eval(_PROFILE_F, z0)
+    length = x0 - xr
+    dx0 = _pp_eval_d1(_PROFILE_F, z0)
+    d2x0 = _pp_eval_d2(_PROFILE_F, z0)
+    # z(t) = a0 + a1 t + ... + a5 t^5; t=0 at the join, t=1 at the roof.
+    a0 = z0
+    a1 = -length / dx0
+    # Match the old curve's curvature in the z(x) parameterisation:
+    # z_xx = -x_zz / x_z^3, and z_tt = z_xx * L^2.
+    a2 = -0.5 * length * length * d2x0 / (dx0 ** 3)
+    # Remaining coefficients from z(1)=Z_TOP, z'(1)=0, z''(1)=0.
+    rhs0, rhs1, rhs2 = zt - a0 - a1 - a2, -a1 - 2.0 * a2, -2.0 * a2
+    # Solve [1 1 1; 3 4 5; 6 12 20] * [a3 a4 a5]^T = [rhs0 rhs1 rhs2]^T.
+    a5 = 6.0 * rhs0 - 3.0 * rhs1 + 0.5 * rhs2
+    a4 = 7.0 * rhs1 - 15.0 * rhs0 - rhs2
+    a3 = 10.0 * rhs0 - 4.0 * rhs1 + 0.5 * rhs2
+    return z0, x0, xr, length, (a0, a1, a2, a3, a4, a5)
+
+
+FRONT_ROOF_Z0, FRONT_ROOF_X0, FRONT_ROOF_XR, FRONT_ROOF_L, _FRONT_ROOF_A = _solve_front_roof_blend()
+
+
+def front_roof_z(t: float) -> float:
+    a0, a1, a2, a3, a4, a5 = _FRONT_ROOF_A
+    return ((((a5 * t + a4) * t + a3) * t + a2) * t + a1) * t + a0
+
+
+def front_roof_blend(t: float) -> tuple[float, float]:
+    """(x, z) on the turn-51 C2 front-roof shoulder; t=0 join, t=1 roof."""
+    return FRONT_ROOF_X0 - FRONT_ROOF_L * t, front_roof_z(t)
+
+
+def _front_roof_x(z: float) -> float:
+    """Invert the monotonic quintic z(t) on the roof shoulder."""
+    if z >= Z_TOP:
+        return FRONT_ROOF_XR
+    lo, hi = 0.0, 1.0
+    for _ in range(56):
+        mid = 0.5 * (lo + hi)
+        if front_roof_z(mid) < z:
+            lo = mid
+        else:
+            hi = mid
+    return FRONT_ROOF_X0 - FRONT_ROOF_L * 0.5 * (lo + hi)
+
+
 def x_front_prof(z: float) -> float:
-    return _pp_eval(_PROFILE_F, min(max(z, Z_BOTTOM), Z_TOP))
+    zz = min(max(z, Z_BOTTOM), Z_TOP)
+    if zz > FRONT_ROOF_Z0:
+        return _front_roof_x(zz)
+    return _pp_eval(_PROFILE_F, zz)
 
 
 def side_y(x: float, z: float) -> float:

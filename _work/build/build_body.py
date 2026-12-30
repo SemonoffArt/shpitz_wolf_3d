@@ -17,7 +17,7 @@ from wolf_common import (
     make_surface_ring, material, new_mesh_obj,
     rear_normal, rear_surface_x, recalc_normals, rounded_rect_contour, set_active, shade_smooth,
     smoothstep, sphere_obj, srgb, sweep_profile, sweep_tube, text_on_surface, torus_obj,
-    x_front_prof, x_rear_prof, side_y,
+    FRONT_ROOF_Z0, front_roof_blend, x_front_prof, x_rear_prof, side_y,
 )
 
 # Turn 47: bundled font for the front WOLF/GROSS wordmarks (Manrope outlines
@@ -78,11 +78,18 @@ def build_shell(coll, do_cut: bool = True):
     loop = []
     for z in zs:
         loop.append((x_rear_prof(z), z))
+    # Turn 51: replace the z-sampled front points above the tangent join with
+    # an evenly t-sampled C2 shoulder (same point count), so neither the shell
+    # nor its silhouette shows the old roof/front step.
+    n_hi = sum(1 for z in zs if z > FRONT_ROOF_Z0)
+    front_pts = [(x_front_prof(z), z) for z in zs if z <= FRONT_ROOF_Z0]
+    for k in range(1, n_hi + 1):
+        front_pts.append(front_roof_blend(k / n_hi))
     xrt, xft = x_rear_prof(Z_TOP), x_front_prof(Z_TOP)
     for i in range(1, 14):
         loop.append((lerp(xrt, xft, i / 14), Z_TOP))
-    for z in reversed(zs):
-        loop.append((x_front_prof(z), z))
+    for (x, z) in reversed(front_pts):
+        loop.append((x, z))
     xrb, xfb = x_rear_prof(Z_BOTTOM), x_front_prof(Z_BOTTOM)
     for i in range(1, 17):
         loop.append((lerp(xfb, xrb, i / 17), Z_BOTTOM))
@@ -167,9 +174,17 @@ def build_corner_trims(coll):
         # flat roof edge, tail -> nose
         for i in range(1, 18):
             path.append((lerp(x_rear_prof(Z_TOP), x_front_prof(Z_TOP), i / 17), yy, Z_TOP))
-        # swept nose, roof -> bottom
-        for i in range(1, 121):
-            z = lerp(Z_TOP, Z_BOTTOM, i / 120)
+        # swept nose, roof -> bottom.  Turn 51: spend 40 of the same 120 points
+        # on the C2 roof shoulder (t-sampled, dense along the curve) and 80 on
+        # the unchanged lower nose, so the black trim follows the blend
+        # without the old coarse polyline step.
+        nb, nl = 40, 80
+        for k in range(nb):
+            x, z = front_roof_blend(1.0 - (k + 1) / nb)
+            path.append((x, yy, z))
+        z_min = Z_BOTTOM + (Z_TOP - Z_BOTTOM) / 120.0
+        for k in range(1, nl + 1):
+            z = lerp(FRONT_ROOF_Z0, z_min, k / nl)
             path.append((x_front_prof(z), yy, z))
         # bottom, from the nose back to the wheel arch
         for i in range(1, 25):
