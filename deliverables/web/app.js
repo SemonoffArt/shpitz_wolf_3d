@@ -8,7 +8,7 @@ import { GLTFLoader } from './vendor/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from './vendor/jsm/environments/RoomEnvironment.js';
 import { createFauna } from './fauna.js?v=59';
 import { createAmbientMusic } from './music.js';
-import { createWinter, createCamperSnow, createCamperDecor } from './winter.js';
+import { createWinter, createCamperSnow, createCamperDecor } from './winter.js?v=60';
 
 /* ── Livery catalogue ─────────────────────────────────────────────────── */
 const LIVERIES = [
@@ -667,20 +667,28 @@ const STUMP_POS = { x: 4.40, z: 3.10 };
   }
 
   // rocks
+  // One small inner rock beside the stump and the big yellow boulder was
+  // removed on request (4.43, 5.40).  Keep generating all 13 slots and every
+  // RNG call so all other procedural forest/meadow objects stay identical;
+  // just do not add this rock to the scene, the nav grid or the snow caps.
+  const removedRock = (x, z) => Math.hypot(x - 4.43, z - 5.40) < 0.05;
   for (let i = 0; i < 13; i++) {
     const a = rr(0, Math.PI * 2);
     const r = i < 3 ? rr(6.2, 7.4) : rr(8.2, 10.8);
     const s = rr(0.32, 0.86);
     const rock = new THREE.Mesh(GEO.rock, pick(FOREST.rocks));
     const cx = Math.cos(a) * r, cz = Math.sin(a) * r;
+    const omit = removedRock(cx, cz);
     rock.position.set(cx, s * 0.25, cz);
-    navObstacles.push({ x: cx, z: cz, r: 0.85 * s + 0.12, kind: 'rock' });
+    if (!omit) navObstacles.push({ x: cx, z: cz, r: 0.85 * s + 0.12, kind: 'rock' });
     rock.scale.set(s * rr(0.85, 1.35), s * rr(0.55, 0.82), s * rr(0.85, 1.35));
     rock.rotation.set(rr(-0.3, 0.3), rr(0, 6.28), rr(-0.3, 0.3));
     rock.castShadow = true;
     rock.receiveShadow = true;
-    meadowGroup.add(rock);
-    snowRocks.push(rock);
+    if (!omit) {
+      meadowGroup.add(rock);
+      snowRocks.push(rock);
+    }
   }
 
   // grass tufts (instanced simple cones)

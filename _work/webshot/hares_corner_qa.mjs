@@ -24,11 +24,15 @@ const ok = (name, cond, detail) => {
 };
 const src = fs.readFileSync(`${WEB}\\winter.js`, 'utf8');
 const faunaSrc = fs.readFileSync(`${WEB}\\fauna.js`, 'utf8');
+const appSrc = fs.readFileSync(`${WEB}\\app.js`, 'utf8');
 
-ok('source_left_flank_small_drifts_removed_rear_right_restored',
-  !src.includes('[-4.35, -3.25, 0.54') && !src.includes('[4.55, -3.85, 0.50')
-  && src.includes('[-4.35, 3.10, 0.46, 0.13, 0.66, -0.40]')
-  && src.includes('[-6.35, 2.90, 0.78, 0.22, 1.08, 0.35]') && src.includes('[-6.25, -3.75, 0.80, 0.23, 1.10, 0.30]'), {});
+ok('source_requested_small_drifts_and_inner_rock_removed_others_kept',
+  !src.includes('[-4.35, 3.10, 0.46, 0.13, 0.66, -0.40]') && !src.includes('[-2.25, 4.80, 0.48, 0.13, 0.68, 0.20]')
+  && !src.includes('[-4.35, -3.25, 0.54') && !src.includes('[4.55, -3.85, 0.50')
+  && src.includes('[5.00, 4.15, 0.56, 0.17, 0.80, 0.35]') && src.includes('[6.35, 4.10, 0.54, 0.16, 0.78, -0.30]')
+  && src.includes('[-6.35, 2.90, 0.78, 0.22, 1.08, 0.35]') && src.includes('[-6.25, -3.75, 0.80, 0.23, 1.10, 0.30]')
+  && appSrc.includes('const removedRock = (x, z) => Math.hypot(x - 4.43, z - 5.40) < 0.05;')
+  && appSrc.includes('for (let i = 0; i < 13; i++)'), {});
 
 ok('source_pad_keyed_grid_tight_waypoints_and_path_escape',
   faunaSrc.includes('_buildPathGrid(pad = 0.28)') && faunaSrc.includes('const g = this._buildPathGrid(pad);')
@@ -64,9 +68,12 @@ const geo = await p.evaluate(() => {
   };
   const onDrift = (x, z) => dr.some((q) => Math.abs(q.x - x) < 1e-6 && Math.abs(q.z - z) < 1e-6);
   const hasDriftObs = (x, z) => obs.some((o) => o.kind === 'drift' && o.x === x && o.z === z);
+  const rockObs = obs.filter((o) => o.kind === 'rock');
+  const nearRock = (x, z) => rockObs.some((o) => Math.abs(o.x - x) < 0.02 && Math.abs(o.z - z) < 0.02);
   const layout = {
-    total: obs.length, drifts: dr.length,
-    rearRightRestored: onDrift(-4.35, 3.1) && hasDriftObs(-4.35, 3.1),
+    total: obs.length, drifts: dr.length, rocks: rockObs.length,
+    rearRightRemoved: !onDrift(-4.35, 3.1) && !hasDriftObs(-4.35, 3.1) && !onDrift(-2.25, 4.8) && !hasDriftObs(-2.25, 4.8),
+    rockRemoved: !nearRock(4.43, 5.4) && nearRock(0.94, 6.2) && nearRock(-6.44, -3.06) && nearRock(10.45, 2.07),
     leftRearGone: !onDrift(-4.35, -3.25) && !hasDriftObs(-4.35, -3.25),
     leftFrontGone: !onDrift(4.55, -3.85) && !hasDriftObs(4.55, -3.85),
     outerLeftBanksKept: onDrift(-6.35, 2.9) && onDrift(-6.25, -3.75),
@@ -115,8 +122,9 @@ const geo = await p.evaluate(() => {
   };
 });
 
-ok('obstacles_10_drifts_114_total_left_flank_pair_gone_rear_right_restored',
-  geo.layout.total === 114 && geo.layout.drifts === 10 && geo.layout.rearRightRestored && geo.layout.leftRearGone && geo.layout.leftFrontGone && geo.layout.outerLeftBanksKept,
+ok('obstacles_8_drifts_12_rocks_111_total_requested_removed_outer_banks_kept',
+  geo.layout.total === 111 && geo.layout.drifts === 8 && geo.layout.rocks === 12
+  && geo.layout.rearRightRemoved && geo.layout.rockRemoved && geo.layout.leftRearGone && geo.layout.leftFrontGone && geo.layout.outerLeftBanksKept,
   geo.layout);
 
 ok('left_rear_corner_route_sweep_stays_clear_at_0_30_pad',

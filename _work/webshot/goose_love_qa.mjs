@@ -43,8 +43,8 @@ ok('source_hare_targets_require_active_love_scene_and_use_long_360_vision',
   && faunaSrc.includes('if (nav.visionBlocked(g.x, g.z, a.x, a.z)) continue;')
   && faunaSrc.includes('return love || other;')
   && faunaSrc.includes('const range = wide ? GOOSE_MANUAL_VISION : GOOSE_AUTO_VISION;'), {});
-ok('source_cache_versions_app_v59_fauna_v59_models_v56',
-  indexSrc.includes('src="./app.js?v=59"') && appSrc.includes("from './fauna.js?v=59'")
+ok('source_cache_versions_app_v60_fauna_v59_models_v56',
+  indexSrc.includes('src="./app.js?v=60"') && appSrc.includes("from './fauna.js?v=59'")
   && appSrc.includes("const MODEL_ASSET_VERSION = '56';"), {});
 
 // ── optional live code identity (Pages must serve exactly the local release) ─
