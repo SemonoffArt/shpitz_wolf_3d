@@ -38,8 +38,8 @@ for (const f of ['index.html', 'app.js', 'fauna.js']) {
 }
 const idx = fs.readFileSync(path.join(WEB, 'index.html'), 'utf8');
 const app = fs.readFileSync(path.join(WEB, 'app.js'), 'utf8');
-ok('live_versions_app_v61_fauna_v60_models_v56',
-  idx.includes('src="./app.js?v=61"') && app.includes("from './fauna.js?v=60'") && app.includes("const MODEL_ASSET_VERSION = '56';"), {});
+ok('live_versions_app_v62_fauna_v60_models_v56',
+  idx.includes('src="./app.js?v=62"') && app.includes("from './fauna.js?v=60'") && app.includes("const MODEL_ASSET_VERSION = '56';"), {});
 
 const browser = await puppeteer.launch({
   executablePath: 'C:/Program Files/Google/Chrome/Application/chrome.exe', headless: 'new',

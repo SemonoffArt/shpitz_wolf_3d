@@ -52,7 +52,7 @@ ok('source_inner_rock_omitted_without_changing_rng_or_other_rocks',
   && appSrc.includes('for (let i = 0; i < 13; i++)') && appSrc.includes('const omit = removedRock(cx, cz);')
   && appSrc.includes('if (!omit) navObstacles.push({ x: cx, z: cz, r: 0.85 * s + 0.12, kind: \'rock\' });')
   && appSrc.includes('if (!omit) {\n      meadowGroup.add(rock);\n      snowRocks.push(rock);\n    }')
-  && appSrc.includes("from './winter.js?v=60'") && indexSrc.includes('src="./app.js?v=61"')
+  && appSrc.includes("from './winter.js?v=60'") && indexSrc.includes('src="./app.js?v=62"')
   && appSrc.includes("from './fauna.js?v=60'") && appSrc.includes("const MODEL_ASSET_VERSION = '56';"), {});
 
 // ── optional live code identity ─────────────────────────────────────────────
