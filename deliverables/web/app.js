@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { OrbitControls } from './vendor/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from './vendor/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from './vendor/jsm/environments/RoomEnvironment.js';
-import { createFauna } from './fauna.js';
+import { createFauna } from './fauna.js?v=58';
 import { createAmbientMusic } from './music.js';
 import { createWinter, createCamperSnow, createCamperDecor } from './winter.js';
 
@@ -1499,7 +1499,7 @@ window.__fauna = {
   goose: () => fauna.gooseInfo(),
   pairs: () => fauna.pairs(),
   setAuto: (on) => fauna.setAuto(on),
-  navSafe: (x, z) => fauna.navSafe(x, z),
+  navSafe: (x, z, pad) => fauna.navSafe(x, z, pad),
   routeTo: (sx, sz, tx, tz, pad) => fauna.routeTo(sx, sz, tx, tz, pad),
   gooseLoop: () => fauna.gooseLoop(),
   pickAt: (x, y) => fauna.pickAt(x, y),
@@ -1511,12 +1511,14 @@ window.__fauna = {
     return +qaFaunaT.toFixed(3);
   },
   hareDebug: () => fauna.hareDebug(),
+  crowd: () => fauna.crowdDebug(),
   birdDebug: () => fauna.birdDebug(),
   goatDebug: () => fauna.goatDebug(),
   hedgehogDebug: () => fauna.hedgehogDebug(),
   birdFlushes: () => fauna.birdFlushes(),
   birdFlushInfo: () => fauna.birdFlushInfo(),
   placeAnimal: (id, x, z) => fauna.placeAnimal(id, x, z),
+  setHareTarget: (id, x, z) => fauna.setHareTarget(id, x, z),
   view: () => ({
     cam: camera.position.toArray().map((n) => +n.toFixed(2)),
     target: controls.target.toArray().map((n) => +n.toFixed(2)),
