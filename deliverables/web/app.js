@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { OrbitControls } from './vendor/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from './vendor/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from './vendor/jsm/environments/RoomEnvironment.js';
-import { createFauna } from './fauna.js?v=59';
+import { createFauna } from './fauna.js?v=60';
 import { createAmbientMusic } from './music.js';
 import { createWinter, createCamperSnow, createCamperDecor } from './winter.js?v=60';
 

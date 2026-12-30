@@ -686,6 +686,13 @@ const GOOSE_LOOP = [
   [-7.60, 0.60], [-6.60, 3.60], [-4.00, 5.90], [-0.80, 7.10], [2.70, 6.70],
   [5.70, 5.20], [7.40, 2.40], [7.90, -0.80], [6.90, -3.90], [4.80, -5.70],
 ];
+// The goose is ~1.1 m long and its body radius is 0.62 m, so static obstacles
+// need the same pad — not the hares' 0.28–0.30 m.  With the old 0.28 m pad the
+// patrol squeezed past the big rock opposite the door (0.94, 6.20) with only
+// ~0.27 m between the obstacle circle and the goose's centre, leaving its
+// rear/tail visually pressed against the rock.  Use this pad for settling
+// patrol waypoints and for both patrol and chase routing around static props.
+const GOOSE_STATIC_PAD = 0.62;
 const GOOSE_NAMES = {
   hare: () => ['зайца', 'ним'],
   birds: () => ['птиц', 'ними'],
@@ -2353,13 +2360,13 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     const b = settle(birdSpots[i][0], birdSpots[i][1], 0.2);
     animals.push(makeBird(i, [b.x, b.z]));
   }
-  const g0 = settle(1.55, -5.45, 0.3);
+  const g0 = settle(1.55, -5.45, GOOSE_STATIC_PAD);
   // Keep every patrol waypoint clear of rocks / bushes / the camper; the
   // route planner then goes around whatever lies between two waypoints.
   for (let i = 0; i < GOOSE_LOOP.length; i++) {
     const [lx, lz] = GOOSE_LOOP[i];
-    if (!nav.safe(lx, lz, 0.34)) {
-      const s = settle(lx, lz, 0.34);
+    if (!nav.safe(lx, lz, GOOSE_STATIC_PAD)) {
+      const s = settle(lx, lz, GOOSE_STATIC_PAD);
       GOOSE_LOOP[i] = [s.x, s.z];
     }
   }
@@ -3116,7 +3123,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
           g.route = null; g.routeGoal = null;
           g.stuck = 0;
         } else {
-          const step = followRoute(g, wp[0], wp[1], g.speed, dt, 0.12, 0.28, 0.01, 99);
+          const step = followRoute(g, wp[0], wp[1], g.speed, dt, 0.12, GOOSE_STATIC_PAD, 0.01, 99);
           g.stuck = step.moved ? 0 : g.stuck + dt;
           if (g.stuck > 1.2) {
             g.wpIdx = (g.wpIdx + 1) % GOOSE_LOOP.length;
@@ -3149,7 +3156,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       const d = Math.hypot(tx - g.x, tz - g.z);
       const face = angleTo(g.x, g.z, tx, tz);
       if (d > minD) {
-        const step = followRoute(g, tx, tz, g.runSpeed, dt, minD, 0.28, 0.55, 0.4);
+        const step = followRoute(g, tx, tz, g.runSpeed, dt, minD, GOOSE_STATIC_PAD, 0.55, 0.4);
         if (!step.moved && !step.arrived) {
           g.stuck += dt;
           if (g.stuck > 1.0) { g.route = null; g.routeGoal = null; g.replanT = 0; g.stuck = 0; }

@@ -53,8 +53,8 @@ ok('source_bird_fitness_prefers_clear_landings_and_keeps_reservation',
   && faunaSrc.includes('b.landingCrowdClear = !!slot.crowdOk;')
   && faunaSrc.includes('const crowdCount = combo.reduce((s, q) => s + (q.crowdOk ? 1 : 0), 0);')
   && faunaSrc.includes('const allGood = spaced && crowdCount === 3;'), {});
-ok('source_cache_versions_app_v60_fauna_v59_models_v56',
-  indexSrc.includes('src="./app.js?v=60"') && appSrc.includes("from './fauna.js?v=59'")
+ok('source_cache_versions_app_v61_fauna_v60_models_v56',
+  indexSrc.includes('src="./app.js?v=61"') && appSrc.includes("from './fauna.js?v=60'")
   && appSrc.includes("const MODEL_ASSET_VERSION = '56';"), {});
 ok('source_qa_hooks_present',
   appSrc.includes('crowd: () => fauna.crowdDebug()') && appSrc.includes('setHareTarget: (id, x, z) => fauna.setHareTarget(id, x, z)'), {});
