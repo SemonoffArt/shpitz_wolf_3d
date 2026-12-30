@@ -676,7 +676,11 @@ function updateBird(a, t, dt, camera, nav) {
   }
 }
 
-/* ── White goose: patrols the forest edge and chases animals it sees ───── */
+/* ── White goose: patrols the forest edge, chases birds it sees and joins
+      any love scene it can spot (hares are chased ONLY while pairT > 0) ── */
+const GOOSE_AUTO_VISION = 4.7;   // birds: old forward cone / close all-round
+const GOOSE_MANUAL_VISION = 6.2; // birds: click-call search radius
+const GOOSE_LOVE_VISION = 18.0;  // mating hares: whole clearing (radius ~8.9 m), 360°
 const GOOSE_LOOP = [
   [1.55, -5.45], [0.15, -7.00], [-2.60, -7.15], [-5.30, -5.45], [-7.20, -2.60],
   [-7.60, 0.60], [-6.60, 3.60], [-4.00, 5.90], [-0.80, 7.10], [2.70, 6.70],
@@ -2565,15 +2569,16 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
   }
 
   function updateHarePairs(dt) {
-    // A goose chase interrupts a mating pair: both just stop pairing and run.
+    // A goose chase interrupts a mating pair.  Close the scene through the
+    // normal exit (mount steps to the reserved clear spot) instead of merely
+    // clearing the flags while the mount still sits on top of the mountee —
+    // otherwise the two would start fleeing overlapped.  The chase target
+    // keeps its fleeT and runs; the partner resumes roaming after a pause.
+    // Both get the short "interrupted" cooldown (3 s) instead of the full one.
     for (const h of hares) {
       if (h.pairWith && h.fleeT > 0) {
         const other = h.pairWith;
-        for (const x of [h, other]) {
-          if (!x) continue;
-          x.pairT = 0; x.pairWith = null; x.pairRole = null;
-          x.route = null; x.routeGoal = null; x.roamTarget = null;
-        }
+        endHarePair(h);
         h.pairCool = Math.max(h.pairCool, 3.0);
         if (other) other.pairCool = Math.max(other.pairCool, 3.0);
       }
@@ -2976,28 +2981,43 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     if (birdFlushes.length > 60) birdFlushes.shift();
   }
 
-  /* ── Goose AI: patrol → spot animal → alert → chase → cool down ─────── */
+  /* ── Goose AI: patrol → spot animal → alert → chase → cool down ───────
+     Hares are eligible as targets ONLY while their mating scene is active
+     (pairT > 0).  Such a love scene is noticed from up to 18 m (more than the
+     clearing diameter) and in every direction, still blocked by the camper.
+     Ordinary roaming hares are ignored completely (even at point-blank
+     range).  Bird spotting/chasing keeps its previous rules and ranges, but
+     a visible love scene takes priority over birds. */
   function findGooseTarget(g, wide) {
     const fx = Math.cos(g.yaw), fz = -Math.sin(g.yaw);
-    let best = null, bestScore = Infinity;
+    let love = null, loveScore = Infinity;
+    let other = null, otherScore = Infinity;
     for (const a of animals) {
       if (a === g) continue;
       if (a.kind !== 'hare' && a.kind !== 'birds') continue; // the goose ignores the penguins
-      if (a.kind === 'birds' && a.flyT > 0) continue;
       if (a.fleeT > 0) continue;
       const dx = a.x - g.x, dz = a.z - g.z;
       const d = Math.hypot(dx, dz);
-      const range = wide ? 6.2 : 4.7;
-      if (d > range || d < 0.05) continue;
-      if (!wide && d > 1.05) {
-        const dot = (dx * fx + dz * fz) / d;
-        if (dot < Math.cos(1.12)) continue; // ~±64° field of view
+      if (d < 0.05) continue;
+      if (a.kind === 'hare') {
+        if (!(a.pairT > 0)) continue; // ordinary roaming hares are invisible to the goose
+        if (d > GOOSE_LOVE_VISION) continue;
+        if (nav.visionBlocked(g.x, g.z, a.x, a.z)) continue;
+        if (d < loveScore) { loveScore = d; love = a; }
+      } else {
+        if (a.flyT > 0) continue;
+        const range = wide ? GOOSE_MANUAL_VISION : GOOSE_AUTO_VISION;
+        if (d > range) continue;
+        if (!wide && d > 1.05) {
+          const dot = (dx * fx + dz * fz) / d;
+          if (dot < Math.cos(1.12)) continue; // ~±64° field of view
+        }
+        if (nav.visionBlocked(g.x, g.z, a.x, a.z)) continue;
+        if (d < otherScore) { otherScore = d; other = a; }
       }
-      if (nav.visionBlocked(g.x, g.z, a.x, a.z)) continue;
-      let score = d + (a.kind === 'birds' ? 3.0 : 0) + (a.pairT > 0 ? 0.4 : 0);
-      if (score < bestScore) { bestScore = score; best = a; }
     }
-    return best;
+    // A love scene in sight wins over any nearby bird.
+    return love || other;
   }
 
   function startGooseAlert(g, target, manual) {
@@ -3595,6 +3615,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       targetKind: goose.target ? String(goose.target.kind) : null,
       chaseT: +goose.chaseT.toFixed(2), honkT: +goose.honkT.toFixed(2), cooldown: +goose.cooldown.toFixed(2),
       wp: goose.wpIdx, stuck: +goose.stuck.toFixed(2), routeLen: goose.route ? goose.route.length : 0,
+      autoVision: GOOSE_AUTO_VISION, manualVision: GOOSE_MANUAL_VISION, loveVision: GOOSE_LOVE_VISION,
     }),
     navSafe: (x, z, pad = 0.2) => nav.safe(x, z, pad),
     routeTo: (sx, sz, tx, tz, pad = 0.28) => nav.planRoute(sx, sz, tx, tz, pad),
