@@ -157,6 +157,12 @@ ok('runtime_route_sweeps_around_all_four_camper_corners_have_clear_connectors_an
 const cornerRun = await page.evaluate(() => {
   const F = window.__fauna;
   const start = { x: -3.18, z: 2.42, wp: 11 };
+  // Keep the other hares away from the departure lane so this staged patrol
+  // measures the corner routing itself, not a crowd detour (live page load
+  // timing can let them roam differently than locally).  Goose-safe loop
+  // waypoints are safe for hares too; birds stay at their distant rear glade.
+  const lp = F.gooseLoop();
+  [['hare-1', 11], ['hare-2', 12], ['hare-3', 10]].forEach(([id, wi]) => F.placeAnimal(id, lp[wi][0], lp[wi][1]));
   F.placeAnimal('goose-1', start.x, start.z, start.wp);
   const dt = 1 / 60;
   const trace = [];
