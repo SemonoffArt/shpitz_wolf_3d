@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { OrbitControls } from './vendor/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from './vendor/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from './vendor/jsm/environments/RoomEnvironment.js';
-import { createFauna } from './fauna.js?v=60';
+import { createFauna } from './fauna.js?v=61';
 import { createAmbientMusic } from './music.js';
 import { createWinter, createCamperSnow, createCamperDecor } from './winter.js?v=60';
 
@@ -1525,7 +1525,7 @@ window.__fauna = {
   hedgehogDebug: () => fauna.hedgehogDebug(),
   birdFlushes: () => fauna.birdFlushes(),
   birdFlushInfo: () => fauna.birdFlushInfo(),
-  placeAnimal: (id, x, z) => fauna.placeAnimal(id, x, z),
+  placeAnimal: (id, x, z, wpIdx) => fauna.placeAnimal(id, x, z, wpIdx),
   setHareTarget: (id, x, z) => fauna.setHareTarget(id, x, z),
   view: () => ({
     cam: camera.position.toArray().map((n) => +n.toFixed(2)),

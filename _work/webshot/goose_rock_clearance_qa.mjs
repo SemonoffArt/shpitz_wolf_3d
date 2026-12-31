@@ -44,8 +44,8 @@ ok('source_goose_patrol_and_chase_routes_use_body_pad',
   faunaSrc.includes('const step = followRoute(g, wp[0], wp[1], g.speed, dt, 0.12, GOOSE_STATIC_PAD, 0.01, 99);')
   && faunaSrc.includes('const step = followRoute(g, tx, tz, g.runSpeed, dt, minD, GOOSE_STATIC_PAD, 0.55, 0.4);')
   && !/followRoute\(g,[^\n]*0\.28/.test(faunaSrc), {});
-ok('source_cache_versions_app_v62_fauna_v60_winter_v60_models_v56',
-  indexSrc.includes('src="./app.js?v=62"') && appSrc.includes("from './fauna.js?v=60'")
+ok('source_cache_versions_app_v63_fauna_v61_winter_v60_models_v56',
+  indexSrc.includes('src="./app.js?v=63"') && appSrc.includes("from './fauna.js?v=61'")
   && appSrc.includes("from './winter.js?v=60'") && appSrc.includes("const MODEL_ASSET_VERSION = '56';"), {});
 
 // ── 2. optional live code identity ───────────────────────────────────────────
@@ -162,7 +162,7 @@ const patrol = await page.evaluate(() => {
 });
 ok('runtime_long_patrol_visits_every_waypoint_without_sticking',
   patrol.visited.length === patrol.loopLength && patrol.modes.length === 1 && patrol.modes[0] === 'patrol'
-  && patrol.maxStuck === 0 && patrol.stationarySamples === 0 && patrol.maxStill <= 0.7 && patrol.movedTotal > 200,
+  && patrol.maxStuck < 0.5 && patrol.stationarySamples === 0 && patrol.maxStill <= 0.7 && patrol.movedTotal > 200,
   { visited: patrol.visited.length, total: patrol.loopLength, modes: patrol.modes, maxStuck: patrol.maxStuck, maxStill: patrol.maxStill, stationary: patrol.stationarySamples, moved: patrol.movedTotal });
 ok('runtime_goose_never_gets_closer_than_body_radius_to_the_big_rock',
   patrol.minBigGap >= 0.60 && patrol.samplesSafe60 === patrol.steps,

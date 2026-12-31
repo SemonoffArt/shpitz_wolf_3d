@@ -85,8 +85,8 @@ ok('source_white_and_dune_notes_and_titles_unchanged',
   && appSrc.includes(`name: '«Дюна»', sub: 'Dune · живописный минимализм', badge: 'Концепт 01', index: '01 / 14',`)
   && appSrc.includes(`note: '${DUNE_NOTE}',`)
   && appSrc.includes("dock: 'Белый', dockSub: 'заводской'") && appSrc.includes("dock: 'Дюна', dockSub: 'Dune'"), {});
-ok('source_cache_versions_app_v62_fauna_v60_winter_v60_models_v56',
-  indexSrc.includes('src="./app.js?v=62"') && appSrc.includes("from './fauna.js?v=60'")
+ok('source_cache_versions_app_v63_fauna_v61_winter_v60_models_v56',
+  indexSrc.includes('src="./app.js?v=63"') && appSrc.includes("from './fauna.js?v=61'")
   && appSrc.includes("from './winter.js?v=60'") && appSrc.includes("const MODEL_ASSET_VERSION = '56';"), {});
 
 // ── 2. optional live code identity ───────────────────────────────────────────

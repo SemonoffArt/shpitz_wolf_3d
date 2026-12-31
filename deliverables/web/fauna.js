@@ -767,13 +767,15 @@ function buildGoose() {
 function makeGoose(opts) {
   const rig = buildGoose();
   rig.root.scale.setScalar(0.88);
+  const startWp = opts.wpIdx == null ? 1 : opts.wpIdx;
   const g = {
     id: 'goose-1', kind: 'goose', tipName: 'Гусь', acc: 'гуся', vp: 'гусём',
     group: rig.root, rig, seed: opts.seed || 0.42,
     x: opts.x, z: opts.z, yaw: 0, homeX: opts.x, homeZ: opts.z,
     mode: 'patrol', target: null, chasePoint: null,
     alertT: 0, chaseT: 0, honkT: 0, cooldown: 0, senseTimer: 0.95,
-    wpIdx: opts.wpIdx == null ? 1 : opts.wpIdx, stuck: 0, walkPhase: 0,
+    wpIdx: startWp, stuck: 0, walkPhase: 0, wpRescues: 0,
+    wpWatchIdx: startWp, wpWatchX: opts.x, wpWatchZ: opts.z, wpWatchT: 0,
     route: null, routeGoal: null, routeIdx: 1, replanT: 0,
     speed: 0.92, runSpeed: 1.92, chaseDur: 5.2, reactT: 0,
     hitLift: 0.50, hitRadius: 0.50, ringRadius: 0.50,
@@ -1998,6 +2000,36 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       }
       return true;
     },
+    // The route planner/mover needs finer sampling than the old 0.11 m probe:
+    // at the inflated camper corners a 0.11 m probe can jump completely over a
+    // short inside sliver, accepting a "clear" connector/diagonal that the
+    // goose's 0.015 m movement steps then refuse.  Keep lineClear() for the
+    // legacy local selection checks and use the 0.02 m probe for routing.
+    lineClearFine(ax, az, bx, bz, pad = 0.28) {
+      const d = Math.hypot(bx - ax, bz - az);
+      const steps = Math.max(1, Math.ceil(d / 0.02));
+      for (let i = 1; i < steps; i++) {
+        const k = i / steps;
+        if (!this.safe(ax + (bx - ax) * k, az + (bz - az) * k, pad)) return false;
+      }
+      // A straight line can clip a very short sliver of the axis-aligned
+      // inflated camper between two 0.02 m probe samples.  Reject any positive
+      // length of the segment inside the rectangle analytically.
+      const x0 = -2.7 - pad, x1 = 4.15 + pad, z0 = -1.8 - pad, z1 = 1.8 + pad;
+      const dx = bx - ax, dz = bz - az;
+      let t0 = 0, t1 = 1, hit = true;
+      for (const [pp, qq] of [[-dx, ax - x0], [dx, x1 - ax], [-dz, az - z0], [dz, z1 - az]]) {
+        if (Math.abs(pp) < 1e-12) { if (qq <= 0) { hit = false; break; } continue; }
+        const r = qq / pp;
+        if (pp < 0) t0 = Math.max(t0, r); else t1 = Math.min(t1, r);
+        if (t0 >= t1) { hit = false; break; }
+      }
+      if (hit && t1 - t0 > 1e-9) {
+        const tm = (t0 + t1) * 0.5, mx = ax + dx * tm, mz = az + dz * tm;
+        if (mx > x0 && mx < x1 && mz > z0 && mz < z1) return false;
+      }
+      return true;
+    },
     // The grid is built with the SAME pad as the route follower.  Previously a
     // single 0.28 grid was reused for the hares' 0.30 follow steps: shortcuts
     // could shave a corner at 0.28..0.30 m, the follower rejected them, and at
@@ -2025,25 +2057,70 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       }
       return null;
     },
+    // A start/goal point can sit on the boundary of the inflated camper, e.g.
+    // right beside its right-rear corner.  nearestCell() may then snap to a
+    // free grid cell on the other side of that corner, and the straight
+    // connector from the exact start to that cell cuts through the forbidden
+    // corner.  The follower cannot walk that first segment: it slides, curls
+    // back and oscillates in place while `moved` stays true.  Prefer the
+    // nearest free cell that is actually reachable in a straight line from the
+    // start point; ring-by-ring search keeps the original nearestCell() result
+    // as the fallback when the start itself is already in a blocked pocket.
+    nearestReachableCell(x, z, pad = 0.28) {
+      const g = this._buildPathGrid(pad);
+      const { n, R, step, free } = g;
+      if (!this.safe(x, z, pad)) return null;
+      const ci = Math.min(n - 1, Math.max(0, Math.round((x + R) / step)));
+      const cj = Math.min(n - 1, Math.max(0, Math.round((z + R) / step)));
+      for (let rad = 0; rad <= 9; rad++) {
+        let best = null, bd = Infinity;
+        for (let dj = -rad; dj <= rad; dj++) {
+          for (let di = -rad; di <= rad; di++) {
+            if (Math.max(Math.abs(di), Math.abs(dj)) !== rad) continue;
+            const i = ci + di, j = cj + dj;
+            if (i < 0 || j < 0 || i >= n || j >= n || !free[j * n + i]) continue;
+            const px = -R + i * step, pz = -R + j * step;
+            const dd = (px - x) * (px - x) + (pz - z) * (pz - z);
+            if (dd >= bd - 1e-12) continue;
+            if (!this.lineClearFine(x, z, px, pz, pad)) continue;
+            best = [i, j]; bd = dd;
+          }
+        }
+        if (best) return best;
+      }
+      return null;
+    },
     simplifyPath(pts, pad) {
       if (pts.length <= 2) return pts;
       const out = [pts[0]];
       let i = 0;
       while (i < pts.length - 1) {
         let j = pts.length - 1;
-        while (j > i + 1 && !this.lineClear(pts[i].x, pts[i].z, pts[j].x, pts[j].z, pad)) j--;
+        while (j > i + 1 && !(pad > 0.5
+          ? this.lineClearFine(pts[i].x, pts[i].z, pts[j].x, pts[j].z, pad)
+          : this.lineClear(pts[i].x, pts[i].z, pts[j].x, pts[j].z, pad))) j--;
         out.push(pts[j]);
         i = j;
       }
       return out;
     },
     planRoute(sx, sz, tx, tz, pad = 0.28) {
+      // The goose's large 0.62 m body pad needs 0.02 m connectors and an
+      // analytic camper-corner rejection; the smaller hare pads keep their
+      // previously validated coarse routing unchanged.
+      const fine = pad > 0.5;
       const directGoal = this.safe(tx, tz, pad);
-      if (this.lineClear(sx, sz, tx, tz, pad)) return [{ x: sx, z: sz }, { x: tx, z: tz }];
+      const clearLine = (ax, az, bx, bz) => fine ? this.lineClearFine(ax, az, bx, bz, pad) : this.lineClear(ax, az, bx, bz, pad);
+      if (clearLine(sx, sz, tx, tz)) return [{ x: sx, z: sz }, { x: tx, z: tz }];
       const g = this._buildPathGrid(pad);
       const { n, R, step, free } = g;
-      const sc = this.nearestCell(sx, sz, pad), gc = this.nearestCell(tx, tz, pad);
+      const gc = this.nearestCell(tx, tz, pad);
+      let sc = this.nearestCell(sx, sz, pad);
       if (!sc || !gc) return null;
+      if (fine && (!this.safe(sx, sz, pad) || !this.lineClearFine(sx, sz, -R + sc[0] * step, -R + sc[1] * step, pad))) {
+        const reachable = this.nearestReachableCell(sx, sz, pad);
+        if (reachable) sc = reachable;
+      }
       const si = sc[0] + sc[1] * n, gi = gc[0] + gc[1] * n;
       const N = n * n;
       const gScore = new Float32Array(N).fill(Infinity);
@@ -2115,7 +2192,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
         const p = { x: -R + (idx % n) * step, z: -R + ((idx / n) | 0) * step };
         if (Math.hypot(p.x - lastX, p.z - lastZ) > 0.06) { pts.push(p); lastX = p.x; lastZ = p.z; }
       }
-      if (directGoal && this.lineClear(lastX, lastZ, tx, tz, pad)) {
+      if (directGoal && clearLine(lastX, lastZ, tx, tz)) {
         if (Math.hypot(tx - lastX, tz - lastZ) > 0.06) pts.push({ x: tx, z: tz });
       }
       return this.simplifyPath(pts, pad);
@@ -2149,7 +2226,9 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     while (ent.routeIdx < ent.route.length - 1 && guard++ < 32) {
       const nxt = ent.route[ent.routeIdx + 1];
       const dCur = Math.hypot(target.x - ent.x, target.z - ent.z);
-      if (dCur < 0.055 || (dCur < 0.34 && nav.lineClear(ent.x, ent.z, nxt.x, nxt.z, pad))) {
+      if (dCur < 0.055 || (dCur < 0.34 && (pad > 0.5
+        ? nav.lineClearFine(ent.x, ent.z, nxt.x, nxt.z, pad)
+        : nav.lineClear(ent.x, ent.z, nxt.x, nxt.z, pad)))) {
         ent.routeIdx += 1;
         target = nxt;
       } else break;
@@ -3085,6 +3164,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       if (d < bd) { bd = d; best = i; }
     });
     g.wpIdx = (best + 1) % GOOSE_LOOP.length;
+    g.wpWatchIdx = g.wpIdx; g.wpWatchX = g.x; g.wpWatchZ = g.z; g.wpWatchT = 0;
   }
 
   function abortGoose(g) {
@@ -3097,6 +3177,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
     g.target = null; g.chasePoint = null; g.mode = 'patrol';
     g.alertT = 0; g.chaseT = 0; g.honkT = 0; g.cooldown = 1.2; g.stuck = 0; g.reactT = 0;
     g.route = null; g.routeGoal = null;
+    g.wpWatchIdx = g.wpIdx; g.wpWatchX = g.x; g.wpWatchZ = g.z; g.wpWatchT = 0;
   }
 
   function updateGoose(g, t, dt) {
@@ -3115,6 +3196,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
           if (target) startGooseAlert(g, target, false);
         }
       }
+      if (g.honkT > 0) { g.wpWatchIdx = g.wpIdx; g.wpWatchX = g.x; g.wpWatchZ = g.z; g.wpWatchT = 0; }
       if (g.mode === 'patrol' && g.honkT <= 0) {
         const wp = GOOSE_LOOP[g.wpIdx];
         const d = Math.hypot(wp[0] - g.x, wp[1] - g.z);
@@ -3122,12 +3204,35 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
           g.wpIdx = (g.wpIdx + 1) % GOOSE_LOOP.length;
           g.route = null; g.routeGoal = null;
           g.stuck = 0;
+          g.wpWatchIdx = g.wpIdx; g.wpWatchX = g.x; g.wpWatchZ = g.z; g.wpWatchT = 0;
         } else {
           const step = followRoute(g, wp[0], wp[1], g.speed, dt, 0.12, GOOSE_STATIC_PAD, 0.01, 99);
           g.stuck = step.moved ? 0 : g.stuck + dt;
           if (g.stuck > 1.2) {
             g.wpIdx = (g.wpIdx + 1) % GOOSE_LOOP.length;
             g.route = null; g.routeGoal = null; g.stuck = 0;
+            g.wpWatchIdx = g.wpIdx; g.wpWatchX = g.x; g.wpWatchZ = g.z; g.wpWatchT = 0;
+          } else {
+            // Real-displacement watchdog: followRoute().moved stays true while
+            // the goose micro-slides back and forth against an inflated corner.
+            // If it has not gained 0.18 m in 1.0 s, advance to the next patrol
+            // point instead of idling there forever (the same idea as the
+            // hares' roam/flee watchdogs).
+            if (g.wpWatchIdx !== g.wpIdx) {
+              g.wpWatchIdx = g.wpIdx; g.wpWatchX = g.x; g.wpWatchZ = g.z; g.wpWatchT = 0;
+            }
+            g.wpWatchT += dt;
+            if (g.wpWatchT >= 1.0) {
+              const net = Math.hypot(g.x - g.wpWatchX, g.z - g.wpWatchZ);
+              if (net < 0.18) {
+                g.wpRescues = (g.wpRescues || 0) + 1;
+                g.wpIdx = (g.wpIdx + 1) % GOOSE_LOOP.length;
+                g.route = null; g.routeGoal = null; g.stuck = 0;
+                g.wpWatchIdx = g.wpIdx; g.wpWatchX = g.x; g.wpWatchZ = g.z; g.wpWatchT = 0;
+              } else {
+                g.wpWatchX = g.x; g.wpWatchZ = g.z; g.wpWatchT = 0;
+              }
+            }
           }
           if (step.moved) {
             g.yaw = lerpAngle(g.yaw, Math.atan2(-step.dz, step.dx), damp(5, dt));
@@ -3538,7 +3643,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
 
   // Test-only placement: move a named animal to a safe arbitrary point without
   // touching its species' animation.  Used by deterministic QA probes.
-  function placeAnimal(id, x, z) {
+  function placeAnimal(id, x, z, wpIdx = null) {
     const a = animals.find((q) => q.id === id);
     if (!a) return null;
     a.x = x; a.z = z; a.homeX = x; a.homeZ = z;
@@ -3550,6 +3655,15 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       a.flyT = 0; a.reactT = 0; a.landX = x; a.landZ = z;
     } else if (a.kind === 'goose') {
       a.route = null; a.routeGoal = null; a.stuck = 0; a.senseTimer = 0.16;
+      // QA-only: optionally place the goose on a specific patrol leg.  Used by
+      // goose_rear_corner_qa to start exactly in the right-rear corner pocket.
+      if (wpIdx != null && Number.isFinite(wpIdx)) {
+        const k = ((Math.round(wpIdx) % GOOSE_LOOP.length) + GOOSE_LOOP.length) % GOOSE_LOOP.length;
+        a.wpIdx = k; a.mode = 'patrol'; a.target = null; a.chasePoint = null;
+        a.alertT = 0; a.chaseT = 0; a.honkT = 0; a.cooldown = 0; a.reactT = 0;
+        a.wpRescues = 0; a.stuck = 0;
+        a.wpWatchIdx = k; a.wpWatchX = x; a.wpWatchZ = z; a.wpWatchT = 0;
+      }
     } else if (a.kind === 'hedgehog') {
       a.phase = 'idle'; a.phaseT = 0.05; a.portalIdx = -1; a.peek = 0; a.reactT = 0; a.curlT = 0; a.curlK = 0;
     }
@@ -3622,6 +3736,7 @@ export function createFauna({ scene, camera, canvas, isActive, onPick, onEvent, 
       targetKind: goose.target ? String(goose.target.kind) : null,
       chaseT: +goose.chaseT.toFixed(2), honkT: +goose.honkT.toFixed(2), cooldown: +goose.cooldown.toFixed(2),
       wp: goose.wpIdx, stuck: +goose.stuck.toFixed(2), routeLen: goose.route ? goose.route.length : 0,
+      wpRescues: goose.wpRescues || 0,
       autoVision: GOOSE_AUTO_VISION, manualVision: GOOSE_MANUAL_VISION, loveVision: GOOSE_LOVE_VISION,
     }),
     navSafe: (x, z, pad = 0.2) => nav.safe(x, z, pad),
